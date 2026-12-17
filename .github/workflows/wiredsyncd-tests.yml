@@ -20,7 +20,7 @@ on:
 jobs:
   wired-3-tests:
     name: Wired 3 app tests
-    runs-on: macos-14
+    runs-on: macos-26
 
     steps:
       - name: Checkout Wired-macOS
@@ -60,7 +60,7 @@ jobs:
 
   wiredsyncd-tests:
     name: wiredsyncd package tests
-    runs-on: macos-14
+    runs-on: macos-26
 
     steps:
       - name: Checkout Wired-macOS
