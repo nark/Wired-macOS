@@ -48,12 +48,12 @@ actor SocketClient {
         return AsyncThrowingStream { continuation in
             continuations[id] = continuation
 
+            // Yielded here rather than in a `Task`: tasks may run in any order, and events must
+            // keep the order in which the server sent them.
             let proxy = DelegateProxy(
                 id: id
-            ) { [weak self] event in
-                Task {
-                    await self?.emit(event)
-                }
+            ) { event in
+                continuation.yield(event)
             }
 
             let connection = WiredSwift.AsyncConnection(
@@ -186,13 +186,6 @@ actor SocketClient {
                 }
             }
         }
-    }
-
-    // MARK: - Emit
-
-    public func emit(_ event: SocketEvent) {
-        guard let continuation = continuations[event.id] else { return }
-        continuation.yield(event)
     }
 
     // MARK: - Send
