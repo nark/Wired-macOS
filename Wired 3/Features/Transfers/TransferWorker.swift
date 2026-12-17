@@ -21,6 +21,24 @@ actor TransferWorker {
     private let compression: P7Socket.Compression
     private let checksum: P7Socket.Checksum
 
+    // Reads and writes block: running them on the shared threads of Swift concurrency would
+    // freeze the rest of the app as soon as a few transfers wait for the network.
+    private let executorQueue = DispatchSerialQueue(label: "fr.read-write.Wired3.transfer")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
+    /// The connection was lost: the transfer can be resumed where it stopped.
+    private struct ConnectionLost: LocalizedError {
+        let reason: String
+        var errorDescription: String? { "Connection lost (\(reason))" }
+    }
+
+    private static let retryDelays: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)]
+    private var hasConnected = false
+    /// All bytes of the current file were sent, but the server has not confirmed yet.
+    private var awaitsConfirmation = false
+    /// Progress before the current file, so that resuming it does not count bytes twice.
+    private var completedBytes: Int64 = 0
+
     init(
         transfer: Transfer,
         spec: P7Spec,
@@ -70,6 +88,72 @@ actor TransferWorker {
         await terminationReason() != nil
     }
 
+    /// Same as `isTerminating()`, without waiting for the thread of this transfer.
+    nonisolated private func isTerminatingFromOutside() async -> Bool {
+        await MainActor.run { !transfer.isWorking() }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        if let error = error as? WiredError { return error.message }
+        return (error as? LocalizedError)?.errorDescription ?? "\(error)"
+    }
+
+    /// Runs the transfer of one file again when the connection is lost, as long as it progresses.
+    private func resumingIfInterrupted(_ body: () async throws -> Void) async throws {
+        completedBytes = transfer.isFolder ? await MainActor.run { transfer.actualTransferred } : 0
+        awaitsConfirmation = false
+        var attempt = 0
+        var best: Int64 = -1
+
+        while true {
+            do {
+                return try await body()
+            } catch let lost as ConnectionLost {
+                if let term = await terminationReason() { throw term }
+                let progress = await MainActor.run { transfer.actualTransferred }
+                if progress > best {
+                    best = progress
+                    attempt = 0
+                }
+                guard attempt < Self.retryDelays.count else { throw lost }
+
+                NSLog("[WiredTransfer] %@, resuming", Self.describe(lost))
+                await MainActor.run { self.transfer.transferConnection }?.disconnect()
+                await mutate {
+                    $0.state = .waiting
+                    $0.speed = 0
+                }
+                let end = ContinuousClock.now + Self.retryDelays[attempt]
+                attempt += 1
+                while ContinuousClock.now < end {
+                    if let term = await terminationReason() { throw term }
+                    try await Task.sleep(for: .milliseconds(200))
+                }
+            }
+        }
+    }
+
+    /// Opens the connection of the current file.
+    private func open(_ connection: TransferConnection, url: Url) throws {
+        do {
+            try connection.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
+            hasConnected = true
+        } catch {
+            // Something that worked before: more likely the network than the settings.
+            guard hasConnected, !(error is WiredError) else { throw error }
+            throw ConnectionLost(reason: "\(error)")
+        }
+    }
+
+    private func resetProgress(resumedAt offset: Int64) async {
+        let completed = completedBytes
+        await mutate {
+            $0.dataTransferred = completed + offset
+            $0.rsrcTransferred = 0
+            $0.actualTransferred = completed + offset
+        }
+    }
+
     private func finalState(for term: Termination) -> TransferState {
         switch term {
         case .paused:   return .paused
@@ -81,6 +165,21 @@ actor TransferWorker {
     // MARK: - Entry
 
     func run() async {
+        await mutate { $0.error = "" }
+
+        // Pausing or stopping must also end a read or a write in progress.
+        let watcher = Task.detached { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if await self.isTerminatingFromOutside() {
+                    await MainActor.run { self.transfer.transferConnection }?.disconnect()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
+        defer { watcher.cancel() }
+
         do {
             // A persisted transfer may have lost its live connection; without it we cannot resume.
             // Do not treat this as "finished".
@@ -108,10 +207,14 @@ actor TransferWorker {
             } else {
                 switch transfer.type {
                 case .download:
-                    try await runDownloadSingle(remotePath: transfer.remotePath!, localPath: transfer.localPath!, expectedSize: transfer.size)
+                    try await resumingIfInterrupted {
+                        try await runDownloadSingle(remotePath: transfer.remotePath!, localPath: transfer.localPath!, expectedSize: transfer.size)
+                    }
                     await mutate { $0.transferredFiles = 1 }
                 case .upload:
-                    try await runUploadSingle(localPath: transfer.localPath!, remotePath: transfer.remotePath!, expectedSize: transfer.size)
+                    try await resumingIfInterrupted {
+                        try await runUploadSingle(localPath: transfer.localPath!, remotePath: transfer.remotePath!)
+                    }
                     await mutate { $0.transferredFiles = 1 }
                 }
             }
@@ -128,12 +231,11 @@ actor TransferWorker {
             await finish(finalState(for: term))
 
         } catch {
-            await mutate { $0.error = "\(error)" }
-
             // If we got an error while user asked to pause/stop, keep that intent.
             if await isTerminating() {
                 await finish(nil)
             } else {
+                await mutate { $0.error = Self.describe(error) }
                 await finish(.stopped)
             }
         }
@@ -213,7 +315,9 @@ actor TransferWorker {
             transfer.file = fileItem
             await mutate { $0.currentLocalFilePath = f.local }
 
-            try await runDownloadSingle(remotePath: f.remote, localPath: f.local, expectedSize: f.size)
+            try await resumingIfInterrupted {
+                try await runDownloadSingle(remotePath: f.remote, localPath: f.local, expectedSize: f.size)
+            }
 
             await mutate { $0.transferredFiles += 1 }
         }
@@ -264,23 +368,14 @@ actor TransferWorker {
             transfer.file = FileItem((file.remote as NSString).lastPathComponent, path: file.remote)
             await mutate { $0.currentLocalFilePath = file.local }
 
-            // Retry once per file to survive transient transport hiccups on large recursive uploads.
-            var uploaded = false
-            var lastError: Error?
-            for attempt in 1...2 {
-                do {
-                    let actualSize = Int64(fileSize(atPath: file.local))
-                    try await runUploadSingle(localPath: file.local, remotePath: file.remote, expectedSize: actualSize)
-                    uploaded = true
-                    break
-                } catch {
-                    lastError = error
-                    if attempt == 2 { break }
+            do {
+                try await resumingIfInterrupted {
+                    try await runUploadSingle(localPath: file.local, remotePath: file.remote)
                 }
-            }
-
-            if !uploaded {
-                throw WiredError(withTitle: "Upload Error", message: "Failed file '\(file.local)': \(String(describing: lastError))")
+            } catch let term as Termination {
+                throw term
+            } catch {
+                throw WiredError(withTitle: "Upload Error", message: "Failed file '\(file.local)': \(Self.describe(error))")
             }
 
             await mutate { $0.transferredFiles += 1 }
@@ -362,7 +457,7 @@ actor TransferWorker {
         }
 
         // Connect
-        try tconn.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
+        try open(tconn, url: url)
 
         transfer.speedCalculator.add(bytes: 0, time: 0)
         await mutate { $0.speed = 0 }
@@ -375,35 +470,22 @@ actor TransferWorker {
         let tmpPath = temporaryDownloadDestination(forDestination: localPath)
         let rsrcPath = FileManager.resourceForkPath(forPath: tmpPath)
 
+        // What was received of a larger version is of no use for this one.
+        if expectedSize > 0, fileSize(atPath: tmpPath) > expectedSize {
+            try FileManager.default.removeItem(atPath: tmpPath)
+        }
+
         let dataOffset: Int64 = fileSize(atPath: tmpPath)
         let rsrcOffset: Int64 = fileSize(atPath: rsrcPath)
-        var fileTransferred: Int64 = dataOffset + rsrcOffset
-
-        // Ensure global counters are at least the current file offsets for single-file transfers
-        // (for folder transfers, global counters already include previously completed files).
-        if !transfer.isFolder {
-            await mutate {
-                if $0.dataTransferred < dataOffset { $0.dataTransferred = dataOffset }
-                if $0.rsrcTransferred < rsrcOffset { $0.rsrcTransferred = rsrcOffset }
-                let total = dataOffset + rsrcOffset
-                if $0.actualTransferred < total { $0.actualTransferred = total }
-            }
-        }
+        await resetProgress(resumedAt: dataOffset + rsrcOffset)
 
         // Send download request
         await mutate { $0.state = .waiting }
         if !tconn.send(message: downloadFileMessage(remotePath: remotePath, dataOffset: UInt64(clamping: dataOffset), rsrcOffset: UInt64(clamping: rsrcOffset))) {
-            throw WiredError(withTitle: "Download Error", message: "Cannot send download request")
+            throw ConnectionLost(reason: "cannot send download request")
         }
 
-        guard let runMessage = await waitForMessage(on: tconn, untilReceivingMessageName: "wired.transfer.download") else {
-            if let term = await terminationReason() { throw term }
-            let transferError = await MainActor.run { self.transfer.error }
-            if !transferError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                throw WiredError(withTitle: "Download Error", message: transferError)
-            }
-            throw WiredError(withTitle: "Download Error", message: "Transfer did not start (connection closed)")
-        }
+        let runMessage = try await waitForMessage(on: tconn, untilReceivingMessageName: "wired.transfer.download")
 
         // Now we're effectively running.
         await mutate { $0.state = .running }
@@ -413,6 +495,18 @@ actor TransferWorker {
         let announcedRsrcLength: UInt64 = runMessage.uint64(forField: "wired.transfer.rsrc") ?? 0
         var dataLength: UInt64 = announcedDataLength
         var rsrcLength: UInt64 = announcedRsrcLength
+
+        // Completing a file with the end of another version would produce a corrupted one.
+        let totalSize = dataOffset + Int64(clamping: announcedDataLength)
+        if dataOffset > 0, (PartialDownload.size(atPath: tmpPath) ?? (expectedSize > 0 ? expectedSize : totalSize)) != totalSize {
+            tconn.disconnect()
+            try FileManager.default.removeItem(atPath: tmpPath)
+            try await runDownloadSingle(remotePath: remotePath, localPath: localPath, expectedSize: totalSize)
+            return
+        }
+        if !transfer.isFolder {
+            await mutate { $0.size = totalSize + Int64(clamping: announcedRsrcLength) }
+        }
 
         // Make sure parent dir exists
         try FileManager.default.createDirectory(atPath: (tmpPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true, attributes: nil)
@@ -467,7 +561,7 @@ actor TransferWorker {
             guard let handle = FileHandle(forWritingAtPath: path) else {
                 throw WiredError(withTitle: "Download Error", message: "Cannot open destination file")
             }
-            handle.seekToEndOfFile()
+            try handle.seekToEnd()
             return handle
         }
 
@@ -482,19 +576,27 @@ actor TransferWorker {
             if data && dataLength == 0 { data = false }
             if !data && rsrcLength == 0 { break }
 
-            let oob = try tconn.socket.readOOB(timeout: Self.transferIOTimeout)
+            var oob: Data
+            do {
+                oob = try tconn.socket.readOOB(timeout: Self.transferIOTimeout)
+            } catch {
+                throw ConnectionLost(reason: "\(error)")
+            }
+            // Some servers send more than announced when the file grows meanwhile.
+            oob = oob.prefix(Int(clamping: data ? dataLength : rsrcLength))
 
             // Append data to appropriate fork
             if data {
                 if dataHandle == nil {
                     dataHandle = try openHandleForAppend(atPath: tmpPath)
+                    PartialDownload.setSize(totalSize, atPath: tmpPath)
                 }
-                dataHandle?.write(oob)
+                try dataHandle?.write(contentsOf: oob)
             } else {
                 if rsrcHandle == nil {
                     rsrcHandle = try openHandleForAppend(atPath: rsrcPath)
                 }
-                rsrcHandle?.write(oob)
+                try rsrcHandle?.write(contentsOf: oob)
             }
 
             // Update counters
@@ -505,8 +607,6 @@ actor TransferWorker {
                 pendingRsrcDelta += Int64(oob.count)
                 rsrcLength = (rsrcLength > UInt64(oob.count)) ? (rsrcLength - UInt64(oob.count)) : 0
             }
-
-            fileTransferred += Int64(oob.count)
 
             pendingActualDelta += Int64(oob.count)
             speedBytes += oob.count
@@ -520,11 +620,6 @@ actor TransferWorker {
             }
 
             await flushProgress()
-
-            // If we know expected size, allow early exit (per-file, not global)
-            if expectedSize > 0 && fileTransferred >= expectedSize {
-                break
-            }
         }
 
         // Final speed update
@@ -537,6 +632,12 @@ actor TransferWorker {
         tconn.disconnect()
 
         if let term = await terminationReason() { throw term }
+
+        try dataHandle?.synchronize()
+        if dataHandle != nil, fileSize(atPath: tmpPath) != totalSize {
+            throw WiredError(withTitle: "Download Error", message: "The downloaded file is incomplete")
+        }
+        PartialDownload.forget(atPath: tmpPath)
 
         // Move temp into final destination
         // Remove existing file if any
@@ -613,7 +714,14 @@ actor TransferWorker {
 
     // MARK: - Single file upload
 
-    private func runUploadSingle(localPath: String, remotePath: String, expectedSize: Int64) async throws {
+    private func runUploadSingle(localPath: String, remotePath: String) async throws {
+        // The file may have changed since the transfer was created or paused.
+        let original = try fileVersion(atPath: localPath)
+        let expectedSize = original.size
+        if !transfer.isFolder {
+            await mutate { $0.size = expectedSize }
+        }
+
         // Read the local Finder color label upfront (before any I/O changes access).
         let localFinderLabel = readFinderLabel(atPath: localPath)
 
@@ -624,7 +732,7 @@ actor TransferWorker {
             throw WiredError(withTitle: "Upload Error", message: "Missing connection URL")
         }
 
-        try tconn.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
+        try open(tconn, url: url)
 
         transfer.speedCalculator.add(bytes: 0, time: 0)
         await mutate { $0.speed = 0 }
@@ -637,39 +745,31 @@ actor TransferWorker {
             totalSize: UInt64(max(expectedSize, 0)),
             localPath: localPath
         )) {
-            throw WiredError(withTitle: "Upload Error", message: "Cannot send upload_file")
+            throw ConnectionLost(reason: "cannot send upload request")
         }
 
-        guard let ready = await waitForMessage(on: tconn, untilReceivingMessageName: "wired.transfer.upload_ready") else {
-            if let term = await terminationReason() { throw term }
-            let transferError = await MainActor.run { self.transfer.error }
-            if !transferError.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                throw WiredError(withTitle: "Upload Error", message: transferError)
-            }
-            if await isRemoteFileExistsError() {
-                throw WiredError(withTitle: "Upload Error", message: "Remote file already exists: \(remotePath)")
-            }
-            throw WiredError(withTitle: "Upload Error", message: "Server did not reply upload_ready")
+        let ready: P7Message
+        do {
+            ready = try await waitForMessage(on: tconn, untilReceivingMessageName: "wired.transfer.upload_ready")
+        } catch let error as WiredError where Self.isFileExistsError(error) {
+            // Everything had been sent and only the confirmation was lost.
+            if awaitsConfirmation { return }
+            throw WiredError(withTitle: "Upload Error", message: "Remote file already exists: \(remotePath)")
         }
+        awaitsConfirmation = false
 
         await mutate { $0.state = .running }
 
         let dataOffset = ready.uint64(forField: "wired.transfer.data_offset") ?? 0
 
-        // Ensure persisted counters match server resume offset (single-file uploads).
-        if !transfer.isFolder && dataOffset > 0 {
-            await mutate {
-                let o = Int64(dataOffset)
-                if $0.dataTransferred < o { $0.dataTransferred = o }
-                if $0.actualTransferred < o { $0.actualTransferred = o }
-            }
-        }
+        await resetProgress(resumedAt: Int64(clamping: dataOffset))
+
         var remaining = UInt64(max(expectedSize, 0))
         remaining = (remaining > dataOffset) ? (remaining - dataOffset) : 0
 
         // Now send upload (metadata)
         if !tconn.send(message: uploadMessage(remotePath: remotePath, dataLength: remaining, localPath: localPath)) {
-            throw WiredError(withTitle: "Upload Error", message: "Cannot send upload")
+            throw ConnectionLost(reason: "cannot send upload")
         }
 
         let fileURL = URL(fileURLWithPath: localPath)
@@ -730,7 +830,17 @@ actor TransferWorker {
             let sendBytes = min(UInt64(chunk.count), remaining)
             let toSend = (sendBytes == UInt64(chunk.count)) ? chunk : chunk.prefix(Int(sendBytes))
 
-            try tconn.socket.writeOOB(data: Data(toSend), timeout: Self.transferIOTimeout)
+            // The server completes the file with the last bytes: do not send them if what was sent
+            // before may come from another version.
+            if sendBytes == remaining, try fileVersion(atPath: localPath) != original {
+                throw WiredError(withTitle: "Upload Error", message: "'\(localPath)' changed while it was being sent")
+            }
+
+            do {
+                try tconn.socket.writeOOB(data: Data(toSend), timeout: Self.transferIOTimeout)
+            } catch {
+                throw ConnectionLost(reason: "\(error)")
+            }
 
             remaining -= sendBytes
 
@@ -754,9 +864,17 @@ actor TransferWorker {
         pendingSpeed = transfer.speedCalculator.speed()
         await flushProgress(force: true)
 
-        tconn.disconnect()
-
         if let term = await terminationReason() { throw term }
+
+        // The server only answers once the file is complete on its disk, or reports an error.
+        awaitsConfirmation = true
+        guard tconn.send(message: P7Message(withName: "wired.send_ping", spec: spec)) else {
+            throw ConnectionLost(reason: "upload not confirmed")
+        }
+        _ = try await waitForMessage(on: tconn, untilReceivingMessageName: "wired.ping")
+        awaitsConfirmation = false
+
+        tconn.disconnect()
 
         // Mirror the local Finder color label to the server (best-effort).
         // Wait briefly so the server can finalize the uploaded file before we set metadata.
@@ -766,27 +884,33 @@ actor TransferWorker {
         }
     }
 
-    private func isRemoteFileExistsError() async -> Bool {
-        let lowered = await MainActor.run { self.transfer.error.lowercased() }
-        if lowered.contains("wired.error.file_exists") { return true }
-        if lowered.contains("file_exists") { return true }
-        if lowered.contains("already exists") { return true }
-        return false
+    private static func isFileExistsError(_ error: WiredError) -> Bool {
+        let lowered = error.message.lowercased()
+        return lowered.contains("file_exists") || lowered.contains("already exists")
+    }
+
+    private struct FileVersion: Equatable {
+        let size: Int64
+        let modificationDate: Date?
+    }
+
+    private func fileVersion(atPath path: String) throws -> FileVersion {
+        let attributes = try FileManager.default.attributesOfItem(atPath: path)
+        return FileVersion(size: (attributes[.size] as? NSNumber)?.int64Value ?? 0,
+                           modificationDate: attributes[.modificationDate] as? Date)
     }
 
     // MARK: - Protocol helpers (queue, ping, errors)
 
-    private func waitForMessage(on connection: TransferConnection, untilReceivingMessageName messageName: String) async -> P7Message? {
+    private func waitForMessage(on connection: TransferConnection, untilReceivingMessageName messageName: String) async throws -> P7Message {
         while transfer.isWorking() || transfer.isTerminating() {
-            let message: P7Message?
+            let message: P7Message
             do {
                 message = try connection.readMessage()
             } catch {
-                // timeout / disconnection
-                return nil
+                if let term = await terminationReason() { throw term }
+                throw ConnectionLost(reason: "\(error)")
             }
-
-            guard let message else { continue }
 
             if message.name == messageName {
                 return message
@@ -819,16 +943,13 @@ actor TransferWorker {
                 let wiredError = WiredError(message: message)
                 let errorName = connection.spec.error(forMessage: message)?.name ?? "wired.error"
                 let errorMessage = wiredError.message.trimmingCharacters(in: .whitespacesAndNewlines)
-                if errorMessage.isEmpty {
-                    await mutate { $0.error = errorName }
-                } else {
-                    await mutate { $0.error = "\(errorMessage) (\(errorName))" }
-                }
-                return nil
+                throw WiredError(withTitle: "Transfer Error",
+                                 message: errorMessage.isEmpty ? errorName : "\(errorMessage) (\(errorName))")
             }
         }
 
-        return nil
+        if let term = await terminationReason() { throw term }
+        throw ConnectionLost(reason: "transfer ended")
     }
 
     // MARK: - Remote directory listing (recursive)
@@ -1118,5 +1239,26 @@ actor TransferWorker {
         }
         // Otherwise use the standard partial extension.
         return dest.appendingFormat(".%@", Wired.transfersFileExtension)
+    }
+}
+
+/// Full size of the file being received, kept with the partial file to recognise it when resuming.
+private enum PartialDownload {
+    private static let attribute = "fr.read-write.wired.download-size"
+
+    static func size(atPath path: String) -> Int64? {
+        var buffer = [UInt8](repeating: 0, count: 32)
+        let count = getxattr(path, attribute, &buffer, buffer.count, 0, 0)
+        guard count > 0 else { return nil }
+        return Int64(String(decoding: buffer.prefix(count), as: UTF8.self))
+    }
+
+    static func setSize(_ size: Int64, atPath path: String) {
+        let value = Array(String(size).utf8)
+        _ = setxattr(path, attribute, value, value.count, 0, 0)
+    }
+
+    static func forget(atPath path: String) {
+        _ = removexattr(path, attribute, 0)
     }
 }

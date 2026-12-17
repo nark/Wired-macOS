@@ -882,6 +882,9 @@ struct Wired3App: App {
 #endif
 
     init() {
+        // Writing to a connection the server just closed must fail, not terminate the app.
+        signal(SIGPIPE, SIG_IGN)
+
         let socket = SocketClient()
         let cc = ConnectionController(socketClient: socket)
         let tm = TransferManager(spec: spec, connectionController: cc)
