@@ -695,3 +695,13 @@
 "Sync connected" = "Sync connecté";
 "Sync error" = "Erreur de sync";
 "Sync inactive" = "Sync inactif";
+
+/* Offline messages */
+"⚠️ Not encrypted:" = "⚠️ Non chiffré :";
+"[Encrypted message — decryption key not available]" = "[Message chiffré — clé de déchiffrement indisponible]";
+"Offline Message" = "Message hors ligne";
+"Attachments can't be sent in an offline message. To send them, open a private message from the user list when this person is connected." = "Les pièces jointes ne peuvent pas être envoyées dans un message hors ligne. Pour les envoyer, ouvrez un message privé depuis la liste des utilisateurs quand cette personne est connectée.";
+"This person seems to be connected. Open a private message from the user list." = "Cette personne semble connectée. Ouvrez un message privé depuis la liste des utilisateurs.";
+"This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key." = "Cet utilisateur ne peut pas encore recevoir de messages hors ligne. Il doit se connecter au moins une fois avec un client compatible.";
+"This message is too long to be sent offline." = "Ce message est trop long pour être envoyé hors ligne.";
+"Failed to encrypt message." = "Le message n'a pas pu être chiffré.";

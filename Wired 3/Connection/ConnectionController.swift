@@ -1937,8 +1937,13 @@ final class ConnectionController {
                 let senderNick = message.string(forField: "wired.message.offline.sender_nick")
                 let isEncrypted = message.bool(forField: "wired.message.offline.encrypted") ?? false
                 let displayName = senderNick ?? senderLogin
-                await MainActor.run {
-                    runtime.receiveOfflineMessage(fromLogin: senderLogin, senderNick: senderNick, text: body, date: date, isEncrypted: isEncrypted)
+                let messageID = message.string(forField: "wired.message.offline.id")
+                let isSaved = await MainActor.run {
+                    let result = runtime.receiveOfflineMessage(
+                        id: messageID.flatMap(UUID.init(uuidString:)),
+                        fromLogin: senderLogin, senderNick: senderNick, text: body, date: date, isEncrypted: isEncrypted
+                    )
+                    guard result.isNew else { return result.isSaved }
                     self.triggerEvent(
                         .messageReceived,
                         runtime: runtime,
@@ -1946,6 +1951,11 @@ final class ConnectionController {
                         body: "New private message from \(displayName)",
                         chatText: "Offline message from \(displayName)"
                     )
+                    return result.isSaved
+                }
+                // Not awaited here: the reply is handled by this same message loop.
+                if isSaved, let messageID {
+                    Task { await runtime.confirmOfflineMessage(messageID) }
                 }
             }
 

@@ -47,6 +47,26 @@ enum OfflineMessageCrypto {
         case invalidBlob
         case unsupportedVersion
         case invalidPlaintext
+        case messageTooLong
+    }
+
+    /// One message encrypted for one device.
+    struct Copy {
+        let key: Data
+        let body: String
+    }
+
+    /// Largest encrypted message accepted by the server.
+    static let maxBodyBytes = 64 * 1024
+
+    /// Encrypts `plaintext` separately for each key. Invalid keys are ignored, unless all are.
+    static func copies(of plaintext: String, for keys: [Data]) throws -> [Copy] {
+        let copies = keys.compactMap { key in
+            (try? encrypt(plaintext: plaintext, recipientPublicKeyData: key)).map { Copy(key: key, body: $0) }
+        }
+        guard !copies.isEmpty else { throw CryptoError.invalidKey }
+        guard copies.allSatisfy({ $0.body.utf8.count <= maxBodyBytes }) else { throw CryptoError.messageTooLong }
+        return copies
     }
 
     static func encrypt(plaintext: String, recipientPublicKeyData: Data) throws -> String {
