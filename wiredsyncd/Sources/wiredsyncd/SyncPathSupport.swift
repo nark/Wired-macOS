@@ -1,23 +1,24 @@
 import Foundation
 import Darwin
-struct LocalEntry {
+struct LocalEntry: Equatable {
     let relativePath: String
     let isDirectory: Bool
     let size: UInt64
-    let modificationDate: Date?
+    let modificationTime: TimeInterval
 }
 
-struct RemoteEntry {
+struct RemoteEntry: Equatable {
     let relativePath: String
     let absolutePath: String
     let isDirectory: Bool
     let size: UInt64
-    let modificationDate: Date?
+    let modificationTime: TimeInterval
 }
 
 func syncPathContainsHiddenPathComponent(_ relativePath: String) -> Bool {
     for component in relativePath.split(separator: "/", omittingEmptySubsequences: true) {
-        if component.hasPrefix(".") {
+        // The server does not list hidden files, nor the icon that macOS gives to folders.
+        if component.hasPrefix(".") || component == "Icon\r" {
             return true
         }
     }

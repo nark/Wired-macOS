@@ -242,6 +242,16 @@ The responsibilities are straightforward:
 - **`wiredsyncd`** performs the background sync work
 - **Wired Server** remains the remote source and destination
 
+### How files are protected
+
+`wiredsyncd` remembers the last state that both sides had in common, and compares each side with it:
+
+- a file is only deleted on one side if it was synchronized before, deleted on the other side, and unchanged here
+- files deleted on the server go to the macOS Trash, when the disk has one
+- when both sides changed, the version that is not kept stays next to the file as `name.conflict.<login>.<time>.ext`; these copies are not synchronized
+- in one-way modes, files that did not come from the other side are left alone
+- if the local folder is missing or was replaced by an empty one, such as the mount point of a disconnected disk, nothing is synchronized until it is back. A hidden `.wiredsync-…` file in the folder is used to recognize it
+
 ### Running `wiredsyncd` manually
 
 If you are working on sync support or troubleshooting a sync issue, you can also launch the daemon manually:

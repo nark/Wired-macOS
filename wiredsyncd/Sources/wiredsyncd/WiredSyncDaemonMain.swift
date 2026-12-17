@@ -8,7 +8,7 @@ struct WiredSyncDaemonMain {
         do {
             try runServer()
         } catch {
-            fputs("wiredsyncd: (error.localizedDescription)\n", stderr)
+            fputs("wiredsyncd: \(error.localizedDescription)\n", stderr)
             exit(1)
         }
     }

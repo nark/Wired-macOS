@@ -143,6 +143,29 @@ final class wiredsyncdTests: XCTestCase {
         XCTAssertNil(store.uploadedSnapshot(pairID: pairID, relativePath: "c.txt"))
     }
 
+    func testSQLiteStoreKeepsTheCommonStateAndReadsTheOneOfOlderVersions() throws {
+        let environment = try TestEnvironment()
+        let store = try environment.makeStore()
+        let item = SyncedItem(isDirectory: false, size: 7, localModificationTime: 1.25, remoteModificationTime: 2.5)
+
+        try store.markUploaded(pairID: "p", relativePath: "old.txt", size: 3, modificationTime: 4)
+        try store.markUploaded(pairID: "p", relativePath: "new.txt", size: 3, modificationTime: 4)
+        try store.setSynced(item, pairID: "p", relativePath: "new.txt")
+        try store.setSynced(.directory, pairID: "p", relativePath: "folder")
+
+        let items = try store.syncedItems(pairID: "p")
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(items["new.txt"], item)
+        XCTAssertEqual(items["folder"], .directory)
+        XCTAssertEqual(items["old.txt"]?.isLegacy, true)
+        XCTAssertTrue(try store.syncedItems(pairID: "other").isEmpty)
+
+        try store.setSynced(nil, pairID: "p", relativePath: "old.txt")
+        XCTAssertNil(try store.syncedItems(pairID: "p")["old.txt"])
+        try store.clearSyncedItems(pairID: "p")
+        XCTAssertTrue(try store.syncedItems(pairID: "p").isEmpty)
+    }
+
     func testDaemonStateInitializesFromEmptyConfig() throws {
         let environment = try TestEnvironment()
         let state = try environment.makeState()
