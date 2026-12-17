@@ -16,6 +16,10 @@ final class OfflineMessageKeyManager {
     private let service = "fr.read-write.Wired3"
     private let accountPrefix = "offline-key-"
 
+    struct KeychainError: Error {
+        let status: OSStatus
+    }
+
     private init() {}
 
     /// Returns the existing keypair for the given account or generates a new one.
@@ -28,22 +32,23 @@ final class OfflineMessageKeyManager {
     /// a key under just their login. If a legacy key is found, it is copied to
     /// the new account-scoped slot so older messages remain decryptable.
     func loadOrCreateKeyPair(forAccount accountID: String,
-                             legacyUsername: String? = nil) -> Curve25519.KeyAgreement.PrivateKey {
-        if let existing = privateKey(forAccount: accountID) {
+                             legacyUsername: String? = nil) throws -> Curve25519.KeyAgreement.PrivateKey {
+        // A read error is not a missing key: replacing the key would make older messages unreadable.
+        if let existing = try privateKey(forAccount: accountID) {
             return existing
         }
         if let legacy = legacyUsername,
-           let migrated = privateKey(forAccount: legacy) {
-            save(migrated, forAccount: accountID)
+           let migrated = try privateKey(forAccount: legacy) {
+            try save(migrated, forAccount: accountID)
             return migrated
         }
         let newKey = Curve25519.KeyAgreement.PrivateKey()
-        save(newKey, forAccount: accountID)
+        try save(newKey, forAccount: accountID)
         return newKey
     }
 
-    /// Returns the stored keypair without creating a new one.
-    func privateKey(forAccount accountID: String) -> Curve25519.KeyAgreement.PrivateKey? {
+    /// Returns the stored keypair without creating a new one, or `nil` if there is none.
+    func privateKey(forAccount accountID: String) throws -> Curve25519.KeyAgreement.PrivateKey? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -52,24 +57,14 @@ final class OfflineMessageKeyManager {
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data,
-              let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: data) else {
-            return nil
-        }
-        return key
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
+        return try Curve25519.KeyAgreement.PrivateKey(rawRepresentation: data)
     }
 
-    @discardableResult
-    private func save(_ key: Curve25519.KeyAgreement.PrivateKey, forAccount accountID: String) -> Bool {
+    private func save(_ key: Curve25519.KeyAgreement.PrivateKey, forAccount accountID: String) throws {
         let account = accountPrefix + accountID
-        let deleteQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account
-        ]
-        SecItemDelete(deleteQuery as CFDictionary)
-
         let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -77,6 +72,7 @@ final class OfflineMessageKeyManager {
             kSecValueData as String: key.rawRepresentation,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
-        return SecItemAdd(addQuery as CFDictionary, nil) == errSecSuccess
+        let status = SecItemAdd(addQuery as CFDictionary, nil)
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
     }
 }

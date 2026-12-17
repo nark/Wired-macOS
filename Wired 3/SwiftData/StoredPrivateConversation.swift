@@ -14,6 +14,7 @@ final class StoredPrivateConversation {
     var title: String
     var participantNick: String?
     var participantUserID: UInt32?
+    var participantLogin: String?
     var unreadMessagesCount: Int
     var lastUpdatedAt: Date
 
@@ -26,6 +27,7 @@ final class StoredPrivateConversation {
         title: String,
         participantNick: String?,
         participantUserID: UInt32?,
+        participantLogin: String?,
         unreadMessagesCount: Int,
         lastUpdatedAt: Date
     ) {
@@ -35,6 +37,7 @@ final class StoredPrivateConversation {
         self.title = title
         self.participantNick = participantNick
         self.participantUserID = participantUserID
+        self.participantLogin = participantLogin
         self.unreadMessagesCount = unreadMessagesCount
         self.lastUpdatedAt = lastUpdatedAt
     }
