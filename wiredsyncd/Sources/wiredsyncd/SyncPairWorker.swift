@@ -214,7 +214,7 @@ final class SyncPairWorker {
         let url = try makeURL(endpoint: resolvedEndpoint())
         control.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
         try await withTimeout(seconds: 10, label: "connect") {
-            try control.connect(withUrl: url)
+            try control.connect(withUrl: url, compression: .LZ4)
         }
         log("sync.connected pair=\(pair.id) kind=control")
         return url
@@ -249,7 +249,9 @@ final class SyncPairWorker {
         connection.icon = DaemonIdentity.folderIconBase64()
         connection.interactive = false
         connection.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
-        try connection.connect(withUrl: url)
+        // LZ4 costs almost nothing on data that does not compress, unlike DEFLATE, the default,
+        // which held transfers to a fraction of what the link allows.
+        try connection.connect(withUrl: url, compression: .LZ4)
         return connection
     }
 
