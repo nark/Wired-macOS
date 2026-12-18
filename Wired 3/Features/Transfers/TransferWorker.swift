@@ -730,7 +730,8 @@ actor TransferWorker {
         while !(await isTerminating()) {
             if remaining == 0 { break }
 
-            let chunk = try fileHandle.read(upToCount: 8192) ?? Data()
+            // 64 KB, like the server and the sync daemon: each block has a fixed cost on both sides.
+            let chunk = try fileHandle.read(upToCount: 65_536) ?? Data()
             if chunk.isEmpty {
                 if remaining > 0 {
                     throw WiredError(withTitle: "Upload Error", message: "Unexpected EOF for '\(localPath)' (\(remaining) bytes remaining)")
