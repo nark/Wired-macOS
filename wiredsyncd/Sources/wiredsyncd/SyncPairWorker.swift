@@ -1,12 +1,44 @@
 import Foundation
 import Darwin
 import WiredSwift
+
+/// One file or folder could not be handled. The others still can.
+struct ItemFailure: Error {
+    let reason: String
+    var serverCode: UInt32?
+    /// The item changed while it was being handled: the next cycle will deal with it.
+    var isTemporary = false
+
+    init(_ reason: String, serverCode: UInt32? = nil, isTemporary: Bool = false) {
+        self.reason = reason
+        self.serverCode = serverCode
+        self.isTemporary = isTemporary
+    }
+}
+
+private enum ServerErrorCode {
+    static let permissionDenied: UInt32 = 5
+    static let fileNotFound: UInt32 = 14
+    static let fileExists: UInt32 = 15
+}
+
+/// Brings a local folder and a remote one to the same state.
+///
+/// - Nothing is deleted unless both sides were known to hold it before (see `SyncRules`).
+/// - A version replaced because of a conflict is kept next to the file, as a conflict copy.
+/// - Local files deleted on the server go to the Trash, if the disk has one.
+/// - An unreadable file or folder is left alone, on both sides.
 final class SyncPairWorker {
-    private let pair: SyncPair
-    private let store: SQLiteStore
+    /// The server truncates longer lists without saying so.
+    private static let maxListedEntries = 10_000
+    private static let controlTimeout: Double = 30
+    private static let transferTimeout: TimeInterval = 120
+
+    fileprivate let pair: SyncPair
+    fileprivate let store: SQLiteStore
     private let secrets: SecretStore
     private let specPath: String
-    private let log: (String) -> Void
+    fileprivate let log: (String) -> Void
     private let clientInfoDelegate = DaemonClientInfoDelegate()
 
     init(pair: SyncPair, store: SQLiteStore, secrets: SecretStore, specPath: String, log: @escaping (String) -> Void) {
@@ -39,56 +71,142 @@ final class SyncPairWorker {
         }
     }
 
-    func runOnce() async throws {
-        let spec = P7Spec(withPath: specPath)
-        let control = AsyncConnection(withSpec: spec)
-        control.clientInfoDelegate = clientInfoDelegate
-        control.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
-        control.icon = DaemonIdentity.folderIconBase64()
-        control.interactive = true
-        let url = try await connectControlIfNeeded(connection: control)
-        defer { disconnectControl(connection: control) }
-
-        _ = try await runCycle(connection: control, spec: spec, url: url)
+    private func syncError(_ code: Int, _ message: String, underlying: Error? = nil) -> NSError {
+        var info: [String: Any] = [NSLocalizedDescriptionKey: message]
+        if let underlying { info[NSUnderlyingErrorKey] = underlying }
+        return NSError(domain: "wiredsyncd.sync", code: code, userInfo: info)
     }
+
+    // MARK: - Cycle
 
     func runCycle(connection control: AsyncConnection, spec: P7Spec, url: Url) async throws -> Bool {
-        try prepareLocalRoot()
-        let remoteResult = try await fetchRemoteInventory(connection: control)
-        let local = try await fetchLocalInventory()
-        try await performReconcile(
-            connection: control,
+        let synced = try store.syncedItems(pairID: pair.id)
+        try prepareLocalRoot(hasHistory: !synced.isEmpty)
+
+        let remote = try await fetchRemoteInventory(connection: control)
+        try Task.checkCancellation()
+        let local = try scanLocalTree()
+        log("sync.inventory pair=\(pair.id) local=\(local.entries.count) remote=\(remote.map { String($0.entries.count) } ?? "unknown")")
+
+        let failures = try await Reconciliation(
+            worker: self,
+            control: control,
             spec: spec,
             url: url,
-            remote: remoteResult.remote,
             local: local,
-            allowRemotePrune: remoteResult.remoteInventoryAvailable && pair.deleteRemoteEnabled
-        )
-        return remoteResult.remoteInventoryAvailable
+            remote: remote,
+            synced: try checkedHistory(synced, local: local)
+        ).run()
+
+        if !failures.isEmpty {
+            let details = failures.prefix(3).map { "\($0.path): \($0.reason)" }.joined(separator: "; ")
+            throw syncError(904, "\(failures.count) item(s) not synchronised. \(details)")
+        }
+        return remote != nil
     }
 
-    func prepareLocalRoot() throws {
+    // MARK: - Local folder
+
+    /// Tells the paired folder from an empty one found at the same place, such as the mount
+    /// point of a disk that is not connected.
+    private var markerPath: String {
+        localAbsolute(relativePath: ".wiredsync-\(pair.id.prefix(8).lowercased())")
+    }
+
+    private func missingFolderError() -> NSError {
+        syncError(952, "The local folder \(pair.localPath) is missing or was replaced by an empty one. Nothing is synchronised, "
+            + "to protect the files on the server. Put the folder back, or turn its synchronisation off and on again.")
+    }
+
+    func prepareLocalRoot(hasHistory: Bool) throws {
         var isDirectory: ObjCBool = false
         let localExists = FileManager.default.fileExists(atPath: pair.localPath, isDirectory: &isDirectory)
         if localExists && !isDirectory.boolValue {
-            throw NSError(
-                domain: "wiredsyncd.sync",
-                code: 951,
-                userInfo: [NSLocalizedDescriptionKey: "Local sync path is not a directory: \(pair.localPath)"]
-            )
+            throw syncError(951, "Local sync path is not a directory: \(pair.localPath)")
         }
         if !localExists {
             if pair.mode == .clientToServer {
-                throw NSError(
-                    domain: "wiredsyncd.sync",
-                    code: 950,
-                    userInfo: [NSLocalizedDescriptionKey: "Local sync path missing for client_to_server pair: \(pair.localPath)"]
-                )
+                throw syncError(950, "Local sync path missing for client_to_server pair: \(pair.localPath)")
             }
+            guard !hasHistory else { throw missingFolderError() }
             try FileManager.default.createDirectory(atPath: pair.localPath, withIntermediateDirectories: true)
-            log("sync.local_recreated pair=\(pair.id) path=\(pair.localPath)")
+            log("sync.local_created pair=\(pair.id) path=\(pair.localPath)")
         }
     }
+
+    /// Returns `synced` if it describes this very folder, and nothing otherwise.
+    private func checkedHistory(_ synced: [String: SyncedItem], local: LocalInventory) throws -> [String: SyncedItem] {
+        guard !FileManager.default.fileExists(atPath: markerPath) else { return synced }
+        if !synced.isEmpty && local.entries.isEmpty { throw missingFolderError() }
+
+        let isWritable = access(pair.localPath, W_OK) == 0
+        let isFromOlderVersion = synced.values.allSatisfy(\.isLegacy)
+        if isWritable {
+            let note = "Wired uses this file to recognise this synchronised folder. Please keep it.\n"
+            try note.write(toFile: markerPath, atomically: true, encoding: .utf8)
+        }
+        if isFromOlderVersion || !isWritable { return synced }
+
+        log("sync.history_reset pair=\(pair.id) reason=local_folder_replaced")
+        try store.clearSyncedItems(pairID: pair.id)
+        return [:]
+    }
+
+    fileprivate struct LocalInventory {
+        var entries: [String: LocalEntry] = [:]
+        var skipped = SkippedPaths()
+    }
+
+    private func scanLocalTree() throws -> LocalInventory {
+        var inventory = LocalInventory()
+        var folders = [""]
+        while let folder = folders.popLast() {
+            let names: [String]
+            do {
+                names = try FileManager.default.contentsOfDirectory(atPath: localAbsolute(relativePath: folder))
+            } catch {
+                guard !folder.isEmpty else { throw error }
+                inventory.skipped.insert(folder, reason: "folder not readable")
+                continue
+            }
+            for name in names {
+                let relativePath = folder.isEmpty ? name : "\(folder)/\(name)"
+                if shouldIgnore(relativePath: relativePath) { continue }
+                switch localState(relativePath) {
+                case .missing: continue
+                case .unusable: inventory.skipped.insert(relativePath, reason: nil)
+                case .present(let entry):
+                    inventory.entries[relativePath] = entry
+                    if entry.isDirectory { folders.append(relativePath) }
+                }
+            }
+        }
+        return inventory
+    }
+
+    fileprivate enum LocalState: Equatable {
+        case missing
+        case present(LocalEntry)
+        /// A link, a device… or something that cannot be examined.
+        case unusable
+
+        init(_ entry: LocalEntry?) { self = entry.map { .present($0) } ?? .missing }
+    }
+
+    fileprivate func localState(_ relativePath: String) -> LocalState {
+        var info = stat()
+        guard lstat(localAbsolute(relativePath: relativePath), &info) == 0 else { return errno == ENOENT ? .missing : .unusable }
+        let kind = info.st_mode & S_IFMT
+        guard kind == S_IFDIR || kind == S_IFREG else { return .unusable }
+        return .present(LocalEntry(
+            relativePath: relativePath,
+            isDirectory: kind == S_IFDIR,
+            size: kind == S_IFDIR ? 0 : UInt64(max(0, info.st_size)),
+            modificationTime: TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1e9
+        ))
+    }
+
+    // MARK: - Connections
 
     func connectControlIfNeeded(connection control: AsyncConnection) async throws -> Url {
         log("sync.connect pair=\(pair.id) kind=control endpoint=\(pair.endpoint.serverURL)")
@@ -106,76 +224,31 @@ final class SyncPairWorker {
         control.disconnect()
     }
 
-    func fetchRemoteInventory(connection control: AsyncConnection) async throws -> (remote: [String: RemoteEntry], remoteInventoryAvailable: Bool) {
-        log("sync.list_remote pair=\(pair.id) path=\(pair.remotePath)")
-        let remote: [String: RemoteEntry]
-        var remoteInventoryAvailable = true
+    /// Sends a request and returns its reply; a refusal throws an `ItemFailure`.
+    @discardableResult
+    fileprivate func request(_ name: String, path: String, connection: AsyncConnection) async throws -> P7Message {
+        let message = P7Message(withName: name, spec: connection.spec)
+        message.addParameter(field: "wired.file.path", value: path)
         do {
-            remote = try await withTimeout(seconds: 20, label: "list_remote") {
-                try await self.listRemoteTree(connection: control)
+            return try await withTimeout(seconds: Self.controlTimeout, label: name) {
+                // The stream ends without a reply when the task is cancelled.
+                guard let reply = try await connection.sendAsync(message) else { throw CancellationError() }
+                return reply
             }
-            log("sync.list_remote_done pair=\(pair.id) items=\(remote.count)")
-        } catch {
-            if pair.mode == .clientToServer {
-                // Write-only sync folders can legitimately deny list/read.
-                // In that case we can still push local changes, but must not try remote pruning.
-                remoteInventoryAvailable = false
-                remote = [:]
-                log("sync.list_remote_unavailable pair=\(pair.id) mode=client_to_server reason=\(error.localizedDescription)")
-            } else {
-                log("sync.list_remote_failed pair=\(pair.id) reason=\(error.localizedDescription)")
-                throw NSError(
-                    domain: "wiredsyncd.sync",
-                    code: 903,
-                    userInfo: [
-                        NSLocalizedDescriptionKey: "Remote listing failed; skipping sync cycle to avoid conflict amplification",
-                        NSUnderlyingErrorKey: error
-                    ]
-                )
-            }
+        } catch let AsyncConnectionError.serverError(message) {
+            let code = message.enumeration(forField: "wired.error") ?? 0
+            throw ItemFailure("refused by the server (\(message.string(forField: "wired.error.string") ?? "?"), code \(code))", serverCode: code)
         }
-        return (remote, remoteInventoryAvailable)
     }
 
-    func fetchLocalInventory() async throws -> [String: LocalEntry] {
-        log("sync.scan_local_start pair=\(pair.id) path=\(pair.localPath)")
-        let local = try await withTimeout(seconds: 20, label: "scan_local") {
-            try self.scanLocalTree()
-        }
-        log("sync.scan_local_done pair=\(pair.id) items=\(local.count)")
-        return local
-    }
-
-    func performReconcile(
-        connection control: AsyncConnection,
-        spec: P7Spec,
-        url: Url,
-        remote: [String: RemoteEntry],
-        local: [String: LocalEntry],
-        allowRemotePrune: Bool
-    ) async throws {
-        log("sync.reconcile_start pair=\(pair.id) mode=\(pair.mode.rawValue)")
-        switch pair.mode {
-        case .serverToClient:
-            try await withTimeout(seconds: 120, label: "reconcile_server_to_client") {
-                try await self.reconcileServerToClient(control: control, spec: spec, remote: remote, local: local, url: url)
-            }
-        case .clientToServer:
-            try await withTimeout(seconds: 120, label: "reconcile_client_to_server") {
-                try await self.reconcileClientToServer(
-                    control: control,
-                    spec: spec,
-                    remote: remote,
-                    local: local,
-                    url: url,
-                    allowRemotePrune: allowRemotePrune
-                )
-            }
-        case .bidirectional:
-            try await withTimeout(seconds: 120, label: "reconcile_bidirectional") {
-                try await self.reconcileBidirectional(control: control, spec: spec, remote: remote, local: local, url: url)
-            }
-        }
+    private func connectForTransfer(spec: P7Spec, url: Url) throws -> AsyncConnection {
+        let connection = AsyncConnection(withSpec: spec)
+        connection.clientInfoDelegate = clientInfoDelegate
+        connection.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
+        connection.icon = DaemonIdentity.folderIconBase64()
+        connection.interactive = false
+        try connection.connect(withUrl: url)
+        return connection
     }
 
     private func makeURL(endpoint: SyncEndpoint) throws -> Url {
@@ -210,577 +283,382 @@ final class SyncPairWorker {
         return endpoint
     }
 
-    private func listRemoteTree(connection: AsyncConnection) async throws -> [String: RemoteEntry] {
-        var map: [String: RemoteEntry] = [:]
-        var queue: [String] = [pair.remotePath]
-        var visited: Set<String> = []
+    // MARK: - Remote folder
 
-        while !queue.isEmpty {
-            let current = queue.removeFirst()
-            if !visited.insert(current).inserted { continue }
+    fileprivate struct RemoteInventory {
+        var entries: [String: RemoteEntry] = [:]
+        var skipped = SkippedPaths()
+    }
 
-            let message = P7Message(withName: "wired.file.list_directory", spec: connection.spec)
-            message.addParameter(field: "wired.file.path", value: current)
+    /// Returns `nil` when the account may write to the folder but not list it.
+    private func fetchRemoteInventory(connection control: AsyncConnection) async throws -> RemoteInventory? {
+        do {
+            return try await listRemoteTree(connection: control)
+        } catch let AsyncConnectionError.serverError(message)
+            where pair.mode == .clientToServer && message.enumeration(forField: "wired.error") == ServerErrorCode.permissionDenied {
+            log("sync.list_remote_unavailable pair=\(pair.id) reason=permission_denied")
+            return nil
+        } catch {
+            log("sync.list_remote_failed pair=\(pair.id) reason=\(describeSyncError(error))")
+            throw syncError(903, "Remote listing failed; nothing is synchronised", underlying: error)
+        }
+    }
 
-            for try await response in try connection.sendAndWaitMany(message) {
-                guard response.name == "wired.file.file_list" else { continue }
-
+    private func listRemoteTree(connection: AsyncConnection) async throws -> RemoteInventory {
+        var inventory = RemoteInventory()
+        var folders = [pair.remotePath]
+        while let folder = folders.popLast() {
+            try Task.checkCancellation()
+            for response in try await listRemoteFolder(folder, connection: connection) {
                 let absolutePath = response.string(forField: "wired.file.path") ?? ""
                 let relativePath = normalizedRelative(path: absolutePath, root: pair.remotePath)
-                if relativePath.isEmpty { continue }
-                if shouldIgnore(relativePath: relativePath) { continue }
+                if relativePath.isEmpty || shouldIgnore(relativePath: relativePath) { continue }
 
-                let type = response.uint32(forField: "wired.file.type") ?? 0
-                let isDirectory = type == 1 || type == 2 || type == 3 || type == 4
-                let size = response.uint64(forField: "wired.file.data_size") ?? 0
-                let modificationDate = response.date(forField: "wired.file.modification_time")
-
-                map[relativePath] = RemoteEntry(
+                let isDirectory = (1...4).contains(response.uint32(forField: "wired.file.type") ?? 0)
+                if isDirectory && response.bool(forField: "wired.file.link") == true {
+                    // Following it could lead out of the folder, or never end.
+                    inventory.skipped.insert(relativePath, reason: nil)
+                    continue
+                }
+                inventory.entries[relativePath] = RemoteEntry(
                     relativePath: relativePath,
                     absolutePath: absolutePath,
                     isDirectory: isDirectory,
-                    size: size,
-                    modificationDate: modificationDate
+                    size: response.uint64(forField: "wired.file.data_size") ?? 0,
+                    modificationTime: response.date(forField: "wired.file.modification_time")?.timeIntervalSince1970 ?? 0
                 )
-
-                if isDirectory {
-                    queue.append(absolutePath)
-                }
+                if isDirectory { folders.append(absolutePath) }
             }
         }
-
-        return map
+        return inventory
     }
 
-    private func scanLocalTree() throws -> [String: LocalEntry] {
-        var map: [String: LocalEntry] = [:]
-        let root = NSString(string: pair.localPath).standardizingPath
-
-        guard let enumerator = FileManager.default.enumerator(atPath: root) else {
-            return map
-        }
-
-        while let raw = enumerator.nextObject() as? String {
-            let relativePath = raw.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            if relativePath.isEmpty { continue }
-
-            if shouldIgnore(relativePath: relativePath) {
-                enumerator.skipDescendants()
-                continue
+    /// Returns a complete list or throws: a missing entry would look like a deleted file.
+    fileprivate func listRemoteFolder(_ path: String, connection: AsyncConnection) async throws -> [P7Message] {
+        try await withTimeout(seconds: Self.controlTimeout, label: "list \(path)") {
+            let message = P7Message(withName: "wired.file.list_directory", spec: connection.spec)
+            message.addParameter(field: "wired.file.path", value: path)
+            var entries: [P7Message] = []
+            var isComplete = false
+            for try await response in try connection.sendAndWaitMany(message) {
+                if response.name == "wired.file.file_list" { entries.append(response) }
+                if response.name == "wired.file.file_list.done" { isComplete = true }
             }
-
-            let absolutePath = (root as NSString).appendingPathComponent(relativePath)
-            var st = stat()
-            if lstat(absolutePath, &st) != 0 {
-                continue
+            guard isComplete else { throw AsyncConnectionError.notConnected }
+            guard entries.count < Self.maxListedEntries else {
+                throw self.syncError(905, "\(path) has more than \(Self.maxListedEntries) items, which is not supported")
             }
-
-            let mode = st.st_mode & S_IFMT
-            let isDirectory = mode == S_IFDIR
-            if !(isDirectory || mode == S_IFREG) {
-                continue
-            }
-
-            let size = isDirectory ? UInt64(0) : UInt64(max(0, st.st_size))
-            let mtime = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
-
-            map[relativePath] = LocalEntry(
-                relativePath: relativePath,
-                isDirectory: isDirectory,
-                size: size,
-                modificationDate: mtime
-            )
-        }
-
-        return map
-    }
-
-    private func reconcileServerToClient(
-        control: AsyncConnection,
-        spec: P7Spec,
-        remote: [String: RemoteEntry],
-        local: [String: LocalEntry],
-        url: Url
-    ) async throws {
-        let remoteDirs = remote.values.filter(\.isDirectory).map(\.relativePath).sorted()
-        for rel in remoteDirs {
-            try ensureLocalDirectory(relativePath: rel)
-        }
-
-        let remoteFiles = remote.values.filter { !$0.isDirectory }.sorted { $0.relativePath < $1.relativePath }
-        for entry in remoteFiles {
-            if shouldPull(remote: entry, local: local[entry.relativePath]) {
-                try await downloadFile(
-                    spec: spec,
-                    url: url,
-                    remoteAbsolutePath: entry.absolutePath,
-                    localRelativePath: entry.relativePath,
-                    remoteModificationDate: entry.modificationDate
-                )
-                try store.removeUploadedSnapshot(pairID: pair.id, relativePath: entry.relativePath)
-                log("sync.pull pair=\(pair.id) path=\(entry.relativePath)")
-            }
-        }
-
-        let remoteKeys = Set(remote.keys)
-        let localKeys = Set(local.keys)
-        let stale = localKeys.subtracting(remoteKeys).sorted { $0.count > $1.count }
-        for rel in stale {
-            try deleteLocal(relativePath: rel)
-            try store.removeUploadedSnapshot(pairID: pair.id, relativePath: rel)
-            log("sync.delete_local pair=\(pair.id) path=\(rel)")
+            return entries
         }
     }
 
-    private func reconcileClientToServer(
-        control: AsyncConnection,
-        spec: P7Spec,
-        remote: [String: RemoteEntry],
-        local: [String: LocalEntry],
-        url: Url,
-        allowRemotePrune: Bool
-    ) async throws {
-        let localDirs = local.values.filter(\.isDirectory).map(\.relativePath).sorted()
-        for rel in localDirs {
-            try await ensureRemoteDirectory(connection: control, relativePath: rel)
-        }
-
-        let localFiles = local.values.filter { !$0.isDirectory }.sorted { $0.relativePath < $1.relativePath }
-        for entry in localFiles {
-            let shouldUpload: Bool
-            if allowRemotePrune {
-                shouldUpload = shouldPush(local: entry, remote: remote[entry.relativePath])
-            } else {
-                shouldUpload = shouldPushWithoutRemoteInventory(local: entry)
-            }
-
-            if shouldUpload {
-                log("sync.push_try pair=\(pair.id) path=\(entry.relativePath)")
-                try await uploadFile(spec: spec, url: url, localRelativePath: entry.relativePath, remoteRelativePath: entry.relativePath)
-                try store.markUploaded(
-                    pairID: pair.id,
-                    relativePath: entry.relativePath,
-                    size: entry.size,
-                    modificationTime: entry.modificationDate?.timeIntervalSince1970 ?? 0
-                )
-                log("sync.push pair=\(pair.id) path=\(entry.relativePath)")
-            }
-        }
-
-        if allowRemotePrune {
-            let remoteKeys = Set(remote.keys)
-            let localKeys = Set(local.keys)
-            let stale = remoteKeys.subtracting(localKeys).sorted { $0.count > $1.count }
-            for rel in stale {
-                try await deleteRemote(connection: control, relativePath: rel)
-                log("sync.delete_remote pair=\(pair.id) path=\(rel)")
-            }
-        } else {
-            try store.pruneUploadedSnapshots(
-                pairID: pair.id,
-                keeping: Set(localFiles.map(\.relativePath))
-            )
-            log("sync.delete_remote_skipped pair=\(pair.id) reason=remote_inventory_unavailable")
-        }
-    }
-
-    private func reconcileBidirectional(
-        control: AsyncConnection,
-        spec: P7Spec,
-        remote: [String: RemoteEntry],
-        local: [String: LocalEntry],
-        url: Url
-    ) async throws {
-        let allKeys = Set(remote.keys).union(local.keys)
-
-        for rel in allKeys.sorted() {
-            let remoteEntry = remote[rel]
-            let localEntry = local[rel]
-
-            if let r = remoteEntry, r.isDirectory {
-                try ensureLocalDirectory(relativePath: rel)
-                continue
-            }
-            if let l = localEntry, l.isDirectory {
-                try await ensureRemoteDirectory(connection: control, relativePath: rel)
-                continue
-            }
-
-            switch (remoteEntry, localEntry) {
-            case let (r?, nil):
-                if !r.isDirectory {
-                    if let snapshot = store.uploadedSnapshot(pairID: pair.id, relativePath: rel) {
-                        // We previously synced this file. Its local absence means it was deleted locally.
-                        // Exception: if remote was modified after our last upload, remote wins (re-download).
-                        let remoteMtime = r.modificationDate?.timeIntervalSince1970 ?? 0
-                        if remoteMtime > snapshot.modificationTime + 1.0 {
-                            try await downloadFile(
-                                spec: spec,
-                                url: url,
-                                remoteAbsolutePath: r.absolutePath,
-                                localRelativePath: rel,
-                                remoteModificationDate: r.modificationDate
-                            )
-                            log("sync.pull pair=\(pair.id) path=\(rel) reason=local_deleted_remote_modified")
-                        } else {
-                            try await deleteRemote(connection: control, relativePath: rel)
-                            try store.removeUploadedSnapshot(pairID: pair.id, relativePath: rel)
-                            log("sync.delete_remote pair=\(pair.id) path=\(rel) reason=local_deleted")
-                        }
-                    } else {
-                        // No snapshot — new remote file, download it.
-                        try await downloadFile(
-                            spec: spec,
-                            url: url,
-                            remoteAbsolutePath: r.absolutePath,
-                            localRelativePath: rel,
-                            remoteModificationDate: r.modificationDate
-                        )
-                        log("sync.pull pair=\(pair.id) path=\(rel)")
-                    }
-                }
-
-            case let (nil, l?):
-                if !l.isDirectory {
-                    if let snapshot = store.uploadedSnapshot(pairID: pair.id, relativePath: rel) {
-                        // We previously synced this file. Its remote absence means it was deleted remotely.
-                        // Exception: if local was modified since our last upload, local wins (re-upload).
-                        let localMtime = l.modificationDate?.timeIntervalSince1970 ?? 0
-                        if snapshot.size != l.size || abs(snapshot.modificationTime - localMtime) > 1.0 {
-                            log("sync.push_try pair=\(pair.id) path=\(rel) reason=remote_deleted_local_modified")
-                            try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                            try store.markUploaded(
-                                pairID: pair.id,
-                                relativePath: rel,
-                                size: l.size,
-                                modificationTime: localMtime
-                            )
-                            log("sync.push pair=\(pair.id) path=\(rel) reason=remote_deleted_local_modified")
-                        } else {
-                            try deleteLocal(relativePath: rel)
-                            try store.removeUploadedSnapshot(pairID: pair.id, relativePath: rel)
-                            log("sync.delete_local pair=\(pair.id) path=\(rel) reason=remote_deleted")
-                        }
-                    } else {
-                        // No snapshot — new local file, upload it.
-                        log("sync.push_try pair=\(pair.id) path=\(rel)")
-                        try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                        try store.markUploaded(
-                            pairID: pair.id,
-                            relativePath: rel,
-                            size: l.size,
-                            modificationTime: l.modificationDate?.timeIntervalSince1970 ?? 0
-                        )
-                        log("sync.push pair=\(pair.id) path=\(rel)")
-                    }
-                }
-
-            case let (r?, l?):
-                guard !r.isDirectory && !l.isDirectory else { continue }
-
-                // If the local file matches our last-uploaded snapshot, the remote mtime
-                // difference is caused by our own previous upload (the server assigned its
-                // own timestamp). Treat the file as in-sync to break the push→pull loop.
-                if let snapshot = store.uploadedSnapshot(pairID: pair.id, relativePath: rel) {
-                    let localMtime = l.modificationDate?.timeIntervalSince1970 ?? 0
-                    if snapshot.size == l.size && abs(snapshot.modificationTime - localMtime) <= 1.0 {
-                        continue
-                    }
-                }
-
-                let remoteDate = r.modificationDate
-                let localDate = l.modificationDate
-                let sizeDiffers = r.size != l.size
-                let remoteTimestamp = remoteDate?.timeIntervalSince1970 ?? 0
-                let localTimestamp = localDate?.timeIntervalSince1970 ?? 0
-                let mtimeDiffers = abs(remoteTimestamp - localTimestamp) > 1.0
-
-                if !sizeDiffers && !mtimeDiffers {
-                    continue
-                }
-
-                if let remoteDate, let localDate {
-                    let delta = remoteDate.timeIntervalSince(localDate)
-                    if delta > 1.0 {
-                        try await downloadFile(
-                            spec: spec,
-                            url: url,
-                            remoteAbsolutePath: r.absolutePath,
-                            localRelativePath: rel,
-                            remoteModificationDate: r.modificationDate
-                        )
-                        try store.removeUploadedSnapshot(pairID: pair.id, relativePath: rel)
-                        log("sync.pull pair=\(pair.id) path=\(rel)")
-                    } else if delta < -1.0 {
-                        try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                        try store.markUploaded(
-                            pairID: pair.id,
-                            relativePath: rel,
-                            size: l.size,
-                            modificationTime: l.modificationDate?.timeIntervalSince1970 ?? 0
-                        )
-                        log("sync.push pair=\(pair.id) path=\(rel)")
-                    } else {
-                        // Avoid conflict amplification when mtimes are too close to compare reliably.
-                        // Deterministic tie-break: local side wins.
-                        try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                        try store.markUploaded(
-                            pairID: pair.id,
-                            relativePath: rel,
-                            size: l.size,
-                            modificationTime: l.modificationDate?.timeIntervalSince1970 ?? 0
-                        )
-                        log("sync.push pair=\(pair.id) path=\(rel) reason=mtime_tie")
-                    }
-                } else if remoteDate != nil {
-                    try await downloadFile(
-                        spec: spec,
-                        url: url,
-                        remoteAbsolutePath: r.absolutePath,
-                        localRelativePath: rel,
-                        remoteModificationDate: r.modificationDate
-                    )
-                    try store.removeUploadedSnapshot(pairID: pair.id, relativePath: rel)
-                    log("sync.pull pair=\(pair.id) path=\(rel) reason=remote_mtime_only")
-                } else if localDate != nil {
-                    try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                    try store.markUploaded(
-                        pairID: pair.id,
-                        relativePath: rel,
-                        size: l.size,
-                        modificationTime: l.modificationDate?.timeIntervalSince1970 ?? 0
-                    )
-                    log("sync.push pair=\(pair.id) path=\(rel) reason=local_mtime_only")
-                } else {
-                    try await uploadFile(spec: spec, url: url, localRelativePath: rel, remoteRelativePath: rel)
-                    try store.markUploaded(
-                        pairID: pair.id,
-                        relativePath: rel,
-                        size: l.size,
-                        modificationTime: l.modificationDate?.timeIntervalSince1970 ?? 0
-                    )
-                    log("sync.push pair=\(pair.id) path=\(rel) reason=no_mtime")
-                }
-
-            case (nil, nil):
-                continue
-            }
-        }
-    }
-
-    private func resolveConflict(spec: P7Spec, url: Url, relativePath: String, remoteAbsolutePath: String) async throws {
-        let localPath = localAbsolute(relativePath: relativePath)
-        let localConflict = conflictPath(for: localPath)
-        let remoteConflictRelative = conflictPath(for: relativePath)
-
-        if FileManager.default.fileExists(atPath: localPath) {
-            try FileManager.default.copyItem(atPath: localPath, toPath: localConflict)
-        }
-
-        try await downloadFile(
-            spec: spec,
-            url: url,
-            remoteAbsolutePath: remoteAbsolutePath,
-            localRelativePath: relativePath,
-            remoteModificationDate: nil
-        )
-        if FileManager.default.fileExists(atPath: localConflict) {
-            try await uploadFile(spec: spec, url: url, localRelativePath: normalizedRelative(path: localConflict, root: pair.localPath), remoteRelativePath: remoteConflictRelative)
-        }
-
-        log("sync.conflict pair=\(pair.id) path=\(relativePath)")
-    }
-
-    private func shouldPull(remote: RemoteEntry, local: LocalEntry?) -> Bool {
-        guard let local else { return true }
-        guard !local.isDirectory else { return true }
-        if remote.size != local.size {
-            return true
-        }
-        let remoteModificationTime = remote.modificationDate?.timeIntervalSince1970 ?? 0
-        let localModificationTime = local.modificationDate?.timeIntervalSince1970 ?? 0
-        return abs(remoteModificationTime - localModificationTime) > 1.0
-    }
-
-    private func shouldPush(local: LocalEntry, remote: RemoteEntry?) -> Bool {
-        guard let remote else { return true }
-        guard !remote.isDirectory else { return true }
-        if local.size != remote.size {
-            return true
-        }
-        if let snapshot = store.uploadedSnapshot(pairID: pair.id, relativePath: local.relativePath) {
-            let localModificationTime = local.modificationDate?.timeIntervalSince1970 ?? 0
-            if snapshot.size == local.size,
-               abs(snapshot.modificationTime - localModificationTime) <= 1.0 {
-                return false
-            }
-        }
-        let localModificationTime = local.modificationDate?.timeIntervalSince1970 ?? 0
-        let remoteModificationTime = remote.modificationDate?.timeIntervalSince1970 ?? 0
-        return abs(localModificationTime - remoteModificationTime) > 1.0
-    }
-
-    private func shouldPushWithoutRemoteInventory(local: LocalEntry) -> Bool {
-        guard let snapshot = store.uploadedSnapshot(pairID: pair.id, relativePath: local.relativePath) else {
-            return true
-        }
-        let localModificationTime = local.modificationDate?.timeIntervalSince1970 ?? 0
-        return snapshot.size != local.size || abs(snapshot.modificationTime - localModificationTime) > 1.0
-    }
-
-    private func ensureLocalDirectory(relativePath: String) throws {
-        let absolute = localAbsolute(relativePath: relativePath)
-        try FileManager.default.createDirectory(atPath: absolute, withIntermediateDirectories: true)
-    }
-
-    private func ensureRemoteDirectory(connection: AsyncConnection, relativePath: String) async throws {
+    /// Current state on the server. Throws an `ItemFailure` if the account may not ask.
+    private func remoteState(_ relativePath: String, connection: AsyncConnection) async throws -> RemoteEntry? {
         let absolutePath = remoteAbsolute(relativePath: relativePath)
-        let message = P7Message(withName: "wired.transfer.upload_directory", spec: connection.spec)
-        message.addParameter(field: "wired.file.path", value: absolutePath)
         do {
-            _ = try await connection.sendAsync(message)
-        } catch let AsyncConnectionError.serverError(message) {
-            let code = message.enumeration(forField: "wired.error") ?? 0
-            // wired.error.file_exists = 15
-            if code != 15 {
-                throw AsyncConnectionError.serverError(message)
+            let info = try await request("wired.file.get_info", path: absolutePath, connection: connection)
+            return RemoteEntry(
+                relativePath: relativePath,
+                absolutePath: absolutePath,
+                isDirectory: (1...4).contains(info.uint32(forField: "wired.file.type") ?? 0),
+                size: info.uint64(forField: "wired.file.data_size") ?? 0,
+                modificationTime: info.date(forField: "wired.file.modification_time")?.timeIntervalSince1970 ?? 0
+            )
+        } catch let failure as ItemFailure where failure.serverCode == ServerErrorCode.fileNotFound {
+            return nil
+        }
+    }
+
+    /// Another client may have written since the list was received.
+    private func checkRemoteUnchanged(_ relativePath: String, expected: RemoteEntry?, connection: AsyncConnection) async throws {
+        let current: RemoteEntry?
+        do {
+            current = try await remoteState(relativePath, connection: connection)
+        } catch let failure as ItemFailure where failure.serverCode == ServerErrorCode.permissionDenied {
+            return
+        }
+        let isUnchanged = current?.size == expected?.size && current?.isDirectory == expected?.isDirectory
+            && abs((current?.modificationTime ?? 0) - (expected?.modificationTime ?? 0)) < 0.001
+        guard isUnchanged else { throw ItemFailure("changed on the server meanwhile", isTemporary: true) }
+    }
+
+    fileprivate func createRemoteDirectory(_ relativePath: String, connection: AsyncConnection) async throws {
+        do {
+            try await request("wired.transfer.upload_directory", path: remoteAbsolute(relativePath: relativePath), connection: connection)
+        } catch let failure as ItemFailure where failure.serverCode == ServerErrorCode.fileExists {}
+    }
+
+    fileprivate func deleteRemoteFile(_ entry: RemoteEntry, connection: AsyncConnection) async throws {
+        try await checkRemoteUnchanged(entry.relativePath, expected: entry, connection: connection)
+        try await request("wired.file.delete", path: entry.absolutePath, connection: connection)
+    }
+
+    /// Deletes a folder only if it is empty: the server would delete its content too.
+    fileprivate func deleteRemoteDirectoryIfEmpty(_ relativePath: String, connection: AsyncConnection) async throws -> Bool {
+        let path = remoteAbsolute(relativePath: relativePath)
+        guard try await listRemoteFolder(path, connection: connection).isEmpty else { return false }
+        try await request("wired.file.delete", path: path, connection: connection)
+        return true
+    }
+
+    // MARK: - Local changes
+
+    /// Runs an operation on the local disk; its failure only concerns the current item.
+    fileprivate func onDisk<T>(_ operation: () throws -> T) throws -> T {
+        do {
+            return try operation()
+        } catch let failure as ItemFailure {
+            throw failure
+        } catch {
+            throw ItemFailure(error.localizedDescription)
+        }
+    }
+
+    private func checkLocalUnchanged(_ relativePath: String, expected: LocalEntry?) throws {
+        guard localState(relativePath) == LocalState(expected) else {
+            throw ItemFailure("changed on this computer meanwhile", isTemporary: true)
+        }
+    }
+
+    fileprivate func deleteLocalFile(_ entry: LocalEntry) throws {
+        try checkLocalUnchanged(entry.relativePath, expected: entry)
+        let file = URL(fileURLWithPath: localAbsolute(relativePath: entry.relativePath))
+        try onDisk {
+            if let folder = ProcessInfo.processInfo.environment["WIREDSYNCD_TRASH_DIR"] {
+                let destination = URL(fileURLWithPath: folder).appendingPathComponent("\(UUID().uuidString)-\(file.lastPathComponent)")
+                try FileManager.default.moveItem(at: file, to: destination)
+            } else {
+                do {
+                    try FileManager.default.trashItem(at: file, resultingItemURL: nil)
+                } catch {
+                    // Some disks have no Trash.
+                    try FileManager.default.removeItem(at: file)
+                }
             }
         }
     }
 
-    private func deleteRemote(connection: AsyncConnection, relativePath: String) async throws {
-        let message = P7Message(withName: "wired.file.delete", spec: connection.spec)
-        message.addParameter(field: "wired.file.path", value: remoteAbsolute(relativePath: relativePath))
-        _ = try await connection.sendAsync(message)
+    /// Deletes a folder that holds nothing but what Finder adds.
+    fileprivate func deleteLocalDirectoryIfEmpty(_ relativePath: String) -> Bool {
+        let path = localAbsolute(relativePath: relativePath)
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: path),
+              Set(names).isSubset(of: [".DS_Store"]) else { return false }
+        if !names.isEmpty { unlink((path as NSString).appendingPathComponent(".DS_Store")) }
+        return rmdir(path) == 0
     }
 
-    private func deleteLocal(relativePath: String) throws {
-        let absolute = localAbsolute(relativePath: relativePath)
-        guard FileManager.default.fileExists(atPath: absolute) else { return }
-        try FileManager.default.removeItem(atPath: absolute)
-    }
-
-    private func downloadFile(
-        spec: P7Spec,
-        url: Url,
-        remoteAbsolutePath: String,
-        localRelativePath: String,
-        remoteModificationDate: Date?
-    ) async throws {
-        log("sync.transfer_connect pair=\(pair.id) kind=download path=\(localRelativePath)")
-        let tconn = AsyncConnection(withSpec: spec)
-        tconn.clientInfoDelegate = clientInfoDelegate
-        tconn.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
-        tconn.icon = DaemonIdentity.folderIconBase64()
-        tconn.interactive = false
-        try tconn.connect(withUrl: url)
-        defer {
-            log("sync.transfer_disconnect pair=\(pair.id) kind=download path=\(localRelativePath)")
-            tconn.disconnect()
-        }
-
-        let localPath = localAbsolute(relativePath: localRelativePath)
-        let parent = (localPath as NSString).deletingLastPathComponent
-        try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
-
-        let request = P7Message(withName: "wired.transfer.download_file", spec: spec)
-        request.addParameter(field: "wired.file.path", value: remoteAbsolutePath)
-        request.addParameter(field: "wired.transfer.data_offset", value: UInt64(0))
-        request.addParameter(field: "wired.transfer.rsrc_offset", value: UInt64(0))
-
-        guard tconn.send(message: request) else {
-            throw NSError(domain: "wiredsyncd.sync", code: 200, userInfo: [NSLocalizedDescriptionKey: "Unable to request remote download"])
-        }
-
-        let runMessage = try waitForTransferMessage(connection: tconn, expected: "wired.transfer.download")
-        let dataLength = runMessage.uint64(forField: "wired.transfer.data") ?? 0
-        let rsrcLength = runMessage.uint64(forField: "wired.transfer.rsrc") ?? 0
-
-        let tmpPath = "\(localPath).wiredsync.part"
-        _ = FileManager.default.createFile(atPath: tmpPath, contents: Data())
-        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: tmpPath))
-        defer { try? handle.close() }
-
-        var remainingData = dataLength
-        while remainingData > 0 {
-            let chunk = try tconn.socket.readOOB(timeout: 120)
-            handle.write(chunk)
-            remainingData = (remainingData > UInt64(chunk.count)) ? (remainingData - UInt64(chunk.count)) : 0
-        }
-
-        var remainingRsrc = rsrcLength
-        while remainingRsrc > 0 {
-            let chunk = try tconn.socket.readOOB(timeout: 120)
-            remainingRsrc = (remainingRsrc > UInt64(chunk.count)) ? (remainingRsrc - UInt64(chunk.count)) : 0
-        }
-
-        if FileManager.default.fileExists(atPath: localPath) {
-            try FileManager.default.removeItem(atPath: localPath)
-        }
-        try FileManager.default.moveItem(atPath: tmpPath, toPath: localPath)
-        if let remoteModificationDate {
-            try? FileManager.default.setAttributes([.modificationDate: remoteModificationDate], ofItemAtPath: localPath)
+    fileprivate func createLocalDirectory(_ relativePath: String) throws {
+        try onDisk {
+            try FileManager.default.createDirectory(atPath: localAbsolute(relativePath: relativePath), withIntermediateDirectories: true)
         }
     }
 
-    private func uploadFile(spec: P7Spec, url: Url, localRelativePath: String, remoteRelativePath: String) async throws {
-        let localPath = localAbsolute(relativePath: localRelativePath)
-        let attributes = try FileManager.default.attributesOfItem(atPath: localPath)
-        let expectedSize = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
+    /// Puts a received file in place at once, so that no incomplete version is ever visible.
+    fileprivate func install(_ temporaryPath: String, from remote: RemoteEntry, replacing local: LocalEntry?, keepingReplaced: Bool) throws -> SyncedItem {
+        let relativePath = remote.relativePath
+        let path = localAbsolute(relativePath: relativePath)
+        return try onDisk {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: remote.modificationTime)], ofItemAtPath: temporaryPath)
+            try checkLocalUnchanged(relativePath, expected: local)
+            try exchange(temporaryPath, with: relativePath, expected: local, keepingReplaced: keepingReplaced)
+            guard case .present(let installed) = localState(relativePath) else {
+                throw ItemFailure("changed on this computer meanwhile", isTemporary: true)
+            }
+            return SyncedItem(isDirectory: false, size: installed.size, localModificationTime: installed.modificationTime,
+                              remoteModificationTime: remote.modificationTime)
+        }
+    }
 
-        log("sync.transfer_connect pair=\(pair.id) kind=upload path=\(localRelativePath)")
-        let tconn = AsyncConnection(withSpec: spec)
-        tconn.clientInfoDelegate = clientInfoDelegate
-        tconn.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
-        tconn.icon = DaemonIdentity.folderIconBase64()
-        tconn.interactive = false
-        try tconn.connect(withUrl: url)
-        defer {
-            log("sync.transfer_disconnect pair=\(pair.id) kind=upload path=\(localRelativePath)")
-            tconn.disconnect()
+    /// Puts the new file in place in one step, so that a version written here at the same moment
+    /// is not replaced without being seen: it is kept as a conflict copy.
+    private func exchange(_ temporaryPath: String, with relativePath: String, expected local: LocalEntry?, keepingReplaced: Bool) throws {
+        let path = localAbsolute(relativePath: relativePath)
+        func keepReplaced(at replaced: String) throws {
+            try FileManager.default.moveItem(atPath: replaced, toPath: conflictPath(for: path))
+            log("sync.conflict pair=\(pair.id) path=\(relativePath) kept=remote")
         }
 
-        let remoteAbsolutePath = remoteAbsolute(relativePath: remoteRelativePath)
-
-        let uploadFile = P7Message(withName: "wired.transfer.upload_file", spec: spec)
-        uploadFile.addParameter(field: "wired.file.path", value: remoteAbsolutePath)
-        uploadFile.addParameter(field: "wired.transfer.data_size", value: expectedSize)
-        uploadFile.addParameter(field: "wired.transfer.rsrc_size", value: UInt64(0))
-
-        guard tconn.send(message: uploadFile) else {
-            throw NSError(domain: "wiredsyncd.sync", code: 201, userInfo: [NSLocalizedDescriptionKey: "Unable to request remote upload"])
+        if local == nil {
+            if renamex_np(temporaryPath, path, UInt32(RENAME_EXCL)) == 0 { return }
+            if errno == EEXIST { throw ItemFailure("changed on this computer meanwhile", isTemporary: true) }
+        } else if renamex_np(temporaryPath, path, UInt32(RENAME_SWAP)) == 0 {
+            // The previous file is now at the temporary path.
+            var info = stat()
+            let found = lstat(temporaryPath, &info) == 0
+            let time = TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1e9
+            let isExpected = found && UInt64(max(0, info.st_size)) == local?.size && time == local?.modificationTime
+            if keepingReplaced || !isExpected { try keepReplaced(at: temporaryPath) }
+            return
+        } else if errno == ENOENT {
+            throw ItemFailure("changed on this computer meanwhile", isTemporary: true)
         }
 
-        let ready = try waitForTransferMessage(connection: tconn, expected: "wired.transfer.upload_ready")
-        let offset = ready.uint64(forField: "wired.transfer.data_offset") ?? 0
+        // Volumes that cannot exchange two files.
+        if keepingReplaced { try keepReplaced(at: path) }
+        guard rename(temporaryPath, path) == 0 else { throw ItemFailure(String(cString: strerror(errno))) }
+    }
 
-        let upload = P7Message(withName: "wired.transfer.upload", spec: spec)
-        upload.addParameter(field: "wired.file.path", value: remoteAbsolutePath)
-        upload.addParameter(field: "wired.transfer.data", value: expectedSize > offset ? expectedSize - offset : UInt64(0))
-        upload.addParameter(field: "wired.transfer.rsrc", value: UInt64(0))
-        upload.addParameter(field: "wired.transfer.finderinfo", value: Data(count: 32).base64EncodedData())
+    fileprivate func keepAsConflictCopy(_ temporaryPath: String, of relativePath: String) throws {
+        try onDisk {
+            try FileManager.default.moveItem(atPath: temporaryPath, toPath: conflictPath(for: localAbsolute(relativePath: relativePath)))
+        }
+        log("sync.conflict pair=\(pair.id) path=\(relativePath) kept=local")
+    }
 
-        guard tconn.send(message: upload) else {
-            throw NSError(domain: "wiredsyncd.sync", code: 202, userInfo: [NSLocalizedDescriptionKey: "Unable to start remote upload"])
+    fileprivate func hasSameContent(_ temporaryPath: String, as local: LocalEntry) -> Bool {
+        FileManager.default.contentsEqual(atPath: temporaryPath, andPath: localAbsolute(relativePath: local.relativePath))
+    }
+
+    // MARK: - Transfers
+
+    /// Downloads to a temporary file next to the destination and returns its path.
+    fileprivate func download(_ entry: RemoteEntry, spec: P7Spec, url: Url) throws -> String {
+        let path = localAbsolute(relativePath: entry.relativePath)
+        let temporaryPath = "\(path).wiredsync.part"
+        try onDisk {
+            try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         }
 
-        let fileHandle = try FileHandle(forReadingFrom: URL(fileURLWithPath: localPath))
-        defer { try? fileHandle.close() }
-        try fileHandle.seek(toOffset: offset)
+        let connection = try connectForTransfer(spec: spec, url: url)
+        defer { connection.disconnect() }
 
-        var remaining = expectedSize > offset ? expectedSize - offset : UInt64(0)
+        let message = P7Message(withName: "wired.transfer.download_file", spec: spec)
+        message.addParameter(field: "wired.file.path", value: entry.absolutePath)
+        message.addParameter(field: "wired.transfer.data_offset", value: UInt64(0))
+        message.addParameter(field: "wired.transfer.rsrc_offset", value: UInt64(0))
+        guard connection.send(message: message) else { throw syncError(200, "Unable to request remote download") }
+
+        let start = try waitForTransferMessage(connection: connection, expected: "wired.transfer.download")
+        guard start.uint64(forField: "wired.transfer.data") == entry.size else {
+            throw ItemFailure("changed on the server meanwhile", isTemporary: true)
+        }
+
+        do {
+            let file = try onDisk { () -> FileHandle in
+                guard FileManager.default.createFile(atPath: temporaryPath, contents: nil) else {
+                    throw ItemFailure("cannot write in the local folder: \(String(cString: strerror(errno)))")
+                }
+                return try FileHandle(forWritingTo: URL(fileURLWithPath: temporaryPath))
+            }
+            defer { try? file.close() }
+
+            var remaining = entry.size
+            while remaining > 0 {
+                try Task.checkCancellation()
+                // Without a pool, the whole file would stay in memory until the end.
+                try autoreleasepool {
+                    let data = try connection.socket.readOOB(timeout: Self.transferTimeout)
+                    guard UInt64(data.count) <= remaining else { throw ItemFailure("the server sent more data than announced") }
+                    try onDisk { try file.write(contentsOf: data) }
+                    remaining -= UInt64(data.count)
+                }
+            }
+            try onDisk { try file.synchronize() }
+        } catch {
+            unlink(temporaryPath)
+            throw error
+        }
+        return temporaryPath
+    }
+
+    /// Uploads a file and waits until the server confirms that it has it.
+    fileprivate func upload(_ entry: LocalEntry, replacing remote: RemoteEntry?, remoteIsKnown: Bool,
+                            control: AsyncConnection, spec: P7Spec, url: Url) async throws -> SyncedItem {
+        let relativePath = entry.relativePath
+        let path = remoteAbsolute(relativePath: relativePath)
+        let file = try onDisk { try FileHandle(forReadingFrom: URL(fileURLWithPath: localAbsolute(relativePath: relativePath))) }
+        defer { try? file.close() }
+        try checkLocalUnchanged(relativePath, expected: entry)
+
+        var (connection, offset) = try startUpload(entry, path: path, spec: spec, url: url)
+        defer { connection.disconnect() }
+        if offset > 0 {
+            let isOurs = try store.isPendingUpload(pairID: pair.id, relativePath: relativePath, size: entry.size, modificationTime: entry.modificationTime)
+            if !isOurs {
+                // Left by another version of the file: continuing it would mix both.
+                connection.disconnect()
+                try await request("wired.file.delete", path: "\(path).WiredTransfer", connection: control)
+                (connection, offset) = try startUpload(entry, path: path, spec: spec, url: url)
+                guard offset == 0 else { throw ItemFailure("an incomplete upload of another version is in the way") }
+            }
+        }
+        // The server now reserves this name for us: what is checked here stays true until the end.
+        if remoteIsKnown { try await checkRemoteUnchanged(relativePath, expected: remote, connection: control) }
+        try store.setPendingUpload(pairID: pair.id, relativePath: relativePath, size: entry.size, modificationTime: entry.modificationTime)
+
+        let message = P7Message(withName: "wired.transfer.upload", spec: spec)
+        message.addParameter(field: "wired.file.path", value: path)
+        message.addParameter(field: "wired.transfer.data", value: entry.size - offset)
+        message.addParameter(field: "wired.transfer.rsrc", value: UInt64(0))
+        message.addParameter(field: "wired.transfer.finderinfo", value: Data(count: 32).base64EncodedData())
+        guard connection.send(message: message) else { throw syncError(202, "Unable to start remote upload") }
+
+        try onDisk { try file.seek(toOffset: offset) }
+        var remaining = entry.size - offset
         while remaining > 0 {
-            let chunk = try fileHandle.read(upToCount: min(65_536, Int(remaining))) ?? Data()
-            if chunk.isEmpty {
-                throw NSError(domain: "wiredsyncd.sync", code: 203, userInfo: [NSLocalizedDescriptionKey: "Unexpected EOF while uploading \(localPath)"])
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let data = try onDisk { try file.read(upToCount: Int(min(65_536, remaining))) ?? Data() }
+                remaining -= UInt64(data.count)
+                // Checked before the last part, so that the server never publishes a mix of two versions.
+                if data.isEmpty || remaining == 0 {
+                    do {
+                        try checkLocalUnchanged(relativePath, expected: entry)
+                        if data.isEmpty { throw ItemFailure("changed on this computer meanwhile", isTemporary: true) }
+                    } catch {
+                        try store.removePendingUpload(pairID: pair.id, relativePath: relativePath)
+                        throw error
+                    }
+                }
+                do {
+                    try connection.socket.writeOOB(data: data, timeout: Self.transferTimeout)
+                } catch {
+                    // The server may have explained why it stopped reading.
+                    if let reply = try? connection.readMessage(), reply.name == "wired.error" {
+                        throw ItemFailure("refused by the server (\(reply.string(forField: "wired.error.string") ?? "?"))")
+                    }
+                    throw error
+                }
             }
-            try tconn.socket.writeOOB(data: chunk, timeout: 120)
-            remaining -= UInt64(chunk.count)
+        }
+
+        guard connection.send(message: P7Message(withName: "wired.send_ping", spec: spec)) else { throw syncError(202, "Upload not confirmed") }
+        _ = try waitForTransferMessage(connection: connection, expected: "wired.ping")
+        try store.removePendingUpload(pairID: pair.id, relativePath: relativePath)
+
+        var synced = SyncedItem(isDirectory: false, size: entry.size, localModificationTime: entry.modificationTime, remoteModificationTime: nil)
+        if remoteIsKnown, let state = try? await remoteState(relativePath, connection: control), state.size == entry.size {
+            synced.remoteModificationTime = state.modificationTime
+        }
+        return synced
+    }
+
+    private func startUpload(_ entry: LocalEntry, path: String, spec: P7Spec, url: Url) throws -> (AsyncConnection, UInt64) {
+        let connection = try connectForTransfer(spec: spec, url: url)
+        do {
+            let message = P7Message(withName: "wired.transfer.upload_file", spec: spec)
+            message.addParameter(field: "wired.file.path", value: path)
+            message.addParameter(field: "wired.transfer.data_size", value: entry.size)
+            message.addParameter(field: "wired.transfer.rsrc_size", value: UInt64(0))
+            guard connection.send(message: message) else { throw syncError(201, "Unable to request remote upload") }
+
+            let ready = try waitForTransferMessage(connection: connection, expected: "wired.transfer.upload_ready")
+            // The server proposes another name while someone else is sending the same file.
+            if let proposed = ready.string(forField: "wired.file.path"), proposed != path {
+                throw ItemFailure("being sent by another client", isTemporary: true)
+            }
+            let offset = ready.uint64(forField: "wired.transfer.data_offset") ?? 0
+            guard offset <= entry.size else { throw ItemFailure("an incomplete upload of another version is in the way") }
+            return (connection, offset)
+        } catch {
+            connection.disconnect()
+            throw error
         }
     }
 
     private func waitForTransferMessage(connection: AsyncConnection, expected: String) throws -> P7Message {
         while true {
+            try Task.checkCancellation()
             let message = try connection.readMessage()
 
             if message.name == expected {
@@ -803,11 +681,12 @@ final class SyncPairWorker {
             if message.name == "wired.error" {
                 let code = message.enumeration(forField: "wired.error") ?? 0
                 let text = message.string(forField: "wired.error.string") ?? "No error message"
-                let detail = "wired.error(code=\(code), message=\(text), expected=\(expected))"
-                throw NSError(domain: "wiredsyncd.sync", code: 204, userInfo: [NSLocalizedDescriptionKey: detail])
+                throw ItemFailure("refused by the server (\(text), code \(code))", serverCode: code)
             }
         }
     }
+
+    // MARK: - Paths
 
     private func localAbsolute(relativePath: String) -> String {
         (pair.localPath as NSString).appendingPathComponent(relativePath)
@@ -837,30 +716,8 @@ final class SyncPairWorker {
         return (base as NSString).appendingPathComponent(relative)
     }
 
-    private func containsHiddenPathComponent(_ relativePath: String) -> Bool {
-        syncPathContainsHiddenPathComponent(relativePath)
-    }
-
-    private func isConflictArtifact(relativePath: String) -> Bool {
-        syncPathIsConflictArtifact(relativePath)
-    }
-
-    private func isTransientTransferArtifact(relativePath: String) -> Bool {
-        syncPathIsTransientTransferArtifact(relativePath)
-    }
-
-    /// Returns true if `relativePath` matches any of the pair's exclude patterns.
-    /// Patterns without a "/" are matched against the last path component only (like .gitignore).
-    /// Patterns containing "/" are matched against the full relative path.
-    private func isExcluded(relativePath: String) -> Bool {
-        syncPathIsExcluded(relativePath, excludePatterns: pair.excludePatterns)
-    }
-
     private func shouldIgnore(relativePath: String) -> Bool {
-        containsHiddenPathComponent(relativePath)
-            || isConflictArtifact(relativePath: relativePath)
-            || isTransientTransferArtifact(relativePath: relativePath)
-            || isExcluded(relativePath: relativePath)
+        shouldIgnoreSyncRelativePath(relativePath, excludePatterns: pair.excludePatterns)
     }
 
     private func conflictPath(for path: String) -> String {
@@ -868,9 +725,252 @@ final class SyncPairWorker {
         let username = pair.endpoint.login.isEmpty ? "user" : pair.endpoint.login
         let base = (path as NSString).deletingPathExtension
         let ext = (path as NSString).pathExtension
-        if ext.isEmpty {
-            return "\(base).conflict.\(username).\(timestamp)"
+        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        return (0...).lazy
+            .map { "\(base).conflict.\(username).\(timestamp + $0)\(suffix)" }
+            .first { !FileManager.default.fileExists(atPath: $0) }!
+    }
+}
+
+/// Paths left alone on both sides, with everything below them.
+private struct SkippedPaths {
+    private(set) var reasons: [String: String?] = [:]
+
+    mutating func insert(_ path: String, reason: String?) { reasons[path] = .some(reason) }
+
+    func contains(_ path: String) -> Bool {
+        guard !reasons.isEmpty else { return false }
+        var current = path
+        while !current.isEmpty {
+            if reasons.keys.contains(current) { return true }
+            current = (current as NSString).deletingLastPathComponent
         }
-        return "\(base).conflict.\(username).\(timestamp).\(ext)"
+        return false
+    }
+}
+
+/// One pass over every path known by either side.
+private final class Reconciliation {
+    private let worker: SyncPairWorker
+    private let control: AsyncConnection
+    private let spec: P7Spec
+    private let url: Url
+    private let local: SyncPairWorker.LocalInventory
+    private let remote: SyncPairWorker.RemoteInventory?
+    private let synced: [String: SyncedItem]
+    private let rules: SyncRules
+
+    private var failures: [(path: String, reason: String)] = []
+    private var knownRemoteFolders: Set<String> = []
+    private var foldersToDeleteLocally: [String] = []
+    private var foldersToDeleteRemotely: [String] = []
+    private var lostConnections = 0
+
+    init(worker: SyncPairWorker, control: AsyncConnection, spec: P7Spec, url: Url,
+         local: SyncPairWorker.LocalInventory, remote: SyncPairWorker.RemoteInventory?, synced: [String: SyncedItem]) {
+        self.worker = worker
+        self.control = control
+        self.spec = spec
+        self.url = url
+        self.local = local
+        self.remote = remote
+        self.synced = synced
+        rules = SyncRules(mode: worker.pair.mode, mayDeleteRemote: worker.pair.deleteRemoteEnabled, remoteIsKnown: remote != nil)
+    }
+
+    func run() async throws -> [(path: String, reason: String)] {
+        for (path, reason) in local.skipped.reasons { if let reason { failures.append((path, reason)) } }
+
+        let remoteEntries = remote?.entries ?? [:]
+        let remoteSkipped = remote?.skipped ?? SkippedPaths()
+        let sameNames = Set(namesOnlyDifferingByCase(remoteEntries.keys))
+
+        // Sorted, a folder comes before its content.
+        for path in Set(remoteEntries.keys).union(local.entries.keys).union(synced.keys).sorted() {
+            if local.skipped.contains(path) || remoteSkipped.contains(path) { continue }
+            if sameNames.contains(path) {
+                failures.append((path, "another item has the same name with a different case"))
+                continue
+            }
+            try await handle(path) {
+                try await self.reconcile(path, local: self.local.entries[path], remote: remoteEntries[path], synced: self.synced[path])
+            }
+        }
+
+        for path in foldersToDeleteLocally.reversed() {
+            // If something is left inside, the folder will be created again on the server.
+            if worker.deleteLocalDirectoryIfEmpty(path) { log("delete_local", path) }
+            try remember(nil, path)
+        }
+        for path in foldersToDeleteRemotely.reversed() {
+            try await handle(path) {
+                if try await self.worker.deleteRemoteDirectoryIfEmpty(path, connection: self.control) { self.log("delete_remote", path) }
+                try self.remember(nil, path)
+            }
+        }
+        return failures
+    }
+
+    /// A failure on one item does not prevent handling the others, unless the server is gone.
+    private func handle(_ path: String, _ operation: () async throws -> Void) async throws {
+        try Task.checkCancellation()
+        do {
+            try await operation()
+            lostConnections = 0
+        } catch let failure as ItemFailure {
+            worker.log("sync.item_failed pair=\(worker.pair.id) path=\(path) reason=\(failure.reason)")
+            if !failure.isTemporary { failures.append((path, failure.reason)) }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            try Task.checkCancellation()
+            lostConnections += 1
+            guard lostConnections < 3, (try? await worker.request("wired.file.get_info", path: worker.pair.remotePath, connection: control)) != nil else {
+                throw error
+            }
+            worker.log("sync.item_failed pair=\(worker.pair.id) path=\(path) reason=\(describeSyncError(error))")
+            failures.append((path, describeSyncError(error)))
+        }
+    }
+
+    private func reconcile(_ path: String, local: LocalEntry?, remote: RemoteEntry?, synced: SyncedItem?) async throws {
+        if local?.isDirectory == true || remote?.isDirectory == true || (local == nil && remote == nil && synced?.isDirectory == true) {
+            return try await reconcileFolder(path, local: local, remote: remote, synced: synced)
+        }
+
+        switch rules.action(local: local, remote: remote, synced: synced) {
+        case .none:
+            break
+
+        case .forget:
+            try remember(nil, path)
+
+        case .adopt:
+            guard let local, let remote else { return }
+            try remember(SyncedItem(isDirectory: false, size: local.size, localModificationTime: local.modificationTime,
+                                    remoteModificationTime: remote.modificationTime), path)
+
+        case .pull:
+            guard let remote else { return }
+            let file = try worker.download(remote, spec: spec, url: url)
+            defer { unlink(file) }
+            try remember(try worker.install(file, from: remote, replacing: local, keepingReplaced: false), path)
+            log("pull", path)
+
+        case .push:
+            guard let local else { return }
+            try await push(local, replacing: remote)
+
+        case .resolve(let keepLocal):
+            guard let local, let remote else { return }
+            try await resolve(local: local, remote: remote, keepLocal: keepLocal)
+
+        case .deleteLocal:
+            guard let local else { return }
+            try worker.deleteLocalFile(local)
+            try remember(nil, path)
+            log("delete_local", path)
+
+        case .deleteRemote:
+            guard let remote else { return }
+            try await worker.deleteRemoteFile(remote, connection: control)
+            try remember(nil, path)
+            log("delete_remote", path)
+        }
+    }
+
+    private func push(_ entry: LocalEntry, replacing remote: RemoteEntry?) async throws {
+        try await createRemoteParents(of: entry.relativePath)
+        let item = try await worker.upload(entry, replacing: remote, remoteIsKnown: rules.remoteIsKnown, control: control, spec: spec, url: url)
+        try remember(item, entry.relativePath)
+        log("push", entry.relativePath)
+    }
+
+    /// Both sides have a version: nothing is lost, the one that is not kept becomes a conflict copy.
+    private func resolve(local: LocalEntry, remote: RemoteEntry, keepLocal: Bool) async throws {
+        let file: String
+        do {
+            file = try worker.download(remote, spec: spec, url: url)
+        } catch let failure as ItemFailure where failure.serverCode == ServerErrorCode.permissionDenied && rules.mode == .clientToServer {
+            // Files that the account may not read cannot be kept.
+            return try await push(local, replacing: remote)
+        }
+        defer { unlink(file) }
+
+        if local.size == remote.size, worker.hasSameContent(file, as: local), worker.localState(local.relativePath) == .present(local) {
+            try remember(SyncedItem(isDirectory: false, size: local.size, localModificationTime: local.modificationTime,
+                                    remoteModificationTime: remote.modificationTime), local.relativePath)
+        } else if keepLocal {
+            try worker.keepAsConflictCopy(file, of: local.relativePath)
+            // The other version is now safe here: known as such, it is not copied again if the upload fails.
+            try remember(SyncedItem(isDirectory: false, size: remote.size, localModificationTime: 0,
+                                    remoteModificationTime: remote.modificationTime), local.relativePath)
+            try await push(local, replacing: remote)
+        } else {
+            try remember(try worker.install(file, from: remote, replacing: local, keepingReplaced: true), local.relativePath)
+        }
+    }
+
+    private func reconcileFolder(_ path: String, local: LocalEntry?, remote: RemoteEntry?, synced: SyncedItem?) async throws {
+        switch (local, remote) {
+        case (nil, nil):
+            try remember(nil, path)
+
+        case let (local?, remote?):
+            guard local.isDirectory && remote.isDirectory else {
+                throw ItemFailure("is a folder on one side and a file on the other")
+            }
+            knownRemoteFolders.insert(path)
+            if synced != .directory { try remember(.directory, path) }
+
+        case (_?, nil):
+            if !rules.remoteIsKnown {
+                if synced == nil { try await createRemoteFolder(path) }
+            } else if synced != nil && rules.mode != .clientToServer {
+                foldersToDeleteLocally.append(path)
+            } else if rules.mode != .serverToClient {
+                try await createRemoteFolder(path)
+            }
+
+        case (nil, _?):
+            knownRemoteFolders.insert(path)
+            if synced != nil && rules.mode != .serverToClient {
+                if rules.mayDeleteRemote { foldersToDeleteRemotely.append(path) }
+            } else if rules.mode != .clientToServer {
+                try worker.createLocalDirectory(path)
+                try remember(.directory, path)
+            }
+        }
+    }
+
+    private func createRemoteFolder(_ path: String) async throws {
+        try await createRemoteParents(of: path)
+        try await worker.createRemoteDirectory(path, connection: control)
+        knownRemoteFolders.insert(path)
+        try remember(.directory, path)
+    }
+
+    /// A parent may have been deleted on the server while something new was added inside here.
+    private func createRemoteParents(of path: String) async throws {
+        let parent = (path as NSString).deletingLastPathComponent
+        guard !parent.isEmpty, !knownRemoteFolders.contains(parent) else { return }
+        try await createRemoteParents(of: parent)
+        try await worker.createRemoteDirectory(parent, connection: control)
+        knownRemoteFolders.insert(parent)
+    }
+
+    /// On most Macs, two such names designate the same file.
+    private func namesOnlyDifferingByCase<Names: Sequence>(_ names: Names) -> [String] where Names.Element == String {
+        let values = try? URL(fileURLWithPath: worker.pair.localPath).resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        guard values?.volumeSupportsCaseSensitiveNames != true else { return [] }
+        return Dictionary(grouping: names) { $0.lowercased() }.values.filter { $0.count > 1 }.flatMap { $0.sorted().dropFirst() }
+    }
+
+    private func remember(_ item: SyncedItem?, _ path: String) throws {
+        try worker.store.setSynced(item, pairID: worker.pair.id, relativePath: path)
+    }
+
+    private func log(_ event: String, _ path: String) {
+        worker.log("sync.\(event) pair=\(worker.pair.id) path=\(path)")
     }
 }

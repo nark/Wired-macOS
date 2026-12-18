@@ -79,8 +79,7 @@ final class DaemonState {
         logs.append(formatted)
         if logs.count > 500 { logs.removeFirst(logs.count - 500) }
         lock.unlock()
-        fputs("wiredsyncd: \(formatted)\n", stdout)
-        fflush(stdout)
+        DaemonLog.write(formatted)
     }
 
     func tail(count: Int) -> [String] {

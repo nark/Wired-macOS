@@ -25,7 +25,10 @@ final class PairSession {
         self.specPath = specPath
     }
 
-    func start() {
+    /// Starts once `previous`, a session of the same pair, has ended: two of them would
+    /// write the same files.
+    func start(after previous: PairSession? = nil) {
+        let previousTask = previous?.stop()
         lock.lock()
         guard task == nil else {
             lock.unlock()
@@ -34,12 +37,14 @@ final class PairSession {
         }
         shouldStop = false
         task = Task.detached(priority: .utility) { [weak self] in
+            await previousTask?.value
             await self?.run()
         }
         lock.unlock()
     }
 
-    func stop() {
+    @discardableResult
+    func stop() -> Task<Void, Never>? {
         let taskToCancel: Task<Void, Never>?
         let connection: AsyncConnection?
         let continuation: CheckedContinuation<Void, Never>?
@@ -61,6 +66,7 @@ final class PairSession {
         taskToCancel?.cancel()
         state.setRuntimeStatus(pairID: pairID, state: .disconnected, retryCount: 0, nextRetryAt: .some(nil))
         state.appendLog("pair.session_stop id=\(pairID)")
+        return taskToCancel
     }
 
     func signalSyncNow(reason: String = "manual") {
@@ -115,6 +121,10 @@ final class PairSession {
                 break
             }
 
+            // The new connection starts with a cycle, which is all that these signals ask for.
+            // Left pending, they would cancel every pause between two attempts.
+            _ = consumeSignals()
+
             let spec = P7Spec(withPath: specPath)
             let worker = SyncPairWorker(pair: pair, store: state.store, secrets: state.secrets, specPath: specPath) { [weak state] line in
                 state?.appendLog(line)
@@ -136,12 +146,9 @@ final class PairSession {
                 state.appendLog("pair.connecting id=\(pairID)")
                 let url = try await worker.connectControlIfNeeded(connection: control)
                 let now = Date()
-                retryCount = 0
                 state.setRuntimeStatus(
                     pairID: pairID,
                     state: .connected,
-                    lastError: .some(nil),
-                    retryCount: 0,
                     nextRetryAt: .some(nil),
                     lastConnectedAt: .some(now)
                 )
@@ -150,6 +157,9 @@ final class PairSession {
                 worker.disconnectControl(connection: control)
                 clearConnection(control)
                 if shouldReconnect {
+                    if let delay = state.runtimeStatus(pairID: pairID)?.nextRetryAt?.timeIntervalSinceNow, delay > 0 {
+                        await sleepBeforeReconnect(delay: delay)
+                    }
                     continue
                 }
                 break
@@ -193,11 +203,14 @@ final class PairSession {
                     let cycleReason = runImmediateCycle ? "initial_connect" : (decision.syncReason ?? "scheduled")
                     state.appendLog("pair.sync_cycle_start id=\(pairID) reason=\(cycleReason)")
                     let remoteInventoryAvailable = try await worker.runCycle(connection: control, spec: spec, url: url)
+                    // Only now: otherwise a cycle that always fails would reconnect every second.
+                    retryCount = 0
                     let completedAt = Date()
                     state.setRuntimeStatus(
                         pairID: pairID,
                         state: .connected,
                         lastError: .some(nil),
+                        retryCount: 0,
                         lastSyncCompletedAt: .some(completedAt),
                         remoteInventoryAvailable: .some(remoteInventoryAvailable)
                     )
@@ -305,6 +318,15 @@ final class PairSession {
 
     private func shouldReconnect(for error: Error) -> Bool {
         let nsError = error as NSError
+        // The connection works: the server refused, or only some items failed.
+        if case .serverError(let message)? = nsError.userInfo[NSUnderlyingErrorKey] as? AsyncConnectionError,
+           message.enumeration(forField: "wired.error") != 0 {
+            return false
+        }
+        if nsError.domain != "wiredsyncd.sync", !(error is AsyncConnectionError) {
+            // Reading or writing failed.
+            return true
+        }
         if let underlying = nsError.userInfo[NSUnderlyingErrorKey] as? Error,
            shouldReconnect(for: underlying) {
             return true
@@ -319,7 +341,7 @@ final class PairSession {
             }
         }
         if nsError.domain == "wiredsyncd.sync" {
-            return [200, 201, 202, 203, 204, 902, 903].contains(nsError.code)
+            return [200, 201, 202, 901, 902, 903].contains(nsError.code)
         }
         return false
     }

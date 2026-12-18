@@ -1,7 +1,7 @@
 import Foundation
 import SQLite3
 import WiredSwift
-let kDaemonVersion = "29"
+let kDaemonVersion = "30"
 let kDaemonNick = "wiredsyncd"
 
 enum SQLiteBindings {

@@ -42,6 +42,27 @@ final class SQLiteStore {
           PRIMARY KEY(pair_id, relative_path)
         );
         """)
+        try execute("""
+        CREATE TABLE IF NOT EXISTS synced_items (
+          pair_id TEXT NOT NULL,
+          relative_path TEXT NOT NULL,
+          is_directory INTEGER NOT NULL,
+          size INTEGER NOT NULL,
+          local_modification_time REAL NOT NULL,
+          remote_modification_time REAL,
+          PRIMARY KEY(pair_id, relative_path)
+        );
+        """)
+        // Uploads in progress, to resume a partial file only if it has the same content.
+        try execute("""
+        CREATE TABLE IF NOT EXISTS pending_uploads (
+          pair_id TEXT NOT NULL,
+          relative_path TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          modification_time REAL NOT NULL,
+          PRIMARY KEY(pair_id, relative_path)
+        );
+        """)
         try execute("ALTER TABLE sync_pairs ADD COLUMN delete_remote_enabled INTEGER NOT NULL DEFAULT 0;")
         try execute("ALTER TABLE sync_pairs ADD COLUMN exclude_patterns TEXT NOT NULL DEFAULT '';")
         try execute("ALTER TABLE sync_pairs ADD COLUMN endpoint_json TEXT;")
@@ -109,7 +130,9 @@ final class SQLiteStore {
 
     func remove(id: String) throws {
         try execute("DELETE FROM sync_pairs WHERE id = '\(id.replacingOccurrences(of: "'", with: "''"))';")
-        try execute("DELETE FROM uploaded_items WHERE pair_id = '\(id.replacingOccurrences(of: "'", with: "''"))';")
+        for table in ["uploaded_items", "synced_items", "pending_uploads"] {
+            try execute("DELETE FROM \(table) WHERE pair_id = '\(id.replacingOccurrences(of: "'", with: "''"))';")
+        }
     }
 
     func enqueue(pairID: String, opKind: String, payload: String) throws {
@@ -234,6 +257,118 @@ final class SQLiteStore {
             sqlite3_bind_text(stmt, 2, relativePath, -1, SQLiteBindings.transient)
             try stepDone(db, stmt: stmt)
         }
+    }
+
+    // MARK: - Last common state
+
+    /// Every known path of a pair, including the uploads recorded by older versions.
+    func syncedItems(pairID: String) throws -> [String: SyncedItem] {
+        try queue.sync {
+            guard let db else { return [:] }
+            var items: [String: SyncedItem] = [:]
+            try read(db, "SELECT relative_path, size, modification_time FROM uploaded_items WHERE pair_id = ?;", pairID) { row in
+                items[row.text(0)] = SyncedItem(isDirectory: false, size: row.unsigned(1), localModificationTime: row.double(2) ?? 0,
+                                                remoteModificationTime: nil, isLegacy: true)
+            }
+            let sql = """
+            SELECT relative_path, is_directory, size, local_modification_time, remote_modification_time
+            FROM synced_items WHERE pair_id = ?;
+            """
+            try read(db, sql, pairID) { row in
+                items[row.text(0)] = SyncedItem(isDirectory: row.unsigned(1) != 0, size: row.unsigned(2),
+                                                localModificationTime: row.double(3) ?? 0, remoteModificationTime: row.double(4))
+            }
+            return items
+        }
+    }
+
+    func setSynced(_ item: SyncedItem?, pairID: String, relativePath: String) throws {
+        try queue.sync {
+            guard let db else { return }
+            try run(db, "DELETE FROM uploaded_items WHERE pair_id = ? AND relative_path = ?;", [pairID, relativePath])
+            guard let item else {
+                try run(db, "DELETE FROM synced_items WHERE pair_id = ? AND relative_path = ?;", [pairID, relativePath])
+                return
+            }
+            try run(db, "INSERT OR REPLACE INTO synced_items VALUES(?, ?, ?, ?, ?, ?);", [
+                pairID, relativePath, item.isDirectory ? 1.0 : 0.0, Double(item.size), item.localModificationTime, item.remoteModificationTime
+            ])
+        }
+    }
+
+    func clearSyncedItems(pairID: String) throws {
+        try queue.sync {
+            guard let db else { return }
+            try run(db, "DELETE FROM synced_items WHERE pair_id = ?;", [pairID])
+            try run(db, "DELETE FROM uploaded_items WHERE pair_id = ?;", [pairID])
+        }
+    }
+
+    // MARK: - Uploads in progress
+
+    func isPendingUpload(pairID: String, relativePath: String, size: UInt64, modificationTime: TimeInterval) throws -> Bool {
+        try queue.sync {
+            guard let db else { return false }
+            var found = false
+            try read(db, "SELECT relative_path, size, modification_time FROM pending_uploads WHERE pair_id = ?;", pairID) { row in
+                if row.text(0) == relativePath, row.unsigned(1) == size, row.double(2) == modificationTime { found = true }
+            }
+            return found
+        }
+    }
+
+    func setPendingUpload(pairID: String, relativePath: String, size: UInt64, modificationTime: TimeInterval) throws {
+        try queue.sync {
+            guard let db else { return }
+            try run(db, "INSERT OR REPLACE INTO pending_uploads VALUES(?, ?, ?, ?);", [pairID, relativePath, Double(size), modificationTime])
+        }
+    }
+
+    func removePendingUpload(pairID: String, relativePath: String) throws {
+        try queue.sync {
+            guard let db else { return }
+            try run(db, "DELETE FROM pending_uploads WHERE pair_id = ? AND relative_path = ?;", [pairID, relativePath])
+        }
+    }
+
+    private struct Row {
+        let statement: OpaquePointer?
+        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
+        func unsigned(_ column: Int32) -> UInt64 { UInt64(max(0, sqlite3_column_int64(statement, column))) }
+        func double(_ column: Int32) -> Double? {
+            sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : sqlite3_column_double(statement, column)
+        }
+    }
+
+    private func read(_ db: OpaquePointer, _ sql: String, _ pairID: String, row: (Row) -> Void) throws {
+        var stmt: OpaquePointer?
+        try prepare(db, sql: sql, into: &stmt)
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, pairID, -1, SQLiteBindings.transient)
+        var result = sqlite3_step(stmt)
+        while result == SQLITE_ROW {
+            row(Row(statement: stmt))
+            result = sqlite3_step(stmt)
+        }
+        // An incomplete list would look like files that were never synchronised.
+        guard result == SQLITE_DONE else {
+            throw NSError(domain: "wiredsyncd", code: 4, userInfo: [NSLocalizedDescriptionKey: sqliteMessage(db)])
+        }
+    }
+
+    private func run(_ db: OpaquePointer, _ sql: String, _ values: [Any?]) throws {
+        var stmt: OpaquePointer?
+        try prepare(db, sql: sql, into: &stmt)
+        defer { sqlite3_finalize(stmt) }
+        for (index, value) in values.enumerated() {
+            let position = Int32(index + 1)
+            switch value {
+            case let text as String: sqlite3_bind_text(stmt, position, text, -1, SQLiteBindings.transient)
+            case let number as Double: sqlite3_bind_double(stmt, position, number)
+            default: sqlite3_bind_null(stmt, position)
+            }
+        }
+        try stepDone(db, stmt: stmt)
     }
 
     private func configureDatabase() throws {

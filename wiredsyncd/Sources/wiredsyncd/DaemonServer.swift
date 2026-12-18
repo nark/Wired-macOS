@@ -392,6 +392,7 @@ func resolveEmbeddedSpecURL(paths: PathLayout) throws -> URL {
 func runServer() throws {
     let paths = PathLayout()
     try paths.ensureDirectories()
+    DaemonLog.start(paths: paths)
     unlink(paths.socketPath.path)
 
     let store = try SQLiteStore(path: paths.statePath.path)

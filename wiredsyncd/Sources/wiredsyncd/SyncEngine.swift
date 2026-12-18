@@ -146,9 +146,8 @@ final class SyncEngine {
         lock.lock()
         previous = sessionsByPairID.updateValue(session, forKey: pairID)
         lock.unlock()
-        previous?.stop()
         state.setRuntimeStatus(pairID: pairID, state: .disconnected, lastError: .some(nil), retryCount: 0, nextRetryAt: .some(nil))
-        session.start()
+        session.start(after: previous)
     }
 
     private func session(for pairID: String) -> PairSession? {
