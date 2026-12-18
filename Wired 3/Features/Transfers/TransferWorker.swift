@@ -727,11 +727,13 @@ actor TransferWorker {
             }
         }
 
+        // Small blocks on a slow link, large ones on a fast link.
+        var blockSizer = TransferBlockSizer()
+
         while !(await isTerminating()) {
             if remaining == 0 { break }
 
-            // 64 KB, like the server and the sync daemon: each block has a fixed cost on both sides.
-            let chunk = try fileHandle.read(upToCount: 65_536) ?? Data()
+            let chunk = try fileHandle.read(upToCount: blockSizer.size) ?? Data()
             if chunk.isEmpty {
                 if remaining > 0 {
                     throw WiredError(withTitle: "Upload Error", message: "Unexpected EOF for '\(localPath)' (\(remaining) bytes remaining)")
@@ -743,6 +745,7 @@ actor TransferWorker {
             let toSend = (sendBytes == UInt64(chunk.count)) ? chunk : chunk.prefix(Int(sendBytes))
 
             try tconn.socket.writeOOB(data: Data(toSend), timeout: Self.transferIOTimeout)
+            blockSizer.sent(Int(sendBytes))
 
             remaining -= sendBytes
 
