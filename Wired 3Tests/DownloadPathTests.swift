@@ -1,0 +1,25 @@
+import XCTest
+@testable import Wired_Client
+
+/// A folder listing comes from the server and must not be able to write outside the folder.
+final class DownloadPathTests: XCTestCase {
+    func testEntriesInsideTheFolderKeepTheirRelativePath() {
+        XCTAssertEqual(DownloadPath.relative(full: "/Music/Album/01.mp3", root: "/Music"), "Album/01.mp3")
+        XCTAssertEqual(DownloadPath.relative(full: "/Music//Album/01.mp3", root: "/Music/"), "Album/01.mp3")
+        XCTAssertEqual(DownloadPath.relative(full: "/a..b/c\\d", root: "/"), "a..b/c\\d")
+    }
+
+    func testEntriesThatWouldLeaveTheFolderAreRefused() {
+        XCTAssertNil(DownloadPath.relative(full: "/Music/../../Library/LaunchAgents/x.plist", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "/Music/Album/../../../x", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "/Music/./x", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "/Music/a\0b", root: "/Music"))
+    }
+
+    func testEntriesFromElsewhereAreRefused() {
+        XCTAssertNil(DownloadPath.relative(full: "/Other/file", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "/Musical/file", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "../../etc/passwd", root: "/Music"))
+        XCTAssertNil(DownloadPath.relative(full: "/Music", root: "/Music"))
+    }
+}

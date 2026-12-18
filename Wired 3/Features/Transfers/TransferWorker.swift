@@ -179,8 +179,13 @@ actor TransferWorker {
         var files: [(remote: String, local: String, size: Int64, label: FileLabelValue)] = []
 
         for e in entries {
-            let rel = relativePath(full: e.path, root: remoteRoot)
-            if rel.isEmpty { continue }
+            if e.path == remoteRoot { continue }
+            // The listing comes from the server: an entry that would land outside the
+            // folder being downloaded stops the transfer instead of being written.
+            guard let rel = DownloadPath.relative(full: e.path, root: remoteRoot) else {
+                throw WiredError(withTitle: "Download Error",
+                                 message: "The server listed a file outside the downloaded folder: \(e.path)")
+            }
             let localPath = (localRoot as NSString).appendingPathComponent(rel)
 
             switch e.type {
@@ -362,6 +367,8 @@ actor TransferWorker {
         }
 
         // Connect
+        // A transfer goes to the server the main connection accepted, and to no other.
+        tconn.serverTrustHandler = ServerTrustStore.knownServerHandler(host: url.hostname, port: url.port)
         try tconn.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
 
         transfer.speedCalculator.add(bytes: 0, time: 0)
@@ -624,6 +631,8 @@ actor TransferWorker {
             throw WiredError(withTitle: "Upload Error", message: "Missing connection URL")
         }
 
+        // A transfer goes to the server the main connection accepted, and to no other.
+        tconn.serverTrustHandler = ServerTrustStore.knownServerHandler(host: url.hostname, port: url.port)
         try tconn.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
 
         transfer.speedCalculator.add(bytes: 0, time: 0)
@@ -968,16 +977,6 @@ actor TransferWorker {
         }
     }
 
-    private func relativePath(full: String, root: String) -> String {
-        if full == root { return "" }
-        if full.hasPrefix(root) {
-            var rel = String(full.dropFirst(root.count))
-            rel = rel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            return rel
-        }
-        return full
-    }
-
     // MARK: - Messages
 
     private func downloadFileMessage(remotePath: String, dataOffset: UInt64, rsrcOffset: UInt64) -> P7Message {
@@ -1118,5 +1117,24 @@ actor TransferWorker {
         }
         // Otherwise use the standard partial extension.
         return dest.appendingFormat(".%@", Wired.transfersFileExtension)
+    }
+}
+
+// MARK: - DownloadPath
+
+/// Where an entry of a folder listing sent by a server goes inside the local folder.
+enum DownloadPath {
+    /// The path of `full` below `root`, or nil when it is not strictly inside it or when one of
+    /// its parts would leave the local folder ("..") or cannot be a file name.
+    static func relative(full: String, root: String) -> String? {
+        let prefix = root.hasSuffix("/") ? root : root + "/"
+        guard full.hasPrefix(prefix) else { return nil }
+
+        let parts = full.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: true)
+        guard !parts.isEmpty else { return nil }
+        for part in parts where part == "." || part == ".." || part.contains("\0") {
+            return nil
+        }
+        return parts.joined(separator: "/")
     }
 }
