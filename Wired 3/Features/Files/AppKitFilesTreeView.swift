@@ -507,7 +507,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
 
         private func sortMetric(for item: FileItem) -> Int64 {
             if item.type == .file {
-                return Int64(item.dataSize + item.rsrcSize)
+                return clampedByteCount(item.dataSize, item.rsrcSize)
             }
             if item.type.isDirectoryLike, item.hasDirectoryCount {
                 return Int64(item.directoryCount)
@@ -521,7 +521,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                 return item.directoryCount == 1 ? "1 item" : "\(item.directoryCount) items"
             }
             guard item.type == .file else { return "-" }
-            let total = Int64(item.dataSize + item.rsrcSize)
+            let total = clampedByteCount(item.dataSize, item.rsrcSize)
             return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
         }
 

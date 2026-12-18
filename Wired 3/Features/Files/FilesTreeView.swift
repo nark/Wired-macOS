@@ -156,7 +156,7 @@ struct FilesTreeView: View {
     }
 
     private func selectedItems(from paths: Set<String>) -> [FileItem] {
-        let byPath = Dictionary(uniqueKeysWithValues: filesViewModel.visibleTreeNodes().map { ($0.item.path, $0.item) })
+        let byPath = Dictionary(filesViewModel.visibleTreeNodes().map { ($0.item.path, $0.item) }, uniquingKeysWith: { first, _ in first })
         return paths.compactMap { byPath[$0] }
     }
 

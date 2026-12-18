@@ -252,7 +252,7 @@ extension FilesView {
     }
 
     func sanitizedDeleteSelection(from items: [FileItem]) -> [FileItem] {
-        let normalizedByPath = Dictionary(uniqueKeysWithValues: items.map { (normalizedRemotePath($0.path), $0) })
+        let normalizedByPath = Dictionary(items.map { (normalizedRemotePath($0.path), $0) }, uniquingKeysWith: { first, _ in first })
         let allPaths = Set(normalizedByPath.keys)
 
         return items.filter { item in

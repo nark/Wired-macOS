@@ -27,7 +27,7 @@ struct FilesServerInfos: View {
         }
 
         let size = ByteCountFormatter.string(
-            fromByteCount: Int64(serverInfo.filesSize),
+            fromByteCount: clampedByteCount(serverInfo.filesSize),
             countStyle: .file
         )
         let count = fileCountString(serverInfo.filesCount)

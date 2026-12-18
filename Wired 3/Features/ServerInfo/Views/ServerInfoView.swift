@@ -75,7 +75,7 @@ struct ServerInfoView: View {
 
                             infoSection("Files") {
                                 infoRow("Count", value: "\(serverInfo.filesCount) files")
-                                infoRow("Size", value: ByteCountFormatter().string(fromByteCount: Int64(serverInfo.filesSize)))
+                                infoRow("Size", value: ByteCountFormatter().string(fromByteCount: clampedByteCount(serverInfo.filesSize)))
                                 infoTimerRow("Uptime", since: serverInfo.startTime)
                             }
                         }

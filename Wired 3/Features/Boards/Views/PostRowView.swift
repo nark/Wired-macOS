@@ -113,7 +113,7 @@ struct PostRowView: View {
     }
 
     private var contentBlocks: [PostRowContentBlock] {
-        let attachmentsByID = Dictionary(uniqueKeysWithValues: post.attachments.map { ($0.id.lowercased(), $0) })
+        let attachmentsByID = Dictionary(post.attachments.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         let pattern = #"\[([^\]]+)\]\(attachment://(?:draft/)?([0-9a-fA-F\-]+)\)"#
 
         guard let regex = try? NSRegularExpression(pattern: pattern) else {

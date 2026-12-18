@@ -5,7 +5,7 @@ extension View {
         if item.type.isDirectoryLike {
             return "-"
         }
-        let total = Int64(item.dataSize + item.rsrcSize)
+        let total = clampedByteCount(item.dataSize, item.rsrcSize)
         return ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
     }
 }

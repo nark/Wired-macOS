@@ -768,7 +768,7 @@ struct MainView: View {
                 HStack(spacing: 8) {
                     Text("\(server.users) users")
                     Text("\(server.filesCount) files")
-                    Text(byteCountFormatter.string(fromByteCount: Int64(server.filesSize)))
+                    Text(byteCountFormatter.string(fromByteCount: clampedByteCount(server.filesSize)))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -1920,7 +1920,7 @@ private struct TrackerServerInfoView: View {
                 }
 
                 LabeledContent("Size") {
-                    Text(byteCountFormatter.string(fromByteCount: Int64(server.filesSize)))
+                    Text(byteCountFormatter.string(fromByteCount: clampedByteCount(server.filesSize)))
                         .foregroundStyle(.secondary)
                 }
             }

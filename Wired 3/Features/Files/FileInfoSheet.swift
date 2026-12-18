@@ -183,7 +183,7 @@ struct FileInfoSheet: View {
     }
 
     private var totalSizeString: String {
-        ByteCountFormatter.string(fromByteCount: Int64(info.dataSize + info.rsrcSize), countStyle: .file)
+        ByteCountFormatter.string(fromByteCount: clampedByteCount(info.dataSize, info.rsrcSize), countStyle: .file)
     }
 
     private func byteString(_ value: UInt64) -> String {

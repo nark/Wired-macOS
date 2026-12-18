@@ -192,7 +192,7 @@ actor TransferWorker {
             case .directory, .uploads, .dropbox, .sync:
                 directories.insert(localPath)
             case .file:
-                let s = Int64(e.dataSize + e.rsrcSize)
+                let s = clampedByteCount(e.dataSize, e.rsrcSize)
                 files.append((remote: e.path, local: localPath, size: s, label: e.label))
             }
         }
@@ -1137,4 +1137,16 @@ enum DownloadPath {
         }
         return parts.joined(separator: "/")
     }
+}
+
+// MARK: - Sizes sent by a server
+
+/// Sizes come from the server: a sum or a conversion out of range must not stop the app.
+func clampedByteCount<A: BinaryInteger, B: BinaryInteger>(_ data: A, _ resource: B) -> Int64 {
+    let (sum, overflow) = Int64(clamping: data).addingReportingOverflow(Int64(clamping: resource))
+    return overflow ? Int64.max : sum
+}
+
+func clampedByteCount<A: BinaryInteger>(_ size: A) -> Int64 {
+    Int64(clamping: size)
 }

@@ -23,3 +23,13 @@ final class DownloadPathTests: XCTestCase {
         XCTAssertNil(DownloadPath.relative(full: "/Music", root: "/Music"))
     }
 }
+
+/// Sizes announced by a server must not be able to stop the app.
+final class ClampedByteCountTests: XCTestCase {
+    func testSizesOutOfRangeAreClamped() {
+        XCTAssertEqual(clampedByteCount(UInt64(10), UInt64(5)), 15)
+        XCTAssertEqual(clampedByteCount(UInt64.max, UInt64(1)), Int64.max)
+        XCTAssertEqual(clampedByteCount(UInt64(Int64.max), UInt64(Int64.max)), Int64.max)
+        XCTAssertEqual(clampedByteCount(UInt64.max), Int64.max)
+    }
+}

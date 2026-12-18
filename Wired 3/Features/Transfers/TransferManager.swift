@@ -251,7 +251,7 @@ final class TransferManager: ObservableObject {
 
         // For folders, size/progress will be computed during listing.
         if !transfer.isFolder {
-            transfer.size = Int64(file.dataSize + file.rsrcSize)
+            transfer.size = clampedByteCount(file.dataSize, file.rsrcSize)
             transfer.totalFiles = 1
         } else {
             transfer.size = 0
@@ -304,7 +304,7 @@ final class TransferManager: ObservableObject {
             var file = FileItem(path.lastPathComponent, path: remotePath)
             file.uploadDataSize = FileManager.sizeOfFile(atPath: path) ?? 0
             transfer.file = file
-            transfer.size = Int64(file.uploadDataSize + file.uploadRsrcSize)
+            transfer.size = clampedByteCount(file.uploadDataSize, file.uploadRsrcSize)
             transfer.totalFiles = 1
         }
 

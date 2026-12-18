@@ -33,7 +33,7 @@ struct ChatAttachmentDescriptor: Codable, Hashable, Identifiable {
     }
 
     var fileSizeDescription: String {
-        byteCountFormatter.string(fromByteCount: Int64(size))
+        byteCountFormatter.string(fromByteCount: clampedByteCount(size))
     }
 
     var preferredFilenameExtension: String? {
@@ -100,7 +100,7 @@ struct ChatDraftAttachment: Equatable, Identifiable {
     }
 
     var fileSizeDescription: String {
-        byteCountFormatter.string(fromByteCount: Int64(size))
+        byteCountFormatter.string(fromByteCount: clampedByteCount(size))
     }
 
     var isImage: Bool {
@@ -169,7 +169,7 @@ enum ComposerAttachmentItem: Identifiable, Equatable {
     }
 
     var fileSizeDescription: String {
-        byteCountFormatter.string(fromByteCount: Int64(size))
+        byteCountFormatter.string(fromByteCount: clampedByteCount(size))
     }
 
     var isImage: Bool {
