@@ -582,6 +582,8 @@ actor TransferWorker {
             _ = fm.createFile(atPath: tmpPath, contents: Data(), attributes: nil)
         }
 
+        DownloadQuarantine.mark(path: tmpPath)
+
         if fm.fileExists(atPath: finalPath) {
             try? fm.removeItem(atPath: finalPath)
         }
@@ -1149,4 +1151,28 @@ func clampedByteCount<A: BinaryInteger, B: BinaryInteger>(_ data: A, _ resource:
 
 func clampedByteCount<A: BinaryInteger>(_ size: A) -> Int64 {
     Int64(clamping: size)
+}
+
+// MARK: - DownloadQuarantine
+
+/// Marks a downloaded file as coming from the network, as browsers do: macOS then checks an
+/// application, script or disk image before its first opening. Documents open as usual.
+enum DownloadQuarantine {
+    /// Hidden setting, on unless set to false: `defaults write <app> quarantineDownloads -bool false`.
+    static let settingKey = "quarantineDownloads"
+
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true
+    }
+
+    static func mark(path: String) {
+        guard isEnabled else { return }
+        var url = URL(fileURLWithPath: path)
+        var values = URLResourceValues()
+        values.quarantineProperties = [
+            kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload as String,
+            kLSQuarantineAgentNameKey as String: "Wired Client"
+        ]
+        try? url.setResourceValues(values)
+    }
 }

@@ -33,3 +33,15 @@ final class ClampedByteCountTests: XCTestCase {
         XCTAssertEqual(clampedByteCount(UInt64.max), Int64.max)
     }
 }
+
+final class DownloadQuarantineTests: XCTestCase {
+    func testDownloadedFileIsMarkedAsComingFromTheNetwork() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("quarantine-\(UUID().uuidString)")
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        XCTAssertEqual(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0), -1)
+        DownloadQuarantine.mark(path: file.path)
+        XCTAssertGreaterThan(getxattr(file.path, "com.apple.quarantine", nil, 0, 0, 0), 0)
+    }
+}
