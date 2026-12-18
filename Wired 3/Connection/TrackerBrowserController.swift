@@ -141,6 +141,8 @@ final class TrackerBrowserController {
     ) async -> Result<(categories: [String], servers: [TrackerServerNode], loadedAt: Date), Error> {
         let connection = AsyncConnection(withSpec: spec)
         let url = snapshot.makeURL(password: password)
+        // A tracker receives a login and password too: it must be the one seen before.
+        connection.serverTrustHandler = ServerTrustStore.askingHandler(host: url.hostname, port: url.port)
 
         do {
             try connection.connect(

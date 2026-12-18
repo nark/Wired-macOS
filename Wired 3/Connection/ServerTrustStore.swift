@@ -86,6 +86,26 @@ struct ServerTrustStore {
         }
     }
 
+    /// Trust decision for a connection the user started outside a server window (a tracker):
+    /// the first identity is remembered, a change is put to the user.
+    static func askingHandler(host: String, port: Int) -> (String, Bool, Bool) -> Bool {
+        return { fingerprint, _, strictIdentity in
+            switch evaluate(fingerprint: fingerprint, host: host, port: port, strictIdentity: strictIdentity) {
+            case .allow, .newKey:
+                return true
+            case .changed(let stored, let received, _):
+                let accepted = askUserTrustDecision(host: host, port: port,
+                                                    storedFingerprint: stored, receivedFingerprint: received)
+                if accepted && received.isEmpty {
+                    removeFingerprint(host: host, port: port)
+                } else if accepted {
+                    storeFingerprint(received, host: host, port: port)
+                }
+                return accepted
+            }
+        }
+    }
+
     /// Trust decision for connections opened without the user watching (transfers): the server
     /// must be the one the main connection accepted. Never asks, never changes what is stored.
     static func knownServerHandler(host: String, port: Int) -> (String, Bool, Bool) -> Bool {

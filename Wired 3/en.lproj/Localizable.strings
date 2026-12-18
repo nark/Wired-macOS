@@ -708,3 +708,11 @@
 "Sync connected" = "Sync connected";
 "Sync error" = "Sync error";
 "Sync inactive" = "Sync inactive";
+
+/* ── Incoming links ── */
+"Open this Wired link?" = "Open this Wired link?";
+"Only continue if you trust where this link comes from." = "Only continue if you trust where this link comes from.";
+"Continue" = "Continue";
+"A link asks to download “%@” from the connected server." = "A link asks to download “%@” from the connected server.";
+"A link asks to connect to %@ as “%@” and to download “%@”." = "A link asks to connect to %@ as “%@” and to download “%@”.";
+"A link asks to connect to %@ as “%@”." = "A link asks to connect to %@ as “%@”.";

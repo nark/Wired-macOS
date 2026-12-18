@@ -706,3 +706,11 @@
 "Sync connected" = "Sync connecté";
 "Sync error" = "Erreur de sync";
 "Sync inactive" = "Sync inactif";
+
+/* ── Incoming links ── */
+"Open this Wired link?" = "Ouvrir ce lien Wired ?";
+"Only continue if you trust where this link comes from." = "Ne continuez que si vous faites confiance à la provenance de ce lien.";
+"Continue" = "Continuer";
+"A link asks to download “%@” from the connected server." = "Un lien demande à télécharger « %@ » depuis le serveur connecté.";
+"A link asks to connect to %@ as “%@” and to download “%@”." = "Un lien demande à se connecter à %@ en tant que « %@ » et à télécharger « %@ ».";
+"A link asks to connect to %@ as “%@”." = "Un lien demande à se connecter à %@ en tant que « %@ ».";

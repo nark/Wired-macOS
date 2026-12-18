@@ -2784,3 +2784,64 @@ final class ConnectionController {
         #endif
     }
 }
+
+// MARK: - IncomingLink
+
+/// What a `wired://` link opened from outside the app would do on its own.
+///
+/// Such a link can come from any web page or document. One that names a login connects at once,
+/// and one that names a path starts a download: neither happens without the user agreeing.
+struct IncomingLink: Equatable {
+    let host: String
+    let login: String
+    let path: String?
+
+    /// nil when the link only opens the connection window, which asks nothing of the user.
+    init?(_ url: URL) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "wired" || scheme == "wired3",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+
+        var host = components.host?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !host.isEmpty, let port = components.port { host += ":\(port)" }
+        let queryLogin = components.queryItems?.first { ["login", "user"].contains($0.name.lowercased()) }?.value
+        let login = (components.user ?? queryLogin ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawPath = (components.percentEncodedPath.removingPercentEncoding ?? components.path)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = rawPath.isEmpty || rawPath == "/" ? nil : (rawPath.hasPrefix("/") ? rawPath : "/" + rawPath)
+
+        let connects = !host.isEmpty && !login.isEmpty
+        let downloads = path != nil && (host.isEmpty || connects)
+        guard connects || downloads else { return nil }
+
+        self.host = host
+        self.login = login
+        self.path = downloads ? path : nil
+    }
+
+    /// The question put to the user, in plain words.
+    var question: String {
+        switch (host.isEmpty, path) {
+        case (true, let path?):
+            return String(format: String(localized: "A link asks to download “%@” from the connected server."), path)
+        case (false, let path?):
+            return String(format: String(localized: "A link asks to connect to %@ as “%@” and to download “%@”."), host, login, path)
+        default:
+            return String(format: String(localized: "A link asks to connect to %@ as “%@”."), host, login)
+        }
+    }
+
+    /// Asks the user; a link that does nothing on its own is accepted without a question.
+    @MainActor
+    static func userAccepts(_ url: URL) -> Bool {
+        guard let link = IncomingLink(url) else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Open this Wired link?")
+        alert.informativeText = link.question + "\n\n"
+            + String(localized: "Only continue if you trust where this link comes from.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Continue"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+}

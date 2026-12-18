@@ -1097,6 +1097,7 @@ private struct AppRootView: View {
                 }
             }
             .onOpenURL { url in
+                guard IncomingLink.userAccepts(url) else { return }
                 guard let action = connectionController.handleIncomingURL(url) else { return }
                 guard let remotePath = action.remotePath else { return }
                 Task {
