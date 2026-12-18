@@ -393,6 +393,13 @@ func runServer() throws {
     let paths = PathLayout()
     try paths.ensureDirectories()
     DaemonLog.start(paths: paths)
+    // With a private data folder (tests), Wired Client's own records are left alone.
+    let usesPrivateFolder = ProcessInfo.processInfo.environment[PathLayout.appSupportDirEnv] != nil
+    ServerIdentityStore.shared = ServerIdentityStore(
+        fileURL: paths.baseDir.appendingPathComponent("known-servers.json", isDirectory: false),
+        acceptedInApp: usesPrivateFolder ? { _, _ in nil } : ServerIdentityStore.identityAcceptedInWiredClient,
+        log: { DaemonLog.write($0) }
+    )
     unlink(paths.socketPath.path)
 
     let store = try SQLiteStore(path: paths.statePath.path)

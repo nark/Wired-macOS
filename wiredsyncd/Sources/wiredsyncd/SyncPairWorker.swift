@@ -212,6 +212,7 @@ final class SyncPairWorker {
         log("sync.connect pair=\(pair.id) kind=control endpoint=\(pair.endpoint.serverURL)")
 
         let url = try makeURL(endpoint: resolvedEndpoint())
+        control.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
         try await withTimeout(seconds: 10, label: "connect") {
             try control.connect(withUrl: url)
         }
@@ -247,6 +248,7 @@ final class SyncPairWorker {
         connection.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
         connection.icon = DaemonIdentity.folderIconBase64()
         connection.interactive = false
+        connection.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
         try connection.connect(withUrl: url)
         return connection
     }
