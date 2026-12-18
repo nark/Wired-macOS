@@ -295,6 +295,8 @@
 "Loading server information…" = "Serverinformationen werden geladen…";
 "Verified Identity" = "Verifizierte Identität";
 "Identity not verified" = "Identität nicht verifiziert";
+"Older Encryption" = "Ältere Verschlüsselung";
+"This server runs an older version: the connection is less well protected. Its administrator should update it." = "Dieser Server verwendet eine ältere Version: Die Verbindung ist weniger gut geschützt. Der Administrator sollte ihn aktualisieren.";
 
 /* ── Dateitypen ── */
 "File" = "Datei";

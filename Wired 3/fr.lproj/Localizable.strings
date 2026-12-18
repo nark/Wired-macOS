@@ -296,6 +296,8 @@
 "Loading server information…" = "Chargement des informations du serveur…";
 "Verified Identity" = "Identité vérifiée";
 "Identity not verified" = "Identité non vérifiée";
+"Older Encryption" = "Ancien chiffrement";
+"This server runs an older version: the connection is less well protected. Its administrator should update it." = "Ce serveur utilise une ancienne version : la connexion est moins bien protégée. Son administrateur devrait le mettre à jour.";
 
 /* ── File types ── */
 "File" = "Fichier";

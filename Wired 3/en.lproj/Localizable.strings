@@ -298,6 +298,8 @@
 "Loading server information…" = "Loading server information…";
 "Verified Identity" = "Verified Identity";
 "Identity not verified" = "Identity not verified";
+"Older Encryption" = "Older Encryption";
+"This server runs an older version: the connection is less well protected. Its administrator should update it." = "This server runs an older version: the connection is less well protected. Its administrator should update it.";
 
 /* ── File types ── */
 "File" = "File";

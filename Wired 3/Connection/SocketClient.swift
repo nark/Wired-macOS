@@ -107,7 +107,10 @@ actor SocketClient {
                         storedFingerprint: stored,
                         receivedFingerprint: received
                     )
-                    if accepted {
+                    if accepted && received.isEmpty {
+                        ServerTrustStore.removeFingerprint(host: host, port: port)
+                        Logger.info("TOFU: user accepted \(host) without identity.")
+                    } else if accepted {
                         ServerTrustStore.storeFingerprint(received, host: host, port: port)
                         Logger.info("TOFU: user accepted new identity for \(host).")
                     } else {

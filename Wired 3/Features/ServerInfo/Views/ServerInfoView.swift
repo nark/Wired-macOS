@@ -42,7 +42,13 @@ struct ServerInfoView: View {
 
                         // SECURITY (A_009): Server identity badge
                         serverIdentityBadge
-                            .padding(.bottom, 20)
+                            .padding(.bottom, usesOlderKeyHandling ? 8 : 20)
+
+                        if usesOlderKeyHandling {
+                            olderProtocolBadge
+                                .padding(.horizontal, 24)
+                                .padding(.bottom, 20)
+                        }
 
                         // MARK: Info sections
                         VStack(spacing: 14) {
@@ -246,6 +252,42 @@ struct ServerInfoView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    // MARK: - Older protocol warning
+
+    /// `true` when the server is too old for the connection to have one key per direction.
+    private var usesOlderKeyHandling: Bool {
+        guard let socket = runtime.connection?.socket else { return false }
+        return socket.encryptionEnabled && !socket.usesDirectionalKeys
+    }
+
+    @ViewBuilder
+    private var olderProtocolBadge: some View {
+        if usesOlderKeyHandling {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .imageScale(.small)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Older Encryption")
+                        .font(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.orange)
+                    Text("This server runs an older version: the connection is less well protected. Its administrator should update it.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(.orange.opacity(0.30), lineWidth: 1)
+            )
         }
     }
 

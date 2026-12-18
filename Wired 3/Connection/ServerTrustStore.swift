@@ -72,12 +72,26 @@ struct ServerTrustStore {
             if stored == fingerprint {
                 return .allow
             } else {
+                // An empty fingerprint is a server that proves no identity at all: for a server
+                // known by its identity, that is a change like any other.
                 return .changed(stored: stored, received: fingerprint, strict: strictIdentity)
             }
+        } else if fingerprint.isEmpty {
+            // A server without identity cannot be remembered; there is nothing to compare later.
+            return .allow
         } else {
             // First time — store and allow
             storeFingerprint(fingerprint, host: host, port: port)
             return .newKey(fingerprint: fingerprint)
+        }
+    }
+
+    /// Trust decision for connections opened without the user watching (transfers): the server
+    /// must be the one the main connection accepted. Never asks, never changes what is stored.
+    static func knownServerHandler(host: String, port: Int) -> (String, Bool, Bool) -> Bool {
+        return { fingerprint, _, _ in
+            guard let stored = storedFingerprint(host: host, port: port) else { return true }
+            return stored == fingerprint
         }
     }
 
@@ -103,7 +117,19 @@ struct ServerTrustStore {
                 localized: "Server Identity Changed",
                 comment: "TOFU alert title when server key changed"
             )
-            alert.informativeText = String(
+            alert.informativeText = received.isEmpty ? String(
+                localized: """
+                \(host):\(port) no longer proves its identity. This may mean \
+                the server was reinstalled with an older version, or it could \
+                indicate a man-in-the-middle attack.
+
+                Previous fingerprint:
+                \(Self.formatted(stored))
+
+                Do you want to connect anyway and forget the previous identity?
+                """,
+                comment: "TOFU alert body when a known server presents no identity"
+            ) : String(
                 localized: """
                 The identity of \(host):\(port) has changed since the last \
                 connection. This may mean the server was reinstalled, or it \
