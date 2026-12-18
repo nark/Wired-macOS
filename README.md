@@ -252,6 +252,12 @@ The responsibilities are straightforward:
 - in one-way modes, files that did not come from the other side are left alone
 - if the local folder is missing or was replaced by an empty one, such as the mount point of a disconnected disk, nothing is synchronized until it is back. A hidden `.wiredsync-…` file in the folder is used to recognize it
 
+### Log
+
+The daemon writes what it does to `~/Library/Logs/WiredSync/wiredsyncd.log`. The file is rotated at 2 MB and three older files are kept (`wiredsyncd.log.1` to `.3`), so the log never takes more than 8 MB.
+
+Set `WIREDSYNCD_DEBUG=1` to also print every line and every protocol message on standard output.
+
 ### Running `wiredsyncd` manually
 
 If you are working on sync support or troubleshooting a sync issue, you can also launch the daemon manually:
