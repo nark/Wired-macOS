@@ -56,7 +56,10 @@ final class SyncRulesTests: XCTestCase {
     func testStateOfOlderVersionsIsAdopted() {
         let legacy = SyncedItem(isDirectory: false, size: 10, localModificationTime: 100, remoteModificationTime: nil, isLegacy: true)
         XCTAssertEqual(bidirectional.action(local: local(at: 100.7), remote: remote(), synced: legacy), .adopt)
-        XCTAssertEqual(bidirectional.action(local: local(at: 200), remote: remote(at: 200), synced: nil), .adopt)
+    }
+
+    func testSameSizeAndDateAreNotTakenForTheSameContent() {
+        XCTAssertEqual(bidirectional.action(local: local(at: 200), remote: remote(at: 200), synced: nil), .resolve(keepLocal: true))
     }
 
     func testAnUnknownRemoteVersionIsNotTrusted() {

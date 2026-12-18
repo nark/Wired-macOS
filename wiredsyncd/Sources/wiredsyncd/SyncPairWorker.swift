@@ -460,17 +460,42 @@ final class SyncPairWorker {
         return try onDisk {
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: remote.modificationTime)], ofItemAtPath: temporaryPath)
             try checkLocalUnchanged(relativePath, expected: local)
-            if keepingReplaced {
-                try FileManager.default.moveItem(atPath: path, toPath: conflictPath(for: path))
-                log("sync.conflict pair=\(pair.id) path=\(relativePath) kept=remote")
-            }
-            guard rename(temporaryPath, path) == 0 else { throw ItemFailure(String(cString: strerror(errno))) }
+            try exchange(temporaryPath, with: relativePath, expected: local, keepingReplaced: keepingReplaced)
             guard case .present(let installed) = localState(relativePath) else {
                 throw ItemFailure("changed on this computer meanwhile", isTemporary: true)
             }
             return SyncedItem(isDirectory: false, size: installed.size, localModificationTime: installed.modificationTime,
                               remoteModificationTime: remote.modificationTime)
         }
+    }
+
+    /// Puts the new file in place in one step, so that a version written here at the same moment
+    /// is not replaced without being seen: it is kept as a conflict copy.
+    private func exchange(_ temporaryPath: String, with relativePath: String, expected local: LocalEntry?, keepingReplaced: Bool) throws {
+        let path = localAbsolute(relativePath: relativePath)
+        func keepReplaced(at replaced: String) throws {
+            try FileManager.default.moveItem(atPath: replaced, toPath: conflictPath(for: path))
+            log("sync.conflict pair=\(pair.id) path=\(relativePath) kept=remote")
+        }
+
+        if local == nil {
+            if renamex_np(temporaryPath, path, UInt32(RENAME_EXCL)) == 0 { return }
+            if errno == EEXIST { throw ItemFailure("changed on this computer meanwhile", isTemporary: true) }
+        } else if renamex_np(temporaryPath, path, UInt32(RENAME_SWAP)) == 0 {
+            // The previous file is now at the temporary path.
+            var info = stat()
+            let found = lstat(temporaryPath, &info) == 0
+            let time = TimeInterval(info.st_mtimespec.tv_sec) + TimeInterval(info.st_mtimespec.tv_nsec) / 1e9
+            let isExpected = found && UInt64(max(0, info.st_size)) == local?.size && time == local?.modificationTime
+            if keepingReplaced || !isExpected { try keepReplaced(at: temporaryPath) }
+            return
+        } else if errno == ENOENT {
+            throw ItemFailure("changed on this computer meanwhile", isTemporary: true)
+        }
+
+        // Volumes that cannot exchange two files.
+        if keepingReplaced { try keepReplaced(at: path) }
+        guard rename(temporaryPath, path) == 0 else { throw ItemFailure(String(cString: strerror(errno))) }
     }
 
     fileprivate func keepAsConflictCopy(_ temporaryPath: String, of relativePath: String) throws {

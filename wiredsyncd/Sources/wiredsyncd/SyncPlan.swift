@@ -76,7 +76,7 @@ struct SyncRules {
 
         case let (local?, remote?):
             guard synced != nil else {
-                if local.size == remote.size, abs(local.modificationTime - remote.modificationTime) <= 1 { return .adopt }
+                // Same size and date do not prove the same content: resolving compares it.
                 return .resolve(keepLocal: keepsLocal(local, remote))
             }
             switch (localChanged, remoteChanged) {
