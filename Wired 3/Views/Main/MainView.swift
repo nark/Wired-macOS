@@ -72,6 +72,7 @@ struct MainView: View {
     @State private var filesViewModels = FilesViewModelStore()
 #if os(macOS)
     @State private var isSectionColumnVisible = true
+    @State private var isWindowNarrow = false
     @State private var showingTrackers = false
     @State private var showingCollapsedSections = false
     @State private var draggedRailID: UUID?
@@ -775,9 +776,11 @@ struct MainView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+#if !os(macOS)
         .overlay(alignment: .top) {
             Divider()
         }
+#endif
     }
 
     #if os(iOS)
@@ -1369,11 +1372,18 @@ extension MainView {
         return ServerTint.from(banner: banner(for: id))
     }
 
+    /// Below this width the column of sections gives its room to the content.
+    private static let widthForSectionColumn: CGFloat = 1060
+
+    private var showsSectionColumn: Bool {
+        isSectionColumnVisible && !isWindowNarrow
+    }
+
     var railMainContent: some View {
         HStack(spacing: 0) {
             serverRail
 
-            if isSectionColumnVisible, let id = windowConnectionID,
+            if showsSectionColumn, let id = windowConnectionID,
                bookmark(for: id) != nil || temporaryConnection(for: id) != nil {
                 sectionColumn(for: id)
                     .frame(width: 236)
@@ -1384,8 +1394,16 @@ extension MainView {
                 .background(Color(nsColor: .windowBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                .padding(.init(top: 4, leading: isSectionColumnVisible ? 0 : 12, bottom: 10, trailing: 10))
+                .padding(.init(top: 4, leading: showsSectionColumn ? 0 : 12, bottom: 10, trailing: 10))
         }
+        .background(
+            GeometryReader { geometry in
+                Color.clear
+                    .onChange(of: geometry.size.width < Self.widthForSectionColumn, initial: true) { _, narrow in
+                        isWindowNarrow = narrow
+                    }
+            }
+        )
         .background(WindowGround(tint: windowTint).ignoresSafeArea())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(item: $editedBookmark) { bookmark in
@@ -1438,11 +1456,16 @@ extension MainView {
         VStack(spacing: 6) {
             RailButton(
                 systemImage: "sidebar.left",
-                help: isSectionColumnVisible ? "Hide Sections" : "Show Sections",
+                help: showsSectionColumn ? "Hide Sections" : "Show Sections",
                 isOn: false
             ) {
-                withAnimation(.snappy(duration: 0.22)) {
-                    isSectionColumnVisible.toggle()
+                if isWindowNarrow {
+                    // No room for the column: the sections open next to the lens of the server.
+                    showingCollapsedSections = windowConnectionID != nil
+                } else {
+                    withAnimation(.snappy(duration: 0.22)) {
+                        isSectionColumnVisible.toggle()
+                    }
                 }
             }
 
@@ -1560,7 +1583,7 @@ extension MainView {
         let liveBanner = runtime?.serverInfo?.serverBanner
 
         return Button {
-            if isSelected, !isSectionColumnVisible {
+            if isSelected, !showsSectionColumn {
                 showingCollapsedSections = true
             } else {
                 selectConnection(id)
@@ -1592,7 +1615,7 @@ extension MainView {
         }
         .popover(
             isPresented: Binding(
-                get: { showingCollapsedSections && isSelected && !isSectionColumnVisible },
+                get: { showingCollapsedSections && isSelected && !showsSectionColumn },
                 set: { showingCollapsedSections = $0 }
             ),
             arrowEdge: .trailing
@@ -1684,7 +1707,7 @@ extension MainView {
         if let runtime {
             if runtime.status == .connected {
                 let users = runtime.chats.first(where: { $0.id == 1 })?.users.count ?? 0
-                Text("\(users) users")
+                Text(users == 1 ? "1 user online" : "\(users) users online")
             } else if runtime.status == .connecting || runtime.isAutoReconnectScheduled {
                 Text("Connecting…")
             } else {
@@ -1717,7 +1740,7 @@ extension MainView {
             SectionRow(title: "Files", systemImage: "folder", isSelected: selected == .files) {
                 select(.files, for: id)
             }
-            SectionRow(title: "Settings", systemImage: "gear", isSelected: selected == .settings) {
+            SectionRow(title: "Administration", systemImage: "gear", isSelected: selected == .settings) {
                 select(.settings, for: id)
             }
             SectionRow(title: "Info", systemImage: "info.circle", isSelected: selected == .infos) {

@@ -724,3 +724,15 @@
 "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key." = "Cet utilisateur ne peut pas encore recevoir de messages hors ligne. Il doit se connecter au moins une fois avec un client compatible.";
 "This message is too long to be sent offline." = "Ce message est trop long pour être envoyé hors ligne.";
 "Failed to encrypt message." = "Le message n'a pas pu être chiffré.";
+
+/* ── Rail navigation ── */
+"Hide Sections" = "Masquer les sections";
+"Show Sections" = "Afficher les sections";
+"New Window" = "Nouvelle fenêtre";
+"More" = "Plus";
+"Open in New Window" = "Ouvrir dans une nouvelle fenêtre";
+"Open Bookmark" = "Ouvrir un signet";
+"Open Bookmark in New Window" = "Ouvrir un signet dans une nouvelle fenêtre";
+"Server banner" = "Bannière du serveur";
+"1 user online" = "1 connecté";
+"%lld users online" = "%lld connectés";

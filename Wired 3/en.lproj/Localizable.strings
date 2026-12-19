@@ -726,3 +726,15 @@
 "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key." = "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key.";
 "This message is too long to be sent offline." = "This message is too long to be sent offline.";
 "Failed to encrypt message." = "Failed to encrypt message.";
+
+/* ── Rail navigation ── */
+"Hide Sections" = "Hide Sections";
+"Show Sections" = "Show Sections";
+"New Window" = "New Window";
+"More" = "More";
+"Open in New Window" = "Open in New Window";
+"Open Bookmark" = "Open Bookmark";
+"Open Bookmark in New Window" = "Open Bookmark in New Window";
+"Server banner" = "Server banner";
+"1 user online" = "1 user online";
+"%lld users online" = "%lld users online";

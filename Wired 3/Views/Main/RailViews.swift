@@ -134,9 +134,9 @@ struct WindowGround: View {
         Circle()
             .fill(color)
             .frame(width: size, height: size)
-            .saturation(0.8)
-            .blur(radius: 60)
-            .opacity(colorScheme == .dark ? 0.38 : 0.6)
+            .saturation(0.55)
+            .blur(radius: 70)
+            .opacity(colorScheme == .dark ? 0.34 : 0.5)
     }
 }
 
