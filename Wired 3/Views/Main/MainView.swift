@@ -1704,9 +1704,6 @@ extension MainView {
                     .menuIndicator(.hidden)
                     .help("New Connection")
                     .accessibilityLabel(Text("New Connection"))
-                    .popover(isPresented: $showingTrackers, arrowEdge: .trailing) {
-                        trackersPopover
-                    }
                 }
                 .padding(.vertical, 2)
             }
@@ -1714,6 +1711,15 @@ extension MainView {
             .scrollClipDisabled()
 
             Spacer(minLength: 0)
+
+            // The directories of servers have their own place in the rail: they were too well
+            // hidden behind the "+" menu.
+            RailButton(systemImage: "globe", help: "Trackers", isOn: showingTrackers) {
+                showingTrackers.toggle()
+            }
+            .popover(isPresented: $showingTrackers, arrowEdge: .trailing) {
+                trackersPopover
+            }
 
             TransfersRailButton(
                 activeCount: activeTransfersCount,
