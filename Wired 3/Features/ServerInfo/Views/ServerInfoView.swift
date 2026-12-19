@@ -296,7 +296,8 @@ struct ServerInfoView: View {
     @MainActor
     private func refreshServerInfoIfNeeded() async {
         guard runtime.status == .connected else { return }
-        guard runtime.selectedTab == .infos else { return }
+        // No test of the runtime's section: a window may show this page while another is in front.
+        // The task is cancelled when the page goes away.
         guard runtime.serverInfo == nil else { return }
 
         if let serverInfo = runtime.connection?.serverInfo {
@@ -307,7 +308,7 @@ struct ServerInfoView: View {
         // Slow or remote servers may expose serverInfo slightly later than first render.
         for _ in 0..<20 {
             try? await Task.sleep(for: .milliseconds(250))
-            guard runtime.status == .connected, runtime.selectedTab == .infos else { return }
+            guard !Task.isCancelled, runtime.status == .connected else { return }
             if runtime.serverInfo != nil { return }
             if let serverInfo = runtime.connection?.serverInfo {
                 runtime.serverInfo = serverInfo
