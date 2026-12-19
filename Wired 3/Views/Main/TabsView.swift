@@ -22,6 +22,11 @@ struct TabsView: View {
     @ObservedObject var filesViewModel: FilesViewModel
     /// The section the window shows for this server.
     var selectedTab: MainTab = .chats
+    /// What this window has selected on this server; nil where the connection holds it (iOS).
+    var selections: WindowSelections?
+    var isFrontWindow: () -> Bool = { true }
+    /// Changes each time the window comes forward.
+    var frontToken = 0
 
     let connectionID: UUID
     let connectionName: String
@@ -128,6 +133,9 @@ struct TabsView: View {
                         }
                     }
                 }
+#if os(macOS)
+                .windowSelections(selections, runtime: runtime, isFrontWindow: isFrontWindow, frontToken: frontToken)
+#endif
                 .errorAlert(
                     error: $runtime.lastError,
                     source: "Connection",
@@ -390,5 +398,125 @@ final class FilesViewModelStore {
         let model = FilesViewModel.empty()
         models[connectionID] = model
         return model
+    }
+}
+
+
+/// What one window has selected on one server. Two windows on the same server each
+/// keep their own; the window in front is the one the connection counts as seen.
+@MainActor
+@Observable
+final class WindowSelections {
+    var chatID: UInt32?
+    var conversationID: UUID?
+
+    init(runtime: ConnectionRuntime?) {
+        chatID = runtime?.selectedChatID ?? 1
+        conversationID = runtime?.selectedMessageConversationID
+    }
+}
+
+/// Reads and writes a selection where it lives: in the window when there is one to
+/// ask (macOS), else in the connection itself.
+@MainActor
+struct SelectionScope {
+    let runtime: ConnectionRuntime
+    let window: WindowSelections?
+
+    var chatID: UInt32? {
+        get { window != nil ? window!.chatID : runtime.selectedChatID }
+        nonmutating set {
+            if let window { window.chatID = newValue } else { runtime.selectedChatID = newValue }
+        }
+    }
+
+    var conversationID: UUID? {
+        get { window != nil ? window!.conversationID : runtime.selectedMessageConversationID }
+        nonmutating set {
+            if let window { window.conversationID = newValue } else { runtime.selectedMessageConversationID = newValue }
+        }
+    }
+
+    var chatIDBinding: Binding<UInt32?> {
+        Binding(get: { chatID }, set: { chatID = $0 })
+    }
+}
+
+#if os(macOS)
+/// Keeps a window's selections and the connection's in step: the window in front
+/// writes its own to the connection; a selection asked for from elsewhere (a
+/// notification, an invitation, a new private message) goes to the window in front.
+private struct WindowSelectionsSync: ViewModifier {
+    @Environment(ConnectionController.self) private var connectionController
+    let runtime: ConnectionRuntime
+    let selections: WindowSelections
+    let isFrontWindow: () -> Bool
+    let frontToken: Int
+
+    private func publish() {
+        guard isFrontWindow() else { return }
+        if runtime.selectedChatID != selections.chatID { runtime.selectedChatID = selections.chatID }
+        if runtime.selectedMessageConversationID != selections.conversationID {
+            runtime.selectedMessageConversationID = selections.conversationID
+        }
+    }
+
+    private var adopts: Bool {
+        isFrontWindow() || !connectionController.isShownInForegroundWindow(runtime.id)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(selections)
+            .onAppear { publish() }
+            .onChange(of: frontToken) { _, _ in publish() }
+            .onChange(of: selections.chatID) { _, _ in publish() }
+            .onChange(of: selections.conversationID) { _, _ in publish() }
+            .onChange(of: runtime.selectedChatID) { _, newValue in
+                guard newValue != selections.chatID, adopts else { return }
+                selections.chatID = newValue
+            }
+            .onChange(of: runtime.selectedMessageConversationID) { _, newValue in
+                guard newValue != selections.conversationID, adopts else { return }
+                selections.conversationID = newValue
+            }
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func windowSelections(
+        _ selections: WindowSelections?,
+        runtime: ConnectionRuntime,
+        isFrontWindow: @escaping () -> Bool,
+        frontToken: Int
+    ) -> some View {
+        if let selections {
+            modifier(WindowSelectionsSync(
+                runtime: runtime, selections: selections,
+                isFrontWindow: isFrontWindow, frontToken: frontToken
+            ))
+        } else {
+            self
+        }
+    }
+}
+#endif
+
+/// The selections of one window, by server. A class so that asking for one while
+/// drawing changes no view state.
+@MainActor
+final class WindowSelectionsStore {
+    private var byConnection: [UUID: WindowSelections] = [:]
+
+    func selections(for id: UUID, runtime: ConnectionRuntime?) -> WindowSelections {
+        if let existing = byConnection[id] { return existing }
+        let created = WindowSelections(runtime: runtime)
+        byConnection[id] = created
+        return created
+    }
+
+    func forget(_ id: UUID) {
+        byConnection[id] = nil
     }
 }

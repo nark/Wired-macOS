@@ -7,6 +7,8 @@ import SwiftUI
 
 struct MessagesView: View {
     @Environment(ConnectionRuntime.self) private var runtime
+    @Environment(WindowSelections.self) private var windowSelections: WindowSelections?
+    private var scope: SelectionScope { SelectionScope(runtime: runtime, window: windowSelections) }
     @State private var conversationIDPendingDeletion: UUID?
     @State private var searchText: String = ""
     @State private var isShowingSearchProgress = false
@@ -24,7 +26,7 @@ struct MessagesView: View {
     }
 
     private var selectedConversation: MessageConversation? {
-        guard let conversation = runtime.messageConversation(withID: runtime.selectedMessageConversationID) else {
+        guard let conversation = runtime.messageConversation(withID: scope.conversationID) else {
             return nil
         }
 
@@ -60,8 +62,8 @@ struct MessagesView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(selection: Binding(
-                    get: { runtime.selectedMessageConversationID },
-                    set: { runtime.selectedMessageConversationID = $0 }
+                    get: { scope.conversationID },
+                    set: { scope.conversationID = $0 }
                 )) {
                     if !directConversations.isEmpty {
                         Section("Private Messages") {
@@ -111,7 +113,7 @@ struct MessagesView: View {
                 HStack {
                     Button {
                         if selectedConversation?.kind == .direct {
-                            conversationIDPendingDeletion = runtime.selectedMessageConversationID
+                            conversationIDPendingDeletion = scope.conversationID
                         }
                     } label: {
                         Image(systemName: "trash")
@@ -183,14 +185,14 @@ struct MessagesView: View {
         }
         .onAppear {
             _ = runtime.ensureBroadcastConversation()
-            if runtime.selectedMessageConversationID == nil {
-                runtime.selectedMessageConversationID = runtime.messageConversations.first?.id
+            if scope.conversationID == nil {
+                scope.conversationID = runtime.messageConversations.first?.id
             }
             if let selectedConversation {
                 runtime.resetUnreads(selectedConversation)
             }
         }
-        .onChange(of: runtime.selectedMessageConversationID) { _, newValue in
+        .onChange(of: scope.conversationID) { _, newValue in
             if let conversation = runtime.messageConversation(withID: newValue) {
                 runtime.resetUnreads(conversation)
             }
@@ -198,7 +200,7 @@ struct MessagesView: View {
         .task(id: runtime.pendingBroadcastConversation) {
             guard runtime.pendingBroadcastConversation else { return }
             let conversation = runtime.ensureBroadcastConversation()
-            runtime.selectedMessageConversationID = conversation.id
+            scope.conversationID = conversation.id
             runtime.pendingBroadcastConversation = false
         }
         .confirmationDialog(

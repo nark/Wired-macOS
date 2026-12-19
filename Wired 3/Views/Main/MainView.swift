@@ -79,6 +79,8 @@ struct MainView: View {
     @State private var showingCollapsedSections = false
     @State private var draggedRailID: UUID?
     @State private var railDragStartIndex = 0
+    @State private var selectionStore = WindowSelectionsStore()
+    @State private var frontToken = 0
     @State private var disconnectRequestID: UUID?
     @AppStorage("RailOrder") private var railOrder: String = ""
 #endif
@@ -231,6 +233,7 @@ struct MainView: View {
                         publishWindowSection()
                         consumePendingSelectionIfNeeded()
                         claimPasswordChangeIfNeeded()
+                        frontToken += 1
                     },
                     onWindowChanged: { window in
                         windowNumber = window.windowNumber
@@ -800,27 +803,38 @@ struct MainView: View {
         }
     }
 
+    private func serverPage(id: UUID, name: String, bookmark: Bookmark?) -> TabsView {
+#if os(macOS)
+        TabsView(
+            filesViewModel: filesViewModels.model(for: id),
+            selectedTab: windowSection(for: id),
+            selections: selectionStore.selections(for: id, runtime: connectionController.runtime(for: id)),
+            isFrontWindow: { isFrontWindow },
+            frontToken: frontToken,
+            connectionID: id,
+            connectionName: name,
+            bookmark: bookmark
+        )
+#else
+        TabsView(
+            filesViewModel: filesViewModels.model(for: id),
+            selectedTab: windowSection(for: id),
+            connectionID: id,
+            connectionName: name,
+            bookmark: bookmark
+        )
+#endif
+    }
+
     private func detailPane(for connectionID: UUID?) -> some View {
         ZStack {
             if let bookmark = bookmark(for: connectionID) {
-                TabsView(
-                    filesViewModel: filesViewModels.model(for: bookmark.id),
-                    selectedTab: windowSection(for: bookmark.id),
-                    connectionID: bookmark.id,
-                    connectionName: bookmark.name,
-                    bookmark: bookmark
-                )
+                serverPage(id: bookmark.id, name: bookmark.name, bookmark: bookmark)
                 .environment(connectionController)
                 .environmentObject(transfers)
                 .id(bookmark.id)
             } else if let temporary = temporaryConnection(for: connectionID) {
-                TabsView(
-                    filesViewModel: filesViewModels.model(for: temporary.id),
-                    selectedTab: windowSection(for: temporary.id),
-                    connectionID: temporary.id,
-                    connectionName: temporary.name,
-                    bookmark: nil
-                )
+                serverPage(id: temporary.id, name: temporary.name, bookmark: nil)
                 .environment(connectionController)
                 .environmentObject(transfers)
                 .id(temporary.id)

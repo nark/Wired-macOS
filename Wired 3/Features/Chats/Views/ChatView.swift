@@ -14,6 +14,8 @@ import AppKit
 
 struct ChatView: View {
     @Environment(ConnectionRuntime.self) private var runtime
+    @Environment(WindowSelections.self) private var windowSelections: WindowSelections?
+    private var scope: SelectionScope { SelectionScope(runtime: runtime, window: windowSelections) }
 
     var chat: Chat
     var searchText: String = ""
@@ -172,7 +174,7 @@ struct ChatView: View {
 #if os(macOS)
             DraggableSidebarDivider(width: $userListWidth, minWidth: 120, maxWidth: 400, direction: -1)
 
-            if let chatID = runtime.selectedChatID,
+            if let chatID = scope.chatID,
                let chat = runtime.chat(withID: chatID) {
                 ChatUsersList(chat: chat)
                     .environment(runtime)
@@ -199,7 +201,7 @@ struct ChatView: View {
             guard !newValue.isEmpty else { return }
             markCurrentChatAsReadIfNeeded()
         }
-        .onChange(of: runtime.selectedChatID) { _, newValue in
+        .onChange(of: scope.chatID) { _, newValue in
             if newValue != chat.id {
                 stopTypingUpdates(sendStopSignal: true)
             }
@@ -239,7 +241,7 @@ struct ChatView: View {
     @MainActor
     private func markCurrentChatAsReadIfNeeded() {
         guard runtime.selectedTab == .chats else { return }
-        guard runtime.selectedChatID == chat.id else { return }
+        guard scope.chatID == chat.id else { return }
         guard chat.totalUnreadCount > 0 else { return }
         runtime.resetUnreads(chat)
     }

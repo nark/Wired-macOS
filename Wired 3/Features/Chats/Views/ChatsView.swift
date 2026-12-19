@@ -12,6 +12,8 @@ import WiredSwift
 struct ChatsView: View {
     @Environment(ConnectionController.self) private var connectionController
     @Environment(ConnectionRuntime.self) private var runtime
+    @Environment(WindowSelections.self) private var windowSelections: WindowSelections?
+    private var scope: SelectionScope { SelectionScope(runtime: runtime, window: windowSelections) }
 
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
@@ -47,7 +49,7 @@ struct ChatsView: View {
     }
 
     private var selectedChat: Chat? {
-        guard let chatID = runtime.selectedChatID else { return nil }
+        guard let chatID = scope.chatID else { return nil }
         guard let chat = runtime.chat(withID: chatID) else { return nil }
         guard chat.matchesSearch(normalizedSearchText) else { return nil }
         return chat
@@ -60,7 +62,7 @@ struct ChatsView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    List(selection: $runtime.selectedChatID) {
+                    List(selection: scope.chatIDBinding) {
                         if !filteredPublicChats.isEmpty {
                             Section {
                                 ForEach(filteredPublicChats) { chat in
@@ -161,9 +163,9 @@ struct ChatsView: View {
                             }
                         }
                     })
-                    .onChange(of: runtime.selectedChatID) { old, new in
+                    .onChange(of: scope.chatID) { old, new in
                         if new == nil {
-                            runtime.selectedChatID = old
+                            scope.chatID = old
                         } else {
                             if let chat = runtime.chat(withID: new!) {
                                 runtime.resetUnreads(chat)
@@ -177,7 +179,7 @@ struct ChatsView: View {
                         ensureDefaultSelectedChat()
                     }
                     .sheet(isPresented: $showEditPublicChatSheet) {
-                        if  let selectedChatID = runtime.selectedChatID,
+                        if  let selectedChatID = scope.chatID,
                             let chat = runtime.chat(withID: selectedChatID) {
                             PublicChatFormView(chat: chat)
                                 .environment(runtime)
@@ -189,7 +191,7 @@ struct ChatsView: View {
                                 if  let chatID = chatIDToDelete,
                                     let chat = runtime.chat(withID: chatID) {
                                     try await runtime.deletePublicChat(chat.id)
-                                    runtime.selectedChatID = 1
+                                    scope.chatID = 1
                                 }
                             }
                         }
@@ -239,7 +241,7 @@ struct ChatsView: View {
                 DraggableSidebarDivider(width: $chatListWidth, minWidth: 120, maxWidth: 400)
 
                 Group {
-                    if let chatID = runtime.selectedChatID,
+                    if let chatID = scope.chatID,
                        let chat = selectedChat {
                         if chat.joined == true {
                             ChatView(chat: chat, searchText: normalizedSearchText)
@@ -337,7 +339,7 @@ struct ChatsView: View {
         }
 #elseif os(iOS)
         NavigationStack {
-            List(selection: $runtime.selectedChatID) {
+            List(selection: scope.chatIDBinding) {
                 if !filteredPublicChats.isEmpty {
                     Section {
                         ForEach(filteredPublicChats) { chat in
@@ -395,19 +397,19 @@ struct ChatsView: View {
     }
 
     private func ensureDefaultSelectedChat() {
-        if let selected = runtime.selectedChatID,
+        if let selected = scope.chatID,
            runtime.chat(withID: selected) != nil {
             return
         }
 
         if let publicMain = runtime.chats.first(where: { $0.id == 1 }) {
-            runtime.selectedChatID = publicMain.id
+            scope.chatID = publicMain.id
             runtime.resetUnreads(publicMain)
             return
         }
 
         if let firstPublic = runtime.chats.first {
-            runtime.selectedChatID = firstPublic.id
+            scope.chatID = firstPublic.id
             runtime.resetUnreads(firstPublic)
         }
     }
