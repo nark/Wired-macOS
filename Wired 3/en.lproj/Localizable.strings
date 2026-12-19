@@ -381,7 +381,6 @@
 /* ── Settings panes ── */
 "Chat" = "Chat";
 "Behavior" = "Behavior";
-"Check for active connections before closing" = "Check for active connections before closing";
 "Timestamp in Chats and Messages" = "Timestamp in Chats and Messages";
 "Every (min.)" = "Every (min.)";
 "Messages displayed" = "Messages displayed";
@@ -423,8 +422,6 @@
 
 /* ── Menu / Commands ── */
 "No Bookmarks" = "No Bookmarks";
-"Window Tab for Bookmark" = "Window Tab for Bookmark";
-"New Tab for Bookmark" = "New Tab for Bookmark";
 "Reconnect" = "Reconnect";
 "Show Server Info" = "Show Server Info";
 "Set Topic" = "Set Topic";
@@ -442,8 +439,6 @@
 "Active transfers are in progress." = "Active transfers are in progress.";
 "Quitting now will stop active transfers." = "Quitting now will stop active transfers.";
 "Quit Anyway" = "Quit Anyway";
-"Do you want to disconnect the active connection before closing this window/tab?" = "Do you want to disconnect the active connection before closing this window/tab?";
-"Do you want to disconnect %lld active connections before closing this window/tab?" = "Do you want to disconnect %lld active connections before closing this window/tab?";
 "Sync Daemon Is Running" = "Sync Daemon Is Running";
 "The sync daemon continues running in the background after you quit. Do you want to quit the app only, or also stop the daemon?" = "The sync daemon continues running in the background after you quit. Do you want to quit the app only, or also stop the daemon?";
 "Quit Only" = "Quit Only";

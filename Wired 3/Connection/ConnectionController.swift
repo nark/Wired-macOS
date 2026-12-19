@@ -445,25 +445,6 @@ final class ConnectionController {
         cleanupWindowRegistry()
     }
 
-    /// Brings forward a window that shows this connection, if there is one.
-    @MainActor
-    func focusWindow(for connectionID: UUID) -> Bool {
-        guard let window = windows(showing: connectionID).first else { return false }
-
-        if window.isMiniaturized {
-            window.deminiaturize(nil)
-        }
-
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        return true
-    }
-
-    @MainActor
-    func hasWindowAssociation(for connectionID: UUID) -> Bool {
-        windows(showing: connectionID).contains { $0.isVisible }
-    }
-
     /// True when a window in front shows this connection: what arrives there is seen at once.
     @MainActor
     func isShownInForegroundWindow(_ connectionID: UUID) -> Bool {

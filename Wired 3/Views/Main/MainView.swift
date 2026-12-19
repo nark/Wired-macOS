@@ -86,20 +86,14 @@ struct MainView: View {
 #endif
 #if os(iOS)
     @State private var iPadSplitVisibility: NavigationSplitViewVisibility = .doubleColumn
-#elseif os(macOS)
-    @State private var macSplitVisibility: NavigationSplitViewVisibility = .automatic
-#endif
 
     private var splitColumnVisibility: Binding<NavigationSplitViewVisibility> {
-#if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad {
             return $iPadSplitVisibility
         }
         return .constant(.automatic)
-#elseif os(macOS)
-        return $macSplitVisibility
-#endif
     }
+#endif
 
     private var activeTransfersCount: Int {
         transfers.transfers.filter { !$0.isStopped() }.count
@@ -373,6 +367,8 @@ struct MainView: View {
         #endif
     }
 
+    #if os(iOS)
+    // The split view and its sidebar are the iPad layout. macOS has the rail (railMainContent).
     private var splitMainContent: some View {
         NavigationSplitView(
             columnVisibility: splitColumnVisibility
@@ -383,7 +379,7 @@ struct MainView: View {
                 .wiredContainerBackground()
         }
         .wiredToolbarBackgroundVisible()
-        .wiredWindowToolbar(mode: splitViewToolbarMode) {
+        .toolbar {
             mainToolbar
         }
         .sheet(item: $editedBookmark) { bookmark in
@@ -416,7 +412,6 @@ struct MainView: View {
         }
     }
 
-    #if os(iOS)
     private var compactMainContent: some View {
         NavigationStack {
             if let selectedID = windowConnectionID,
@@ -465,7 +460,6 @@ struct MainView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
-    #endif
 
     private var sidebarContent: some View {
         VStack(spacing: 0) {
@@ -475,27 +469,12 @@ struct MainView: View {
 
             transfersToggleBar
         }
-        .wiredWindowToolbar(mode: sidebarToolbarMode) {
-            mainToolbar
-        }
     }
 
-    @ViewBuilder
     private var connectionList: some View {
-        #if os(macOS)
-        List(selection: sidebarSelectionBinding) {
-            connectionSections
-        }
-        .contextMenu(forSelectionType: SidebarSelection.self) { _ in
-            EmptyView()
-        } primaryAction: { selection in
-            handleSidebarPrimaryAction(selection)
-        }
-        #else
         List(selection: listSelectionBinding) {
             connectionSections
         }
-        #endif
     }
 
     private var compactSidebarList: some View {
@@ -557,6 +536,8 @@ struct MainView: View {
         trackerSection
     }
 
+    #endif
+
     private var sortedTrackerBookmarks: [TrackerBookmark] {
         trackerBookmarks.sorted {
             if $0.sortOrder != $1.sortOrder {
@@ -595,6 +576,7 @@ struct MainView: View {
         }
     }
 
+    #if os(iOS)
     private var transfersToggleBar: some View {
         HStack(spacing: 0) {
             Button {
@@ -633,10 +615,9 @@ struct MainView: View {
             .contextMenu {
                 connectionContextMenu(for: Set([connectionID]))
             }
-#if os(iOS)
             .contentShape(Rectangle())
-#endif
     }
+    #endif
 
     @ViewBuilder
     private func trackerSidebarNodeRow(_ node: TrackerSidebarNode) -> some View {
@@ -886,9 +867,9 @@ struct MainView: View {
     }
     #endif
 
+    #if os(iOS)
     @ToolbarContentBuilder
     private var mainToolbar: some ToolbarContent {
-        #if os(iOS)
         ToolbarItem(placement: .navigationBarLeading) {
             NavigationLink {
                 SettingsView()
@@ -899,17 +880,6 @@ struct MainView: View {
         ToolbarItem(placement: .navigationBarTrailing) {
             EditButton()
         }
-        #endif
-        #if os(macOS)
-        ToolbarItem(placement: .primaryAction) {
-            Button {
-                connectionController.presentedNewConnectionWindowNumber = windowNumber
-                connectionController.presentNewConnection()
-            } label: {
-                Label("New Connection", systemImage: "plus")
-            }
-        }
-        #else
         ToolbarItem {
             Button {
                 connectionController.presentNewConnection()
@@ -917,35 +887,8 @@ struct MainView: View {
                 Label("New Connection", systemImage: "plus")
             }
         }
-        #endif
     }
-
-    private var splitViewToolbarMode: WiredWindowToolbarMode {
-        #if os(macOS)
-        if #available(macOS 15.0, *) {
-            return .full
-        }
-
-        // On Sonoma, attaching custom toolbar items directly to the root split view
-        // crashes in AppKit while the window toolbar is being assembled.
-        return .systemOnly
-        #else
-        return .full
-        #endif
-    }
-
-    private var sidebarToolbarMode: WiredWindowToolbarMode {
-        #if os(macOS)
-        if #available(macOS 15.0, *) {
-            return .disabled
-        }
-
-        // Reattach the custom toolbar item from the sidebar content instead.
-        return .full
-        #else
-        return .disabled
-        #endif
-    }
+    #endif
 
     private var transfersPanel: some View {
         Color.gray.opacity(0.15)
@@ -1092,7 +1035,7 @@ struct MainView: View {
         for (index, bookmark) in startupBookmarks.dropFirst().enumerated() {
             let delay = 0.10 * Double(index + 1)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                connectInNewTab(bookmark)
+                connectInBackground(bookmark)
             }
         }
     }
@@ -1485,7 +1428,7 @@ struct MainView: View {
     }
 
     /// Connects without changing what this window shows.
-    private func connectInNewTab(_ bookmark: Bookmark) {
+    private func connectInBackground(_ bookmark: Bookmark) {
         if windowConnectionID == nil {
             selectConnection(bookmark.id)
         }
