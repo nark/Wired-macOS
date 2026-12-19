@@ -359,7 +359,7 @@ final class ConnectionController {
     }
 
     /// The connection each main window shows. Several windows may show the same connection.
-    private var shownConnectionByWindow: [ObjectIdentifier: (box: WeakWindowBox, connectionID: UUID)] = [:]
+    private var shownConnectionByWindow: [ObjectIdentifier: (box: WeakWindowBox, connectionID: UUID?)] = [:]
 #endif
 
     private func markSuppressNextDisconnectError(for id: UUID) {
@@ -399,13 +399,23 @@ final class ConnectionController {
     @MainActor
     func registerWindow(_ window: NSWindow, for connectionID: UUID?) {
         cleanupWindowRegistry()
-        let key = ObjectIdentifier(window)
+        shownConnectionByWindow[ObjectIdentifier(window)] = (WeakWindowBox(window: window), connectionID)
+    }
 
-        guard let connectionID else {
-            shownConnectionByWindow[key] = nil
-            return
-        }
-        shownConnectionByWindow[key] = (WeakWindowBox(window: window), connectionID)
+    /// The main window in front, else any open one. Nil when no main window is open.
+    @MainActor
+    func frontMainWindowNumber() -> Int? {
+        cleanupWindowRegistry()
+        let windows = shownConnectionByWindow.values.compactMap { $0.box.window }.filter { $0.isVisible }
+        let front = windows.first { $0.isKeyWindow } ?? windows.first { $0.isMainWindow } ?? windows.first
+        return front?.windowNumber
+    }
+
+    /// True when a main window is the one in front.
+    @MainActor
+    func hasFrontMainWindow() -> Bool {
+        cleanupWindowRegistry()
+        return shownConnectionByWindow.values.contains { ($0.box.window?.isKeyWindow ?? false) || ($0.box.window?.isMainWindow ?? false) }
     }
 
     @MainActor

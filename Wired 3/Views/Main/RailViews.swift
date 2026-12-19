@@ -9,6 +9,7 @@
 #if os(macOS)
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Glass
 
@@ -45,9 +46,8 @@ struct ServerTint: Equatable {
     static func from(banner data: Data?) -> ServerTint {
         guard let data, !data.isEmpty else { return .neutral }
 
-        var hasher = Hasher()
-        hasher.combine(data)
-        let key = hasher.finalize()
+        // Hashing Data alone only reads its first bytes: two banners could share a tint.
+        let key = data.base64EncodedString().hashValue
         if let cached = cache[key] { return cached }
 
         let tint = read(data) ?? .neutral
@@ -332,6 +332,13 @@ struct RailDropDelegate: DropDelegate {
     let target: UUID
     @Binding var dragged: UUID?
     let move: (_ dragged: UUID, _ target: UUID) -> Void
+
+    /// The private type carried by a lens of the rail, so that no other drag reorders it.
+    static let lensType = UTType(exportedAs: "fr.read-write.wired.rail-lens")
+
+    func validateDrop(info: DropInfo) -> Bool {
+        dragged != nil && info.hasItemsConforming(to: [Self.lensType])
+    }
 
     func dropEntered(info: DropInfo) {
         guard let dragged, dragged != target else { return }

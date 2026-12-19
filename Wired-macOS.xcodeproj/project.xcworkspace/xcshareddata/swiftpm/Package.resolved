@@ -1,13 +1,13 @@
 {
-  "originHash" : "992126f1d705b0f9b36288ea3e4e902aec3a0b3458b1ff5b711e2606c525a5de",
+  "originHash" : "0ccde9f34aff806398a5b419f673014a8b37d98ff664ee0715ca5e41d953fd4e",
   "pins" : [
     {
       "identity" : "aexml",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/tadija/AEXML.git",
       "state" : {
-        "revision" : "a9d755395a009f27fcb3b78461ecfc444787f019",
-        "version" : "4.8.0"
+        "revision" : "8623e73b193386909566a9ca20203e33a09af142",
+        "version" : "4.5.0"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/krzyzanowskim/CryptoSwift.git",
       "state" : {
-        "revision" : "f2a627b84c1ff96f21ac2fcb623ab36142dd5512",
-        "version" : "1.10.0"
+        "revision" : "e45a26384239e028ec87fbcc788f513b67e10d8f",
+        "version" : "1.9.0"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mw99/DataCompression.git",
       "state" : {
-        "revision" : "448d26cac72da105fc36549f85ab00e197eb56f4",
-        "version" : "3.10.0"
+        "revision" : "16f858982a077451ce3bdbd9144d3073ec85b6e4",
+        "version" : "3.9.0"
       }
     },
     {
@@ -114,8 +114,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "298eca20ac3bff311aea140d21ee221f1cc04460",
-        "version" : "1.8.1"
+        "revision" : "810496cf121e525d660cd0ea89a758740476b85f",
+        "version" : "1.5.1"
       }
     },
     {

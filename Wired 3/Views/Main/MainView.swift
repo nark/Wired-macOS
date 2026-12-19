@@ -169,8 +169,8 @@ struct MainView: View {
                 if let presenterWindowNumber = connectionController.presentChangePasswordWindowNumber {
                     guard presenterWindowNumber == windowNumber else { return false }
                 } else {
-                    // Asked for by the server: only a window that shows this server presents it.
-                    guard windowConnectionID == connectionController.presentChangePassword else { return false }
+                    // Asked for by the server: a window takes it first (see claimPasswordChangeIfNeeded).
+                    return false
                 }
                 #endif
                 return true
@@ -227,6 +227,7 @@ struct MainView: View {
                         }
                         publishWindowSection()
                         consumePendingSelectionIfNeeded()
+                        claimPasswordChangeIfNeeded()
                     },
                     onWindowChanged: { window in
                         windowNumber = window.windowNumber
@@ -285,9 +286,25 @@ struct MainView: View {
 #endif
             }
 #if os(macOS)
-            .onChange(of: windowRuntime?.selectedTab) { _, newValue in
-                guard let newValue, let id = windowConnectionID else { return }
-                adoptRequestedSection(newValue, for: id)
+            .onChange(of: shownSection) { oldValue, newValue in
+                // Only a change of section on the same server is a request; another server is not.
+                guard let newValue, oldValue?.connectionID == newValue.connectionID else { return }
+                adoptRequestedSection(newValue.section, for: newValue.connectionID)
+            }
+            .onChange(of: connectionController.presentChangePassword) { _, _ in
+                claimPasswordChangeIfNeeded()
+            }
+            .onChange(of: knownConnectionIDs) { _, _ in
+                dropStaleSelection()
+            }
+            .onChange(of: editedTrackerBookmark?.id) { _, newValue in
+                if newValue != nil { showingTrackers = false }
+            }
+            .onChange(of: showingNewTrackerSheet) { _, newValue in
+                if newValue { showingTrackers = false }
+            }
+            .onChange(of: showDeleteTrackerConfirmation) { _, newValue in
+                if newValue { showingTrackers = false }
             }
 #endif
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
@@ -789,7 +806,20 @@ struct MainView: View {
                 .environmentObject(transfers)
                 .id(temporary.id)
             } else {
+#if os(macOS)
+                ContentUnavailableView {
+                    Label("No Server Selected", systemImage: "network")
+                } description: {
+                    Text("Choose a server in the rail, or open a new connection.")
+                } actions: {
+                    Button("New Connection") {
+                        connectionController.presentedNewConnectionWindowNumber = windowNumber
+                        connectionController.presentNewConnection()
+                    }
+                }
+#else
                 Text("Select an item")
+#endif
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -970,15 +1000,19 @@ struct MainView: View {
             connectionController.requestedSelectionOpensWindow = false
         } else {
 #if os(macOS)
-            let frontWindowNumber = NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber
-            let isFront = windowNumber != nil && windowNumber == frontWindowNumber
-            guard windowConnectionID == nil || isFront else { return }
+            guard isFrontWindow || (windowConnectionID == nil && !connectionController.hasFrontMainWindow()) else { return }
 #else
             guard windowConnectionID == nil else { return }
 #endif
         }
 
         connectionController.requestedSelectionID = nil
+#if os(macOS)
+        // What asked for this server may also have asked for a section: show that one.
+        if let section = connectionController.runtime(for: requested)?.selectedTab {
+            sectionByConnection[requested] = section
+        }
+#endif
         selectConnection(requested)
     }
 
@@ -1068,6 +1102,43 @@ struct MainView: View {
         }
     }
 
+    private struct ShownSection: Equatable {
+        let connectionID: UUID
+        let section: MainTab
+    }
+
+    /// The section the connection of this window counts as shown, with the connection it belongs to.
+    private var shownSection: ShownSection? {
+        guard let id = windowConnectionID, let runtime = connectionController.runtime(for: id) else { return nil }
+        return ShownSection(connectionID: id, section: runtime.selectedTab)
+    }
+
+    private var knownConnectionIDs: [UUID] {
+        bookmarks.map(\.id) + connectionController.temporaryConnections.map(\.id)
+    }
+
+    /// The server this window showed is gone (favourite deleted from another window, for example).
+    private func dropStaleSelection() {
+        guard let id = windowConnectionID, !knownConnectionIDs.contains(id) else { return }
+        windowConnectionID = nil
+        listSelection = nil
+        sectionByConnection[id] = nil
+        if connectionController.activeConnectionID == id {
+            connectionController.activeConnectionID = nil
+        }
+        restoreWindowConnectionIfNeeded()
+    }
+
+    /// A password change required by a server: one window shows that server and presents the sheet.
+    private func claimPasswordChangeIfNeeded() {
+        guard let id = connectionController.presentChangePassword,
+              connectionController.presentChangePasswordWindowNumber == nil,
+              let windowNumber else { return }
+        guard isFrontWindow || !connectionController.hasFrontMainWindow() else { return }
+        connectionController.presentChangePasswordWindowNumber = windowNumber
+        selectConnection(id)
+    }
+
     /// A section asked for from outside the column (menu, double click on a user, a transfer):
     /// the window in front follows, or this one when no window in front shows the server.
     private func adoptRequestedSection(_ section: MainTab, for id: UUID) {
@@ -1078,6 +1149,12 @@ struct MainView: View {
 #endif
 
     private func selectConnection(_ id: UUID) {
+#if os(macOS)
+        // From now on this window keeps its own section for this server.
+        if sectionByConnection[id] == nil {
+            sectionByConnection[id] = connectionController.runtime(for: id)?.selectedTab ?? .chats
+        }
+#endif
         windowConnectionID = id
         listSelection = .connection(id)
         connectionController.activeConnectionID = id
@@ -1387,7 +1464,7 @@ extension MainView {
     /// Favourites in the order chosen by the user, then the ones not placed yet, by name.
     private var orderedBookmarks: [Bookmark] {
         let order = railOrder.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
-        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: min)
 
         return bookmarks.sorted { first, second in
             switch (rank[first.id], rank[second.id]) {
@@ -1532,10 +1609,18 @@ extension MainView {
                         lens(id: bookmark.id, name: bookmark.name)
                             .onDrag {
                                 draggedRailID = bookmark.id
-                                return NSItemProvider(object: bookmark.id.uuidString as NSString)
+                                let provider = NSItemProvider()
+                                provider.registerDataRepresentation(
+                                    forTypeIdentifier: RailDropDelegate.lensType.identifier,
+                                    visibility: .ownProcess
+                                ) { completion in
+                                    completion(Data(bookmark.id.uuidString.utf8), nil)
+                                    return nil
+                                }
+                                return provider
                             }
                             .onDrop(
-                                of: [.text],
+                                of: [RailDropDelegate.lensType],
                                 delegate: RailDropDelegate(target: bookmark.id, dragged: $draggedRailID) { dragged, target in
                                     moveInRail(dragged, onto: target)
                                 }
@@ -1677,9 +1762,14 @@ extension MainView {
             ),
             arrowEdge: .trailing
         ) {
-            sectionRows(for: id)
-                .padding(8)
-                .frame(width: 220)
+            VStack(alignment: .leading, spacing: 8) {
+                if let banner = runtime?.serverInfo?.serverBanner, !banner.isEmpty {
+                    BannerPlaque(banner: banner)
+                }
+                sectionRows(for: id)
+            }
+            .padding(8)
+            .frame(width: 226)
         }
         .onChange(of: liveBanner, initial: true) { _, newValue in
             BannerCache.remember(newValue, for: id)

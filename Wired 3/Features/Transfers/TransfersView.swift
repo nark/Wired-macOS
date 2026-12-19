@@ -404,10 +404,13 @@ struct TransfersView: View {
                 connectionController.requestedSelectionID = connectionID
             }
 
-            NotificationCenter.default.post(
-                name: .revealRemoteTransferPath,
-                object: RemoteTransferPathRequest(connectionID: connectionID, path: remotePath)
-            )
+            // Leave the window the time to show the files of that server: only they listen.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                NotificationCenter.default.post(
+                    name: .revealRemoteTransferPath,
+                    object: RemoteTransferPathRequest(connectionID: connectionID, path: remotePath)
+                )
+            }
         }
     }
 }

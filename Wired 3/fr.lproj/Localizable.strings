@@ -736,3 +736,5 @@
 "Server banner" = "Bannière du serveur";
 "1 user online" = "1 connecté";
 "%lld users online" = "%lld connectés";
+"No Server Selected" = "Aucun serveur sélectionné";
+"Choose a server in the rail, or open a new connection." = "Choisissez un serveur dans le rail, ou ouvrez une nouvelle connexion.";

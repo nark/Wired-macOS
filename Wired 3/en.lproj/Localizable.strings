@@ -738,3 +738,5 @@
 "Server banner" = "Server banner";
 "1 user online" = "1 user online";
 "%lld users online" = "%lld users online";
+"No Server Selected" = "No Server Selected";
+"Choose a server in the rail, or open a new connection." = "Choose a server in the rail, or open a new connection.";

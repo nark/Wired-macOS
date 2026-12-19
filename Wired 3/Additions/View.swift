@@ -274,7 +274,7 @@ private struct ErrorAlertModifier: ViewModifier {
                     lastLoggedFingerprint = nil
                 }
             }
-            .onChange(of: error != nil) { _, hasError in
+            .onChange(of: error != nil, initial: true) { _, hasError in
                 guard hasError, let error = presentingError else { return }
                 let fingerprint = "\(source)|\(serverName ?? "")|\((error as NSError).domain)|\((error as NSError).code)|\(presentation.message)"
                 guard fingerprint != lastLoggedFingerprint else { return }

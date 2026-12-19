@@ -246,7 +246,11 @@ private struct MainAppCommands: Commands {
 
         CommandGroup(replacing: .newItem) {
             Button {
-                controller.presentedNewConnectionWindowNumber = NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber
+                // The sheet belongs to a main window: the one in front, or a new one if none is open.
+                controller.presentedNewConnectionWindowNumber = controller.frontMainWindowNumber()
+                if controller.presentedNewConnectionWindowNumber == nil {
+                    openWindow(id: "main")
+                }
                 controller.presentNewConnection()
             } label: {
                 Label {
@@ -396,7 +400,7 @@ private struct MainAppCommands: Commands {
             Divider()
 
             Button {
-                controller.presentChangePasswordWindowNumber = NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber
+                controller.presentChangePasswordWindowNumber = controller.frontMainWindowNumber()
                 if let id = controller.activeConnectionID {
                     controller.presentChangePassword = id
                 }
