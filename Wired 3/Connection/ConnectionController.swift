@@ -329,6 +329,8 @@ final class ConnectionController {
     /// (migrated Wired 2.5 account).  The view uses this to hide the Cancel button.
     var presentChangePasswordIsMandatory: Bool = false
     var requestedSelectionID: UUID?
+    /// The requested connection is meant for a window being opened, not for the one in front.
+    var requestedSelectionOpensWindow: Bool = false
     var activeConnectionID: UUID?
     var didPerformInitialLaunchFlow: Bool = false
     var connectionIssueRevision: UInt64 = 0
@@ -356,7 +358,8 @@ final class ConnectionController {
         }
     }
 
-    private var windowsByConnectionID: [UUID: WeakWindowBox] = [:]
+    /// The connection each main window shows. Several windows may show the same connection.
+    private var shownConnectionByWindow: [ObjectIdentifier: (box: WeakWindowBox, connectionID: UUID)] = [:]
 #endif
 
     private func markSuppressNextDisconnectError(for id: UUID) {
@@ -396,26 +399,25 @@ final class ConnectionController {
     @MainActor
     func registerWindow(_ window: NSWindow, for connectionID: UUID?) {
         cleanupWindowRegistry()
-        removeWindowAssociations(for: window)
+        let key = ObjectIdentifier(window)
 
-        guard let connectionID else { return }
-        windowsByConnectionID[connectionID] = WeakWindowBox(window: window)
+        guard let connectionID else {
+            shownConnectionByWindow[key] = nil
+            return
+        }
+        shownConnectionByWindow[key] = (WeakWindowBox(window: window), connectionID)
     }
 
     @MainActor
     func unregisterWindow(_ window: NSWindow) {
-        removeWindowAssociations(for: window)
+        shownConnectionByWindow[ObjectIdentifier(window)] = nil
         cleanupWindowRegistry()
     }
 
+    /// Brings forward a window that shows this connection, if there is one.
     @MainActor
     func focusWindow(for connectionID: UUID) -> Bool {
-        cleanupWindowRegistry()
-
-        guard let window = windowsByConnectionID[connectionID]?.window else {
-            windowsByConnectionID[connectionID] = nil
-            return false
-        }
+        guard let window = windows(showing: connectionID).first else { return false }
 
         if window.isMiniaturized {
             window.deminiaturize(nil)
@@ -428,49 +430,27 @@ final class ConnectionController {
 
     @MainActor
     func hasWindowAssociation(for connectionID: UUID) -> Bool {
-        cleanupWindowRegistry()
-        guard let window = windowsByConnectionID[connectionID]?.window else {
-            windowsByConnectionID[connectionID] = nil
-            return false
-        }
-        return window.isVisible
+        windows(showing: connectionID).contains { $0.isVisible }
+    }
+
+    /// True when a window in front shows this connection: what arrives there is seen at once.
+    @MainActor
+    func isShownInForegroundWindow(_ connectionID: UUID) -> Bool {
+        windows(showing: connectionID).contains { $0.isKeyWindow || $0.isMainWindow }
     }
 
     @MainActor
-    func activeConnectedConnectionIDs(inTabGroupOf window: NSWindow) -> [UUID] {
+    private func windows(showing connectionID: UUID) -> [NSWindow] {
         cleanupWindowRegistry()
-        let windowsInGroup = Set((window.tabGroup?.windows ?? [window]).map { ObjectIdentifier($0) })
-        let connectedIDs = activeConnectedConnectionIDs()
-
-        return connectedIDs.filter { id in
-            guard let associatedWindow = windowsByConnectionID[id]?.window else { return false }
-            return windowsInGroup.contains(ObjectIdentifier(associatedWindow))
-        }
-    }
-
-    @MainActor
-    func activeConnectedConnectionIDs(in windows: [NSWindow]) -> [UUID] {
-        cleanupWindowRegistry()
-        let windowSet = Set(windows.map { ObjectIdentifier($0) })
-        let connectedIDs = activeConnectedConnectionIDs()
-
-        return connectedIDs.filter { id in
-            guard let associatedWindow = windowsByConnectionID[id]?.window else { return false }
-            return windowSet.contains(ObjectIdentifier(associatedWindow))
-        }
-    }
-
-    @MainActor
-    private func removeWindowAssociations(for window: NSWindow) {
-        for (id, box) in windowsByConnectionID where box.window === window {
-            windowsByConnectionID[id] = nil
+        return shownConnectionByWindow.values.compactMap { entry in
+            entry.connectionID == connectionID ? entry.box.window : nil
         }
     }
 
     @MainActor
     private func cleanupWindowRegistry() {
-        for (id, box) in windowsByConnectionID where box.window == nil {
-            windowsByConnectionID[id] = nil
+        for (key, entry) in shownConnectionByWindow where entry.box.window == nil {
+            shownConnectionByWindow[key] = nil
         }
     }
 #endif
@@ -482,14 +462,7 @@ final class ConnectionController {
         guard runtime.selectedTab == .chats else { return true }
         guard runtime.selectedChatID == chatID else { return true }
 
-        cleanupWindowRegistry()
-        guard let window = windowsByConnectionID[runtime.id]?.window else {
-            windowsByConnectionID[runtime.id] = nil
-            return true
-        }
-
-        let isForegroundWindow = window.isKeyWindow || window.isMainWindow
-        return !isForegroundWindow
+        return !isShownInForegroundWindow(runtime.id)
 #else
         return true
 #endif
@@ -503,13 +476,7 @@ final class ConnectionController {
         guard runtime.selectedThreadUUID == thread.uuid else { return false }
         guard runtime.selectedBoardPath == thread.boardPath else { return false }
 
-        cleanupWindowRegistry()
-        guard let window = windowsByConnectionID[runtime.id]?.window else {
-            windowsByConnectionID[runtime.id] = nil
-            return false
-        }
-
-        return window.isKeyWindow || window.isMainWindow
+        return isShownInForegroundWindow(runtime.id)
 #else
         return true
 #endif

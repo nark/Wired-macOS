@@ -150,6 +150,18 @@ private struct MainAppCommands: Commands {
             .keyboardShortcut(",", modifiers: .command)
         }
 
+        CommandGroup(before: .windowArrangement) {
+            Button("Chat History") {
+                openWindow(id: "chat-history")
+            }
+
+            Button("Error Log") {
+                openWindow(id: "error-log")
+            }
+
+            Divider()
+        }
+
         CommandGroup(before: .windowSize) {
             Button {
                 if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
@@ -247,6 +259,19 @@ private struct MainAppCommands: Commands {
 
             Divider()
 
+            Button {
+                openWindow(id: "main")
+            } label: {
+                Label {
+                    Text("New Window")
+                } icon: {
+                    Image(systemName: "macwindow.badge.plus")
+                }
+            }
+            .keyboardShortcut("n", modifiers: [.command])
+
+            Divider()
+
             Menu {
                 let bookmarkItems = controller.bookmarkMenuItems()
                 if bookmarkItems.isEmpty {
@@ -254,17 +279,17 @@ private struct MainAppCommands: Commands {
                 } else {
                     ForEach(bookmarkItems) { item in
                         Button(item.name) {
+                            controller.requestedSelectionOpensWindow = false
                             controller.requestedSelectionID = item.id
-                            openWindow(id: "main")
                             controller.connectBookmark(withID: item.id)
                         }
                     }
                 }
             } label: {
                 Label {
-                    Text("Window Tab for Bookmark")
+                    Text("Open Bookmark")
                 } icon: {
-                    Image(systemName: "macwindow.badge.plus")
+                    Image(systemName: "bookmark")
                 }
             }
             .disabled(controller.bookmarkMenuItems().isEmpty)
@@ -277,14 +302,15 @@ private struct MainAppCommands: Commands {
                     ForEach(bookmarkItems) { item in
                         Button(item.name) {
                             controller.requestedSelectionID = item.id
-                            openMainTab()
+                            controller.requestedSelectionOpensWindow = true
+                            openWindow(id: "main")
                             controller.connectBookmark(withID: item.id)
                         }
                     }
                 }
             } label: {
                 Label {
-                    Text("New Tab for Bookmark")
+                    Text("Open Bookmark in New Window")
                 } icon: {
                     Image(systemName: "macwindow.on.rectangle")
                 }
@@ -385,46 +411,6 @@ private struct MainAppCommands: Commands {
 
         }
 
-    }
-
-    private func openMainTab() {
-        let sourceWindow = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) ?? NSApp.windows.first
-        let existingWindows = Set(NSApp.windows.map { ObjectIdentifier($0) })
-        openWindow(id: "main")
-        attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: sourceWindow)
-    }
-
-    private func attachNewMainWindowAsTab(
-        existingWindows: Set<ObjectIdentifier>,
-        preferredSourceWindow: NSWindow?,
-        attempt: Int = 0
-    ) {
-        if attempt > 10 { return }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            guard let newWindow = NSApp.windows.first(where: { !existingWindows.contains(ObjectIdentifier($0)) }) else {
-                attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: preferredSourceWindow, attempt: attempt + 1)
-                return
-            }
-
-            let sourceWindow = preferredSourceWindow
-                ?? NSApp.windows.first(where: { existingWindows.contains(ObjectIdentifier($0)) })
-                ?? NSApp.keyWindow
-                ?? NSApp.mainWindow
-            guard let sourceWindow, newWindow !== sourceWindow else {
-                attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: preferredSourceWindow, attempt: attempt + 1)
-                return
-            }
-
-            sourceWindow.tabbingMode = .preferred
-            sourceWindow.tabbingIdentifier = "WiredMain"
-            newWindow.tabbingMode = .preferred
-            newWindow.tabbingIdentifier = "WiredMain"
-            newWindow.orderOut(nil)
-            sourceWindow.addTabbedWindow(newWindow, ordered: .above)
-            sourceWindow.tabGroup?.selectedWindow = newWindow
-            newWindow.makeKeyAndOrderFront(nil)
-        }
     }
 }
 

@@ -66,12 +66,18 @@ struct MainView: View {
     @State private var trackerBookmarkToDelete: TrackerBookmark?
     @State private var inspectedTrackerServer: TrackerServerInfoPresentation?
     @AppStorage("transfersHeight") private var transfersHeight: Double = 0
-    @AppStorage("CheckActiveConnectionsBeforeClosingWindowTab")
-    private var checkActiveConnectionsBeforeClosingWindowTab: Bool = true
     @State private var lastTransfersHeight: CGFloat = 200
     @State private var isTransfersVisible = false
-    @State private var isTabBarVisible = false
     @State private var windowNumber: Int?
+    @State private var filesViewModels = FilesViewModelStore()
+#if os(macOS)
+    @State private var isSectionColumnVisible = true
+    @State private var showingTrackers = false
+    @State private var showingCollapsedSections = false
+    @State private var draggedRailID: UUID?
+    @State private var disconnectRequestID: UUID?
+    @AppStorage("RailOrder") private var railOrder: String = ""
+#endif
 #if os(iOS)
     @State private var iPadSplitVisibility: NavigationSplitViewVisibility = .doubleColumn
 #elseif os(macOS)
@@ -191,27 +197,7 @@ struct MainView: View {
                 guard let newValue else { return }
                 guard case let .connection(connectionID) = newValue else { return }
 
-#if os(macOS)
-                // If the connection lives in its own tab, focus that tab and revert
-                // this window's sidebar selection to its own connection. Always return
-                // here — adopting the clicked connection in this window when another
-                // tab already hosts it would associate a single connection with two
-                // windows.
-                if connectionController.hasWindowAssociation(for: connectionID),
-                   connectionController.focusWindow(for: connectionID) {
-                    listSelection = windowConnectionID.map(SidebarSelection.connection)
-                    return
-                }
-
-                // No window association or focusWindow failed (e.g. window association
-                // was cleared by a sibling tab close cascade). If the clicked connection
-                // is live, show it here with a single click.
-                if let r = connectionController.runtime(for: connectionID),
-                   r.status == .connected || r.status == .connecting {
-                    windowConnectionID = connectionID
-                    connectionController.activeConnectionID = connectionID
-                }
-#endif
+                selectConnection(connectionID)
             }
         )
     }
@@ -223,28 +209,21 @@ struct MainView: View {
             #if os(macOS)
             .navigationTitle(tabTitle)
             .background(
-                MainWindowCloseConfirmationView(
+                MainWindowObserver(
                     selectedConnectionID: windowConnectionID,
-                    checkBeforeClosing: checkActiveConnectionsBeforeClosingWindowTab,
                     connectionController: connectionController,
                     onWindowBecameKey: {
                         if windowConnectionID != nil {
                             listSelection = windowConnectionID.map(SidebarSelection.connection)
                             connectionController.activeConnectionID = windowConnectionID
                         } else {
-                            // State was reset (e.g. after a sibling tab closed and SwiftUI
-                            // re-evaluated this scene). Restore the connection context so the
-                            // view doesn't remain stuck on the connections list.
                             restoreWindowConnectionIfNeeded()
                         }
+                        consumePendingSelectionIfNeeded()
                     },
                     onWindowChanged: { window in
                         windowNumber = window.windowNumber
-                    },
-                    onTabBarVisibilityChanged: { isVisible in
-                        isTabBarVisible = isVisible
-                    },
-                    onRequestDismiss: { dismiss() }
+                    }
                 )
                 .frame(width: 0, height: 0)
             )
@@ -261,15 +240,10 @@ struct MainView: View {
             .sheet(item: newConnectionSheetBinding) { draft in
                 NewConnectionFormView(draft: draft) { id in
                     connectionController.suppressPresentedNewConnectionSheet = true
-                    if windowConnectionID == nil {
-                        // Reuse the current (empty) window — avoids a duplicate tab
-                        // that would also pick up the same connection via restoreWindowConnectionIfNeeded.
-                        windowConnectionID = id
-                        listSelection = .connection(id)
-                        connectionController.activeConnectionID = id
-                    } else {
-                        connectionController.requestedSelectionID = id
-                        openMainTab()
+                    // The new connection shows in the window that asked for it.
+                    selectConnection(id)
+                    if connectionController.requestedSelectionID == id {
+                        connectionController.requestedSelectionID = nil
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         connectionController.suppressPresentedNewConnectionSheet = false
@@ -278,7 +252,7 @@ struct MainView: View {
             }
             .onAppear {
                 performInitialLaunchFlowIfNeeded()
-                consumePendingSelectionIfNeeded()
+                consumePendingSelectionIfNeeded(isNewWindow: true)
                 restoreWindowConnectionIfNeeded()
                 listSelection = windowConnectionID.map(SidebarSelection.connection)
                 connectionController.activeConnectionID = windowConnectionID
@@ -340,7 +314,7 @@ struct MainView: View {
             splitMainContent
         }
         #else
-        splitMainContent
+        railMainContent
         #endif
     }
 
@@ -349,10 +323,6 @@ struct MainView: View {
             columnVisibility: splitColumnVisibility
         ) {
             sidebarContent
-                #if os(macOS)
-                    .padding(.top, isTabBarVisible ? 30 : 0)
-                    .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-                #endif
         } detail: {
             detailPane(for: windowConnectionID)
                 .wiredContainerBackground()
@@ -782,6 +752,7 @@ struct MainView: View {
         ZStack {
             if let bookmark = bookmark(for: connectionID) {
                 TabsView(
+                    filesViewModel: filesViewModels.model(for: bookmark.id),
                     connectionID: bookmark.id,
                     connectionName: bookmark.name,
                     bookmark: bookmark
@@ -791,6 +762,7 @@ struct MainView: View {
                 .id(bookmark.id)
             } else if let temporary = temporaryConnection(for: connectionID) {
                 TabsView(
+                    filesViewModel: filesViewModels.model(for: temporary.id),
                     connectionID: temporary.id,
                     connectionName: temporary.name,
                     bookmark: nil
@@ -944,6 +916,14 @@ struct MainView: View {
         }
     }
 
+    private func requestDisconnect(_ id: UUID) {
+#if os(macOS)
+        disconnectRequestID = id
+#else
+        disconnect(id)
+#endif
+    }
+
     private func toggleTransfers() {
         if isTransfersVisible {
             lastTransfersHeight = transfersHeight
@@ -954,15 +934,25 @@ struct MainView: View {
         isTransfersVisible.toggle()
     }
 
-    private func consumePendingSelectionIfNeeded() {
-        guard windowConnectionID == nil,
-              let requested = connectionController.requestedSelectionID else {
-            return
+    /// Shows the connection that was asked for: in the window opened for it, or in the one in front.
+    private func consumePendingSelectionIfNeeded(isNewWindow: Bool = false) {
+        guard let requested = connectionController.requestedSelectionID else { return }
+
+        if connectionController.requestedSelectionOpensWindow {
+            guard isNewWindow else { return }
+            connectionController.requestedSelectionOpensWindow = false
+        } else {
+#if os(macOS)
+            let frontWindowNumber = NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber
+            let isFront = windowNumber != nil && windowNumber == frontWindowNumber
+            guard windowConnectionID == nil || isFront else { return }
+#else
+            guard windowConnectionID == nil else { return }
+#endif
         }
-        windowConnectionID = requested
-        listSelection = .connection(requested)
+
         connectionController.requestedSelectionID = nil
-        connectionController.activeConnectionID = requested
+        selectConnection(requested)
     }
 
     private func restoreWindowConnectionIfNeeded() {
@@ -1011,36 +1001,6 @@ struct MainView: View {
                 connectInNewTab(bookmark)
             }
         }
-    }
-
-    private func openOrSelectBookmark(_ bookmark: Bookmark) {
-        // WiredClient-like behavior: opening a bookmark creates a dedicated tab/window.
-        if hasConnectionContext(bookmark.id) {
-#if os(macOS)
-            if connectionController.focusWindow(for: bookmark.id) {
-                return
-            }
-            // Window registry lost this connection — show it in the current window instead.
-            selectConnection(bookmark.id)
-            return
-#else
-            windowConnectionID = bookmark.id
-            listSelection = .connection(bookmark.id)
-            connectionController.activeConnectionID = bookmark.id
-            return
-#endif
-        }
-
-        // Reuse the empty main window for the first connection.
-        if windowConnectionID == nil {
-            windowConnectionID = bookmark.id
-            listSelection = .connection(bookmark.id)
-            connectionController.activeConnectionID = bookmark.id
-            connectionController.connect(bookmark)
-            return
-        }
-
-        connectInNewTab(bookmark)
     }
 
     private func bookmark(for id: UUID) -> Bookmark? {
@@ -1123,17 +1083,12 @@ struct MainView: View {
             return
         }
 
-#if os(macOS)
-        if windowConnectionID == nil {
-            windowConnectionID = connectionID
-            listSelection = .connection(connectionID)
-            connectionController.activeConnectionID = connectionID
-        } else {
-            connectionController.requestedSelectionID = connectionID
-            openMainTab()
+        if connectionController.requestedSelectionID == connectionID {
+            connectionController.requestedSelectionID = nil
         }
-#else
         selectConnection(connectionID)
+#if os(macOS)
+        showingTrackers = false
 #endif
     }
 
@@ -1273,7 +1228,7 @@ struct MainView: View {
             if let bookmark = bookmark(for: id) {
                 if isConnectionActive(id) {
                     Button("Disconnect") {
-                        disconnect(id)
+                        requestDisconnect(id)
                     }
                 } else {
                     Button("Connect") {
@@ -1298,7 +1253,7 @@ struct MainView: View {
 
                 if isConnectionActive(id) {
                     Button("Disconnect") {
-                        disconnect(id)
+                        requestDisconnect(id)
                     }
                 } else if hasConfiguration {
                     Button("Connect") {
@@ -1316,85 +1271,27 @@ struct MainView: View {
         }
     }
 
+    /// Shows the server in this window and connects to it.
     private func connectFromContextMenu(_ id: UUID) {
+        selectConnection(id)
+
         if let bookmark = bookmark(for: id) {
-#if os(macOS)
-            if connectionController.hasWindowAssociation(for: id),
-               connectionController.focusWindow(for: id) {
-                connectionController.connect(bookmark)
-                return
-            }
-#endif
-            windowConnectionID = id
-            listSelection = .connection(id)
-            connectionController.activeConnectionID = id
             connectionController.connect(bookmark)
-            return
-        }
-
-        guard let configuration = connectionController.configuration(for: id) else { return }
-
-#if os(macOS)
-        if connectionController.hasWindowAssociation(for: id),
-           connectionController.focusWindow(for: id) {
+        } else if let configuration = connectionController.configuration(for: id) {
             connectionController.connect(configuration)
-            return
         }
-#endif
-
-        windowConnectionID = id
-        listSelection = .connection(id)
-        connectionController.activeConnectionID = id
-        connectionController.connect(configuration)
     }
 
+    /// Double click: show the server here, and connect if it is not.
     private func handleConnectionPrimaryAction(_ selection: Set<UUID>) {
         guard let id = selection.first else { return }
-        if let bookmark = bookmark(for: id) {
-            if isConnectionActive(id) {
-                // Already connected: focus the existing window/tab.
-                openOrSelectBookmark(bookmark)
-                return
-            }
-#if os(macOS)
-            // Disconnected but a tab already exists for this bookmark — focus it
-            // and reconnect there rather than spawning a duplicate tab.
-            if connectionController.hasWindowAssociation(for: id),
-               connectionController.focusWindow(for: id) {
-                connectionController.connect(bookmark)
-                return
-            }
-#endif
-            if windowConnectionID == nil {
-                // Empty window — reuse it (avoids spawning an extra tab that would
-                // also pick up requestedSelectionID via restoreWindowConnectionIfNeeded).
-                connectFromContextMenu(id)
-            } else {
-                // Disconnected bookmark with no existing tab: open a new one.
-                connectInNewTab(bookmark)
-            }
-            return
+        guard bookmark(for: id) != nil || hasConnectionContext(id) else { return }
+
+        if isConnectionActive(id) {
+            selectConnection(id)
+        } else {
+            connectFromContextMenu(id)
         }
-
-        guard hasConnectionContext(id) else { return }
-
-#if os(macOS)
-        if connectionController.hasWindowAssociation(for: id),
-           connectionController.focusWindow(for: id) {
-            return
-        }
-#endif
-
-        if let configuration = connectionController.configuration(for: id) {
-            connectionController.requestedSelectionID = id
-            openMainTab()
-            connectionController.connect(configuration)
-            return
-        }
-
-        windowConnectionID = id
-        listSelection = .connection(id)
-        connectionController.activeConnectionID = id
     }
 
     private func isConnectionActive(_ id: UUID) -> Bool {
@@ -1406,96 +1303,446 @@ struct MainView: View {
         connectionController.runtime(for: id) != nil
     }
 
-    private func openMainWindow() {
+    private func openInNewWindow(_ id: UUID) {
 #if os(macOS)
+        connectionController.requestedSelectionID = id
+        connectionController.requestedSelectionOpensWindow = true
         openWindow(id: "main")
 #endif
     }
 
-    private func openMainTab() {
-#if os(macOS)
-        let sourceWindow = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first(where: { $0.isVisible }) ?? NSApp.windows.first
-        let existingWindows = Set(NSApp.windows.map { ObjectIdentifier($0) })
-        openMainWindow()
-        attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: sourceWindow)
-#else
-        if let requested = connectionController.requestedSelectionID {
-            windowConnectionID = requested
-            listSelection = .connection(requested)
-            connectionController.activeConnectionID = requested
-        }
-#endif
-    }
-
-#if os(macOS)
-    private func attachNewMainWindowAsTab(
-        existingWindows: Set<ObjectIdentifier>,
-        preferredSourceWindow: NSWindow?,
-        attempt: Int = 0
-    ) {
-        if attempt > 10 { return }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-            guard let newWindow = NSApp.windows.first(where: { !existingWindows.contains(ObjectIdentifier($0)) }) else {
-                attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: preferredSourceWindow, attempt: attempt + 1)
-                return
-            }
-
-            let sourceWindow = preferredSourceWindow
-                ?? NSApp.windows.first(where: { existingWindows.contains(ObjectIdentifier($0)) })
-                ?? NSApp.keyWindow
-                ?? NSApp.mainWindow
-            guard let sourceWindow, newWindow !== sourceWindow else {
-                attachNewMainWindowAsTab(existingWindows: existingWindows, preferredSourceWindow: preferredSourceWindow, attempt: attempt + 1)
-                return
-            }
-
-            sourceWindow.tabbingMode = .preferred
-            sourceWindow.tabbingIdentifier = "WiredMain"
-            newWindow.tabbingMode = .preferred
-            newWindow.tabbingIdentifier = "WiredMain"
-            newWindow.orderOut(nil)
-            sourceWindow.addTabbedWindow(newWindow, ordered: .above)
-            sourceWindow.tabGroup?.selectedWindow = newWindow
-            newWindow.makeKeyAndOrderFront(nil)
-        }
-    }
-#endif
-
-    private func connectInNewWindow(_ bookmark: Bookmark) {
-        connectionController.requestedSelectionID = bookmark.id
-#if os(macOS)
-        openMainWindow()
-#else
-        windowConnectionID = bookmark.id
-        listSelection = .connection(bookmark.id)
-        connectionController.activeConnectionID = bookmark.id
-#endif
-        connectionController.connect(bookmark)
-    }
-
+    /// Connects without changing what this window shows.
     private func connectInNewTab(_ bookmark: Bookmark) {
-        connectionController.requestedSelectionID = bookmark.id
-#if os(macOS)
-        openMainTab()
-#else
-        windowConnectionID = bookmark.id
-        listSelection = .connection(bookmark.id)
-        connectionController.activeConnectionID = bookmark.id
-#endif
+        if windowConnectionID == nil {
+            selectConnection(bookmark.id)
+        }
         connectionController.connect(bookmark)
     }
 }
 
 #if os(macOS)
-private struct MainWindowCloseConfirmationView: NSViewRepresentable {
+// MARK: - Rail navigation
+
+extension MainView {
+    /// Favourites in the order chosen by the user, then the ones not placed yet, by name.
+    private var orderedBookmarks: [Bookmark] {
+        let order = railOrder.split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+
+        return bookmarks.sorted { first, second in
+            switch (rank[first.id], rank[second.id]) {
+            case let (lhs?, rhs?): return lhs < rhs
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return first.name.localizedStandardCompare(second.name) == .orderedAscending
+            }
+        }
+    }
+
+    private func moveInRail(_ dragged: UUID, onto target: UUID) {
+        var ids = orderedBookmarks.map(\.id)
+        guard let from = ids.firstIndex(of: dragged), let to = ids.firstIndex(of: target) else { return }
+
+        withAnimation(.snappy(duration: 0.2)) {
+            ids.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+            railOrder = ids.map(\.uuidString).joined(separator: ",")
+        }
+    }
+
+    private func lensStatus(for id: UUID) -> LensStatus {
+        if let runtime = connectionController.runtime(for: id) {
+            if runtime.status == .connecting || runtime.isAutoReconnectScheduled { return .busy }
+            if runtime.status == .connected { return .connected }
+        }
+        return connectionController.hasConnectionIssue(id) ? .issue : .idle
+    }
+
+    private func banner(for id: UUID) -> Data? {
+        if let banner = connectionController.runtime(for: id)?.serverInfo?.serverBanner, !banner.isEmpty {
+            return banner
+        }
+        return BannerCache.banner(for: id)
+    }
+
+    private var windowTint: ServerTint {
+        guard let id = windowConnectionID else { return .neutral }
+        return ServerTint.from(banner: banner(for: id))
+    }
+
+    var railMainContent: some View {
+        HStack(spacing: 0) {
+            serverRail
+
+            if isSectionColumnVisible, let id = windowConnectionID,
+               bookmark(for: id) != nil || temporaryConnection(for: id) != nil {
+                sectionColumn(for: id)
+                    .frame(width: 236)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+
+            detailPane(for: windowConnectionID)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                .padding(.init(top: 4, leading: isSectionColumnVisible ? 0 : 12, bottom: 10, trailing: 10))
+        }
+        .background(WindowGround(tint: windowTint).ignoresSafeArea())
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .sheet(item: $editedBookmark) { bookmark in
+            BookmarkFormView(bookmark: bookmark)
+                .id(bookmark.id)
+        }
+        .sheet(item: $editedTrackerBookmark) { trackerBookmark in
+            TrackerBookmarkFormView(trackerBookmark: trackerBookmark)
+                .id(trackerBookmark.id)
+        }
+        .sheet(isPresented: $showingNewTrackerSheet) {
+            TrackerBookmarkFormView()
+                .id("new-tracker-bookmark")
+        }
+        .alert("Delete Bookmark", isPresented: $showDeleteBookmarkConfirmation) {
+            Button("Cancel", role: .cancel) {
+            }
+
+            Button("Delete", role: .destructive) {
+                deleteBookmark()
+            }
+        }
+        .alert("Delete Tracker", isPresented: $showDeleteTrackerConfirmation) {
+            Button("Cancel", role: .cancel) {
+            }
+
+            Button("Delete", role: .destructive) {
+                deleteTrackerBookmark()
+            }
+        }
+        .modifier(
+            DisconnectAlert(
+                askDisconnect: Binding(
+                    get: { disconnectRequestID != nil },
+                    set: { if !$0 { disconnectRequestID = nil } }
+                ),
+                onConfirm: {
+                    if let id = disconnectRequestID {
+                        disconnect(id)
+                    }
+                    disconnectRequestID = nil
+                }
+            )
+        )
+    }
+
+    // MARK: Rail
+
+    private var serverRail: some View {
+        VStack(spacing: 6) {
+            RailButton(
+                systemImage: "sidebar.left",
+                help: isSectionColumnVisible ? "Hide Sections" : "Show Sections",
+                isOn: false
+            ) {
+                withAnimation(.snappy(duration: 0.22)) {
+                    isSectionColumnVisible.toggle()
+                }
+            }
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 6) {
+                    ForEach(orderedBookmarks, id: \.id) { bookmark in
+                        lens(id: bookmark.id, name: bookmark.name)
+                            .onDrag {
+                                draggedRailID = bookmark.id
+                                return NSItemProvider(object: bookmark.id.uuidString as NSString)
+                            }
+                            .onDrop(
+                                of: [.text],
+                                delegate: RailDropDelegate(target: bookmark.id, dragged: $draggedRailID) { dragged, target in
+                                    moveInRail(dragged, onto: target)
+                                }
+                            )
+                    }
+
+                    if !connectionController.temporaryConnections.isEmpty {
+                        railSeparator
+
+                        ForEach(connectionController.temporaryConnections, id: \.id) { temporary in
+                            lens(id: temporary.id, name: temporary.name)
+                        }
+                    }
+
+                    railSeparator
+
+                    Menu {
+                        Button("New Connection") {
+                            connectionController.presentedNewConnectionWindowNumber = windowNumber
+                            connectionController.presentNewConnection()
+                        }
+
+                        Button("Trackers") {
+                            showingTrackers = true
+                        }
+
+                        Divider()
+
+                        Button("New Window") {
+                            openWindow(id: "main")
+                        }
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(Color.primary.opacity(0.08)))
+                            .contentShape(Circle())
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .help("New Connection")
+                    .popover(isPresented: $showingTrackers, arrowEdge: .trailing) {
+                        trackersPopover
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Spacer(minLength: 0)
+
+            RailButton(
+                systemImage: "arrow.up.arrow.down",
+                help: "Show Transfers",
+                badge: activeTransfersCount,
+                isOn: isTransfersVisible
+            ) {
+                toggleTransfers()
+            }
+
+            Menu {
+                Button("Chat History") {
+                    openWindow(id: "chat-history")
+                }
+
+                Button("Error Log") {
+                    openWindow(id: "error-log")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help("More")
+
+            RailButton(systemImage: "gearshape", help: "Settings") {
+                openWindow(id: "settings")
+            }
+        }
+        .padding(.vertical, 8)
+        .frame(width: 64)
+        .wiredGlass(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+        .padding(.init(top: 4, leading: 12, bottom: 12, trailing: 0))
+    }
+
+    private var railSeparator: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.22))
+            .frame(width: 28, height: 1)
+            .padding(.vertical, 4)
+    }
+
+    private func lens(id: UUID, name: String) -> some View {
+        let _ = connectionController.connectionIssueRevision
+        let _ = connectionController.notificationsRevision
+        let runtime = connectionController.runtime(for: id)
+        let isSelected = windowConnectionID == id
+        let liveBanner = runtime?.serverInfo?.serverBanner
+
+        return Button {
+            if isSelected, !isSectionColumnVisible {
+                showingCollapsedSections = true
+            } else {
+                selectConnection(id)
+            }
+        } label: {
+            ServerLens(
+                name: name,
+                banner: banner(for: id),
+                isSelected: isSelected,
+                status: lensStatus(for: id),
+                unread: runtime?.totalUnreadNotifications ?? 0
+            )
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                handleConnectionPrimaryAction([id])
+            }
+        )
+        .help(name)
+        .contextMenu {
+            connectionContextMenu(for: Set([id]))
+
+            Divider()
+
+            Button("Open in New Window") {
+                openInNewWindow(id)
+            }
+        }
+        .popover(
+            isPresented: Binding(
+                get: { showingCollapsedSections && isSelected && !isSectionColumnVisible },
+                set: { showingCollapsedSections = $0 }
+            ),
+            arrowEdge: .trailing
+        ) {
+            sectionRows(for: id)
+                .padding(8)
+                .frame(width: 220)
+        }
+        .onChange(of: liveBanner, initial: true) { _, newValue in
+            BannerCache.remember(newValue, for: id)
+        }
+    }
+
+    private var trackersPopover: some View {
+        List(selection: sidebarSelectionBinding) {
+            trackerSection
+        }
+        .contextMenu(forSelectionType: SidebarSelection.self) { _ in
+            EmptyView()
+        } primaryAction: { selection in
+            handleSidebarPrimaryAction(selection)
+        }
+        .frame(width: 380, height: 480)
+    }
+
+    // MARK: Section column
+
+    private func sectionColumn(for id: UUID) -> some View {
+        let runtime = connectionController.runtime(for: id)
+        let name = connectionName(for: id)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if let banner = runtime?.serverInfo?.serverBanner, !banner.isEmpty {
+                BannerPlaque(banner: banner)
+                    .padding(.bottom, 10)
+            }
+
+            Menu {
+                connectionContextMenu(for: Set([id]))
+
+                if let runtime, runtime.status == .connected {
+                    Divider()
+
+                    Button("Change password...") {
+                        connectionController.presentChangePasswordWindowNumber = windowNumber
+                        connectionController.presentChangePassword = id
+                    }
+                }
+
+                Divider()
+
+                Button("Open in New Window") {
+                    openInNewWindow(id)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Text(runtime?.serverInfo?.serverName.isEmpty == false ? (runtime?.serverInfo?.serverName ?? name) : name)
+                        .font(.system(size: 18, weight: .bold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .padding(.horizontal, 6)
+
+            sectionSubtitle(for: runtime)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .padding(.top, 2)
+                .padding(.bottom, 10)
+
+            sectionRows(for: id)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.init(top: 6, leading: 12, bottom: 10, trailing: 10))
+    }
+
+    @ViewBuilder
+    private func sectionSubtitle(for runtime: ConnectionRuntime?) -> some View {
+        if let runtime {
+            if runtime.status == .connected {
+                let users = runtime.chats.first(where: { $0.id == 1 })?.users.count ?? 0
+                Text("\(users) users")
+            } else if runtime.status == .connecting || runtime.isAutoReconnectScheduled {
+                Text("Connecting…")
+            } else {
+                Text("Disconnected")
+            }
+        } else {
+            Text("Disconnected")
+        }
+    }
+
+    @ViewBuilder
+    private func sectionRows(for id: UUID) -> some View {
+        let runtime = connectionController.runtime(for: id)
+        let selected = runtime?.selectedTab
+        let isLive = runtime?.status == .connected
+
+        VStack(spacing: 2) {
+            SectionRow(title: "Chats", systemImage: "text.bubble",
+                       badge: runtime?.totalUnreadChatMessages ?? 0, isSelected: selected == .chats) {
+                select(.chats, for: id)
+            }
+            SectionRow(title: "Messages", systemImage: "ellipsis.message",
+                       badge: runtime?.totalUnreadPrivateMessages ?? 0, isSelected: selected == .messages) {
+                select(.messages, for: id)
+            }
+            SectionRow(title: "Boards", systemImage: "newspaper",
+                       badge: runtime?.totalUnreadBoardPosts ?? 0, isSelected: selected == .boards) {
+                select(.boards, for: id)
+            }
+            SectionRow(title: "Files", systemImage: "folder", isSelected: selected == .files) {
+                select(.files, for: id)
+            }
+            SectionRow(title: "Settings", systemImage: "gear", isSelected: selected == .settings) {
+                select(.settings, for: id)
+            }
+            SectionRow(title: "Info", systemImage: "info.circle", isSelected: selected == .infos) {
+                select(.infos, for: id)
+            }
+        }
+        .disabled(!isLive)
+        .opacity(isLive ? 1 : 0.55)
+    }
+
+    private func select(_ tab: MainTab, for id: UUID) {
+        connectionController.runtime(for: id)?.selectedTab = tab
+        showingCollapsedSections = false
+    }
+}
+#endif
+
+#if os(macOS)
+/// Follows the window of a main scene: tells which connection it shows and when it comes forward.
+/// Closing the window closes nothing else: connections stay open.
+private struct MainWindowObserver: NSViewRepresentable {
     let selectedConnectionID: UUID?
-    let checkBeforeClosing: Bool
     let connectionController: ConnectionController
     let onWindowBecameKey: () -> Void
     let onWindowChanged: (NSWindow) -> Void
-    let onTabBarVisibilityChanged: (Bool) -> Void
-    let onRequestDismiss: () -> Void
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView(frame: .zero)
@@ -1505,373 +1752,93 @@ private struct MainWindowCloseConfirmationView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         context.coordinator.selectedConnectionID = selectedConnectionID
-        context.coordinator.checkBeforeClosing = checkBeforeClosing
-        context.coordinator.connectionController = connectionController
         context.coordinator.onWindowBecameKey = onWindowBecameKey
         context.coordinator.onWindowChanged = onWindowChanged
-        context.coordinator.onTabBarVisibilityChanged = onTabBarVisibilityChanged
-        context.coordinator.onRequestDismiss = onRequestDismiss
         context.coordinator.attach(to: nsView)
     }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
             selectedConnectionID: selectedConnectionID,
-            checkBeforeClosing: checkBeforeClosing,
             connectionController: connectionController,
             onWindowBecameKey: onWindowBecameKey,
-            onWindowChanged: onWindowChanged,
-            onTabBarVisibilityChanged: onTabBarVisibilityChanged,
-            onRequestDismiss: onRequestDismiss
+            onWindowChanged: onWindowChanged
         )
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.detach()
     }
 
     @MainActor
     final class Coordinator: NSObject {
         fileprivate var selectedConnectionID: UUID?
-        fileprivate var checkBeforeClosing: Bool
         fileprivate weak var connectionController: ConnectionController?
         fileprivate var onWindowBecameKey: () -> Void
         fileprivate var onWindowChanged: (NSWindow) -> Void
-        fileprivate var onTabBarVisibilityChanged: (Bool) -> Void
-        fileprivate var onRequestDismiss: () -> Void
 
-        private var observedWindow: NSWindow?
-        private var closeDelegate: WindowCloseDelegate?
+        private weak var observedWindow: NSWindow?
         private var windowObservers: [NSObjectProtocol] = []
-        private let newWindowForTabSelector = NSSelectorFromString("newWindowForTab:")
 
         init(
             selectedConnectionID: UUID?,
-            checkBeforeClosing: Bool,
             connectionController: ConnectionController,
             onWindowBecameKey: @escaping () -> Void,
-            onWindowChanged: @escaping (NSWindow) -> Void,
-            onTabBarVisibilityChanged: @escaping (Bool) -> Void,
-            onRequestDismiss: @escaping () -> Void
+            onWindowChanged: @escaping (NSWindow) -> Void
         ) {
             self.selectedConnectionID = selectedConnectionID
-            self.checkBeforeClosing = checkBeforeClosing
             self.connectionController = connectionController
             self.onWindowBecameKey = onWindowBecameKey
             self.onWindowChanged = onWindowChanged
-            self.onTabBarVisibilityChanged = onTabBarVisibilityChanged
-            self.onRequestDismiss = onRequestDismiss
         }
 
         func attach(to view: NSView) {
             DispatchQueue.main.async { [weak self, weak view] in
                 guard let self, let window = view?.window else { return }
-                guard self.observedWindow !== window else {
-                    self.syncDelegateState()
-                    self.onWindowChanged(window)
-                    self.updateTabBarVisibility(for: window)
-                    return
+                if self.observedWindow !== window {
+                    self.observe(window: window)
                 }
-                self.observe(window: window)
+                self.connectionController?.registerWindow(window, for: self.selectedConnectionID)
+                self.onWindowChanged(window)
             }
         }
 
+        func detach() {
+            removeObservers()
+            if let observedWindow {
+                connectionController?.unregisterWindow(observedWindow)
+            }
+            observedWindow = nil
+        }
+
         private func observe(window: NSWindow) {
-            if let previousWindow = observedWindow,
-               previousWindow !== window,
-               let connectionController {
-                connectionController.unregisterWindow(previousWindow)
-            }
-
-            window.tabbingMode = .preferred
-            window.tabbingIdentifier = "WiredMain"
-
-            if closeDelegate == nil {
-                closeDelegate = WindowCloseDelegate()
-            }
-
-            // Guard: if another coordinator's WindowCloseDelegate is already installed
-            // on this window, do not overwrite it. This can happen transiently during
-            // addTabbedWindow when view.window temporarily returns the host window
-            // instead of the tab's own NSWindow.
-            if let existing = window.delegate as? WindowCloseDelegate,
-               existing !== closeDelegate {
-                onWindowChanged(window)
-                updateTabBarVisibility(for: window)
-                return
-            }
-
+            detach()
             observedWindow = window
-            closeDelegate?.install(on: window)
-            installWindowObservers(for: window)
-            syncDelegateState()
-            onWindowChanged(window)
-            updateTabBarVisibility(for: window)
-            scheduleNativeNewTabButtonHiding(for: window)
-            // If the window is already key when we first observe it, fire the callback
-            // now — we may have missed the didBecomeKeyNotification while setting up
-            // (e.g. a sibling tab closed and this window became key before our observers
-            // were installed).
+
+            // One window shows every server through its rail: no window tabs.
+            window.tabbingMode = .disallowed
+
+            let center = NotificationCenter.default
+            windowObservers = [
+                center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.onWindowBecameKey() }
+                },
+                center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.detach() }
+                }
+            ]
+
             if window.isKeyWindow {
                 onWindowBecameKey()
             }
         }
 
-        private func syncDelegateState() {
-            closeDelegate?.selectedConnectionID = selectedConnectionID
-            closeDelegate?.checkBeforeClosing = checkBeforeClosing
-            closeDelegate?.connectionController = connectionController
-            closeDelegate?.onRequestDismiss = onRequestDismiss
-            if let observedWindow, let connectionController {
-                connectionController.registerWindow(observedWindow, for: selectedConnectionID)
+        private func removeObservers() {
+            for observer in windowObservers {
+                NotificationCenter.default.removeObserver(observer)
             }
-        }
-
-        private func installWindowObservers(for window: NSWindow) {
-            windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
             windowObservers.removeAll()
-
-            let keyObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.didBecomeKeyNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.onWindowBecameKey()
-                    if let window = self?.observedWindow {
-                        self?.onWindowChanged(window)
-                        self?.updateTabBarVisibility(for: window)
-                        self?.scheduleNativeNewTabButtonHiding(for: window)
-                    }
-                }
-            }
-            windowObservers.append(keyObserver)
-
-            let closeObserver = NotificationCenter.default.addObserver(
-                forName: NSWindow.willCloseNotification,
-                object: window,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    if let observedWindow = self.observedWindow,
-                       let connectionController = self.connectionController {
-                        connectionController.unregisterWindow(observedWindow)
-                    }
-                    self.observedWindow = nil
-                }
-            }
-            windowObservers.append(closeObserver)
         }
-
-        private func scheduleNativeNewTabButtonHiding(for window: NSWindow) {
-            let delays: [TimeInterval] = [0.0, 0.05, 0.2]
-
-            for delay in delays {
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak window] in
-                    guard let self, let window else { return }
-                    self.hideNativeNewTabButton(in: window)
-                    self.updateTabBarVisibility(for: window)
-                }
-            }
-        }
-
-        private func updateTabBarVisibility(for window: NSWindow) {
-            let isVisible = (window.tabGroup?.windows.count ?? 0) > 1
-            onTabBarVisibilityChanged(isVisible)
-        }
-
-        private func hideNativeNewTabButton(in window: NSWindow) {
-            guard let root = window.contentView?.superview else { return }
-            hideNativeNewTabButton(in: root)
-        }
-
-        private func hideNativeNewTabButton(in view: NSView) {
-            if let control = view as? NSControl,
-               shouldHideNativeNewTabControl(control, in: view) {
-                let superview = control.superview
-                control.removeFromSuperview()
-                superview?.needsLayout = true
-                superview?.layoutSubtreeIfNeeded()
-                return
-            }
-
-            for subview in view.subviews {
-                hideNativeNewTabButton(in: subview)
-            }
-        }
-
-        private func shouldHideNativeNewTabControl(_ control: NSControl, in view: NSView) -> Bool {
-            if let action = control.action {
-                let actionName = NSStringFromSelector(action).lowercased()
-                if action == newWindowForTabSelector || actionName.contains("newwindowfortab") {
-                    return true
-                }
-            }
-
-            if let button = control as? NSButton {
-                let tooltip = button.toolTip?.lowercased() ?? ""
-                if tooltip.contains("new tab")
-                    || tooltip.contains("create a new tab")
-                    || tooltip.contains("nouvel onglet")
-                    || tooltip.contains("nouveau onglet") {
-                    return true
-                }
-
-                let className = String(describing: type(of: view)).lowercased()
-                if className.contains("tabbar") || className.contains("tabbar") {
-                    if button.title.isEmpty || button.title == "+" {
-                        return true
-                    }
-                }
-            }
-
-            return false
-        }
-
-        deinit {
-            windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
-            if let observedWindow, let connectionController {
-                let window = observedWindow
-                let controller = connectionController
-                Task { @MainActor in
-                    controller.unregisterWindow(window)
-                }
-            }
-        }
-    }
-}
-
-private final class WindowCloseDelegate: NSObject, NSWindowDelegate {
-    weak var connectionController: ConnectionController?
-    var selectedConnectionID: UUID?
-    var checkBeforeClosing: Bool = true
-    // Calls SwiftUI's dismiss() for this window's scene — the only safe way to
-    // close one tab without cascading through the AppKit NSWindowTabGroup.
-    var onRequestDismiss: (() -> Void)?
-
-    // The window we are currently closing programmatically. Cascade performClose
-    // calls AppKit fires on sibling tabs are swallowed; the initiator itself is
-    // allowed through (its dismiss() must complete to actually close the tab).
-    // Only touched on the main thread.
-    static weak var programmaticCloseInitiator: NSWindow?
-
-    private weak var originalDelegate: NSWindowDelegate?
-
-    func install(on window: NSWindow) {
-        if window.delegate !== self {
-            originalDelegate = window.delegate
-            window.delegate = self
-        }
-    }
-
-    @MainActor
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if originalDelegate?.windowShouldClose?(sender) == false {
-            return false
-        }
-
-        // While we are programmatically closing one specific tab, AppKit may fire
-        // performClose on sibling tabs. Swallow those; let the initiator through
-        // so its own close can complete.
-        if let initiator = WindowCloseDelegate.programmaticCloseInitiator {
-            if sender === initiator {
-                return true
-            }
-            return false
-        }
-
-        // If the user is not on the Public Chat tab, Cmd+W navigates back to it.
-        // selectedConnectionID is this delegate's own connection; it is set by the
-        // coordinator that installed this delegate on this specific NSWindow, making
-        // it more reliable than activeConnectionID which is shared and can be
-        // overwritten by a sibling coordinator's didBecomeKey callback.
-        if let id = selectedConnectionID,
-           let runtime = connectionController?.runtime(for: id),
-           runtime.selectedTab != .chats {
-            runtime.selectedTab = .chats
-            return false
-        }
-
-        guard checkBeforeClosing,
-              let connectionController else {
-            return true
-        }
-
-        // Only consider connections that belong to THIS window. selectedConnectionID
-        // is set by the coordinator that owns this NSWindow; activeConnectionID is a
-        // shared fallback for cases where the per-window state was cleared after a
-        // sibling tab closed. Never fall back to firstActiveConnectionID() — that
-        // would let a close handler disconnect a connection in another window.
-        let connectionID: UUID? = {
-            let candidates = [selectedConnectionID,
-                              connectionController.activeConnectionID]
-            for candidate in candidates {
-                guard let id = candidate else { continue }
-                if let r = connectionController.runtime(for: id),
-                   r.status == .connected || r.status == .connecting {
-                    return id
-                }
-            }
-            return nil
-        }()
-        guard let connectionID,
-              let runtime = connectionController.runtime(for: connectionID) else {
-            return true
-        }
-
-        let alert = NSAlert()
-        alert.messageText = NSLocalizedString("Active connection", comment: "")
-        alert.informativeText = NSLocalizedString("Do you want to disconnect the active connection before closing this window/tab?", comment: "")
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: NSLocalizedString("Disconnect and Close", comment: ""))
-        alert.addButton(withTitle: NSLocalizedString("Cancel", comment: ""))
-
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            connectionController.disconnect(connectionID: connectionID, runtime: runtime)
-            // Switch tab group focus to a sibling BEFORE dismissing so that
-            // AppKit transfers focus correctly when this window disappears.
-            // Without this, the remaining tab is not the key window and its
-            // onWindowBecameKey / connection-view restoration never fires.
-            if let tabGroup = sender.tabGroup,
-               let sibling = tabGroup.windows.first(where: { $0 !== sender }) {
-                tabGroup.selectedWindow = sibling
-            }
-            // Use SwiftUI's dismiss() to close this window's scene.
-            // NSWindow.close() on the host window of a tab group cascades and kills
-            // all sibling tabs; SwiftUI dismiss() closes only the calling scene.
-            // programmaticCloseInitiator suppresses cascade windowShouldClose on
-            // siblings while still letting `sender`'s own close complete.
-            WindowCloseDelegate.programmaticCloseInitiator = sender
-            DispatchQueue.main.async {
-                WindowCloseDelegate.programmaticCloseInitiator = nil
-                // After the scene has had a chance to close, ensure the next
-                // visible window is key so its connection view is fully active.
-                NSApp.windows.first { $0.isVisible && !($0 is NSPanel) }?
-                    .makeKeyAndOrderFront(nil)
-            }
-            onRequestDismiss?()
-            return false
-        default:
-            return false
-        }
-    }
-
-    func windowDidBecomeKey(_ notification: Notification) {
-        originalDelegate?.windowDidBecomeKey?(notification)
-    }
-
-    func windowDidResignKey(_ notification: Notification) {
-        originalDelegate?.windowDidResignKey?(notification)
-    }
-
-    @objc
-    func windowWillOrderOnScreen(_ notification: Notification) {
-        // Keep empty on purpose: some AppKit paths send this selector to the window delegate
-        // even though it's not exposed through NSWindowDelegate in Swift.
-    }
-
-    @objc
-    func window(_ window: NSWindow, newWindowForTab sender: Any?) -> NSWindow? {
-        connectionController?.presentNewConnection()
-        return nil
     }
 }
 #endif

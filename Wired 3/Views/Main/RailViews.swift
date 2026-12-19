@@ -1,0 +1,350 @@
+//
+//  RailViews.swift
+//  Wired 3
+//
+//  The pieces of the main window: the rail of servers, the lens of a server,
+//  the column of sections and the ground they float on.
+//
+
+#if os(macOS)
+import SwiftUI
+import AppKit
+
+// MARK: - Glass
+
+extension View {
+    /// Liquid Glass where the system has it, a translucent material elsewhere.
+    @ViewBuilder
+    func wiredGlass<S: InsettableShape>(in shape: S) -> some View {
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+        }
+    }
+}
+
+// MARK: - Tint taken from the server banner
+
+/// Three colours read across the banner of a server, left to right.
+struct ServerTint: Equatable {
+    var colors: [Color]
+
+    static let neutral = ServerTint(colors: [
+        Color(red: 0.50, green: 0.61, blue: 0.82),
+        Color(red: 0.89, green: 0.65, blue: 0.49),
+        Color(red: 0.66, green: 0.78, blue: 0.73)
+    ])
+
+    private static var cache: [Int: ServerTint] = [:]
+
+    @MainActor
+    static func from(banner data: Data?) -> ServerTint {
+        guard let data, !data.isEmpty else { return .neutral }
+
+        var hasher = Hasher()
+        hasher.combine(data)
+        let key = hasher.finalize()
+        if let cached = cache[key] { return cached }
+
+        let tint = read(data) ?? .neutral
+        if cache.count > 64 { cache.removeAll() }
+        cache[key] = tint
+        return tint
+    }
+
+    private static func read(_ data: Data) -> ServerTint? {
+        guard let image = NSImage(data: data),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+
+        let samples = 3
+        var pixels = [UInt8](repeating: 0, count: samples * 4)
+        guard let context = CGContext(
+            data: &pixels,
+            width: samples,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: samples * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return nil }
+
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: samples, height: 1))
+
+        let colors = (0..<samples).map { index -> Color in
+            let offset = index * 4
+            return Color(
+                red: Double(pixels[offset]) / 255,
+                green: Double(pixels[offset + 1]) / 255,
+                blue: Double(pixels[offset + 2]) / 255
+            )
+        }
+        return ServerTint(colors: colors)
+    }
+}
+
+/// The last banner seen for a server, so that its lens keeps its colours while disconnected.
+enum BannerCache {
+    private static func key(_ id: UUID) -> String { "RailBanner.\(id.uuidString)" }
+
+    static func banner(for id: UUID) -> Data? {
+        UserDefaults.standard.data(forKey: key(id))
+    }
+
+    static func remember(_ data: Data?, for id: UUID) {
+        guard let data, !data.isEmpty, data.count < 256 * 1024 else { return }
+        guard UserDefaults.standard.data(forKey: key(id)) != data else { return }
+        UserDefaults.standard.set(data, forKey: key(id))
+    }
+
+    static func forget(_ id: UUID) {
+        UserDefaults.standard.removeObject(forKey: key(id))
+    }
+}
+
+// MARK: - Ground
+
+/// The ground of the window: soft patches in the colours of the selected server.
+struct WindowGround: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let tint: ServerTint
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        GeometryReader { geometry in
+            ZStack {
+                (dark ? Color(red: 0.10, green: 0.11, blue: 0.14) : Color(red: 0.89, green: 0.91, blue: 0.94))
+
+                patch(tint.colors[0], size: 320)
+                    .position(x: 70, y: 90)
+                patch(tint.colors[1], size: 300)
+                    .position(x: 90, y: geometry.size.height - 60)
+                patch(tint.colors[2], size: 240)
+                    .position(x: 250, y: geometry.size.height * 0.5)
+            }
+        }
+        .animation(.easeInOut(duration: 0.45), value: tint)
+    }
+
+    private func patch(_ color: Color, size: CGFloat) -> some View {
+        Circle()
+            .fill(color)
+            .frame(width: size, height: size)
+            .saturation(0.8)
+            .blur(radius: 60)
+            .opacity(colorScheme == .dark ? 0.38 : 0.6)
+    }
+}
+
+// MARK: - Lens
+
+enum LensStatus {
+    case connected, busy, issue, idle
+
+    var color: Color? {
+        switch self {
+        case .connected: return .green
+        case .busy: return .orange
+        case .issue: return .red
+        case .idle: return nil
+        }
+    }
+}
+
+/// A server in the rail: a round lens in the colours of its banner.
+struct ServerLens: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let name: String
+    let banner: Data?
+    let isSelected: Bool
+    let status: LensStatus
+    let unread: Int
+
+    private var initials: String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let letters = words.prefix(2).compactMap { $0.first }
+        if letters.count == 1, let word = words.first { return String(word.prefix(2)).uppercased() }
+        return String(letters).uppercased()
+    }
+
+    var body: some View {
+        ZStack {
+            if isSelected {
+                Circle()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.28) : Color.white.opacity(0.92))
+                    .shadow(color: .black.opacity(0.28), radius: 5, y: 3)
+            }
+
+            ZStack {
+                fill
+                Color(red: 0.08, green: 0.09, blue: 0.14).opacity(banner == nil ? 0 : 0.34)
+                Text(initials)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+            .opacity(status == .idle ? 0.72 : 1)
+        }
+        .frame(width: 52, height: 52)
+        .overlay(alignment: .topTrailing) {
+            if unread > 0 {
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(.red))
+                    .offset(x: 3, y: 0)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let color = status.color {
+                Circle()
+                    .fill(color)
+                    .frame(width: 10, height: 10)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .offset(x: -4, y: -4)
+            }
+        }
+        .contentShape(Circle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder
+    private var fill: some View {
+        if let banner, let image = NSImage(data: banner) {
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 56, height: 56)
+                .blur(radius: 5)
+                .saturation(1.3)
+        } else {
+            LinearGradient(
+                colors: [Color(white: 0.54), Color(white: 0.33)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+}
+
+/// A round button of the rail that is not a server.
+struct RailButton: View {
+    let systemImage: String
+    let help: LocalizedStringKey
+    var badge: Int = 0
+    var isOn: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .medium))
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Color.primary.opacity(isOn ? 0.14 : 0.0001)))
+                .overlay(alignment: .topTrailing) {
+                    if badge > 0 {
+                        Text(badge > 99 ? "99" : "\(badge)")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Capsule().fill(.red))
+                    }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+// MARK: - Section column
+
+/// A row of the section column.
+struct SectionRow: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    let title: LocalizedStringKey
+    let systemImage: String
+    var badge: Int = 0
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .frame(width: 18)
+                Text(title)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                UnreadCountBadge(count: badge)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isSelected
+                          ? (colorScheme == .dark ? Color.white.opacity(0.16) : Color.white.opacity(0.78))
+                          : Color.clear)
+                    .shadow(color: .black.opacity(isSelected ? 0.10 : 0), radius: 2, y: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fontWeight(isSelected ? .semibold : .regular)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The banner of the server, whole and at its real size, on a small plaque.
+struct BannerPlaque: View {
+    let banner: Data
+
+    var body: some View {
+        if let image = NSImage(data: banner) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 200, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.18), lineWidth: 1))
+                .padding(5)
+                .wiredGlass(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .accessibilityLabel(Text("Server banner"))
+        }
+    }
+}
+
+/// Reorders the rail while a lens is dragged over another.
+struct RailDropDelegate: DropDelegate {
+    let target: UUID
+    @Binding var dragged: UUID?
+    let move: (_ dragged: UUID, _ target: UUID) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged, dragged != target else { return }
+        move(dragged, target)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        dragged = nil
+        return true
+    }
+}
+#endif

@@ -16,11 +16,10 @@ enum MainTab: Hashable {
 }
 
 struct TabsView: View {
-    @Environment(\.dismiss) var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(ConnectionController.self) private var connectionController
     @EnvironmentObject private var transfers: TransferManager
-    @StateObject private var filesViewModel = FilesViewModel.empty()
+    @ObservedObject var filesViewModel: FilesViewModel
 
     let connectionID: UUID
     let connectionName: String
@@ -153,189 +152,27 @@ struct TabsView: View {
                         await filesViewModel.reloadAll()
                     }
                 }
+            } else {
+                Image(systemName: "cable.connector.slash")
+                    .font(.system(size: 72))
+                    .foregroundColor(.gray)
+                    .padding(10)
+
+                Text("Disconnected")
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 5)
+                    .padding(.bottom, 5)
+                    .foregroundColor(.gray)
+
+                Button("Connect") {
+                    connect()
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .navigationTitle(connectionTitle)
         .iPadInlineNavigationTitle()
         .toolbarTitleDisplayMode(.inline)
-        .toolbar {
-            if let runtime = connectionController.runtime(for: connectionID) {
-                ToolbarItemGroup(placement: .navigation) {
-                    if let serverInfo = runtime.serverInfo {
-                        Image(data: serverInfo.serverBanner)
-                    }
-                }
-                .sharedBackgroundHiddenIfAvailable()
-
-                ToolbarItemGroup(placement: .principal) {
-                    Button {
-                        runtime.selectedTab = .chats
-                    } label: {
-                        VStack {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "text.bubble")
-                                    .frame(minHeight: 18)
-
-                                if runtime.totalUnreadChatMessages > 0 {
-                                    Text(runtime.totalUnreadChatMessages > 99 ? "99+" : "\(runtime.totalUnreadChatMessages)")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(.red))
-                                        .offset(x: 12, y: -6)
-                                }
-                            }
-
-                            Text("Chats")
-                                .font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .chats ? .accentColor : .primary)
-
-                    Button {
-                        runtime.selectedTab = .messages
-                    } label: {
-                        VStack {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "ellipsis.message")
-                                    .frame(minHeight: 18)
-
-                                if runtime.totalUnreadPrivateMessages > 0 {
-                                    Text(runtime.totalUnreadPrivateMessages > 99 ? "99+" : "\(runtime.totalUnreadPrivateMessages)")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(.red))
-                                        .offset(x: 12, y: -6)
-                                }
-                            }
-
-                            Text("Messages").font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .messages ? .accentColor : .primary)
-
-                    Button {
-                        runtime.selectedTab = .boards
-                    } label: {
-                        VStack {
-                            ZStack(alignment: .topTrailing) {
-                                Image(systemName: "newspaper")
-                                    .frame(minHeight: 18)
-
-                                if runtime.totalUnreadBoardPosts > 0 {
-                                    Text(runtime.totalUnreadBoardPosts > 99 ? "99+" : "\(runtime.totalUnreadBoardPosts)")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 2)
-                                        .background(Capsule().fill(.red))
-                                        .offset(x: 12, y: -6)
-                                }
-                            }
-
-                            Text("Boards").font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .boards ? .accentColor : .primary)
-
-                    Button {
-                        runtime.selectedTab = .files
-                    } label: {
-                        VStack {
-                            Image(systemName: "folder")
-                                .frame(minHeight: 18)
-
-                            Text("Files").font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .files ? .accentColor : .primary)
-
-                    Button {
-                        runtime.selectedTab = .settings
-                    } label: {
-                        VStack {
-                            Image(systemName: "gear")
-                                .frame(minHeight: 18)
-
-                            Text("Settings").font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .settings ? .accentColor : .primary)
-
-                    Button {
-                        runtime.selectedTab = .infos
-                    } label: {
-                        VStack {
-                            Image(systemName: "info.circle")
-                                .frame(minHeight: 18)
-
-                            Text("Info").font(.subheadline)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundColor(runtime.selectedTab == .infos ? .accentColor : .primary)
-                }
-                .sharedBackgroundHiddenIfAvailable()
-
-                ToolbarItemGroup(placement: .automatic) {
-                    if !isBookmarked {
-                        Button {
-                            bookmarkCurrentConnection()
-                        } label: {
-                            VStack {
-                                Image(systemName: "bookmark")
-                                    .frame(minHeight: 18)
-
-                                Text("Bookmark").font(.subheadline)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if runtime.status == .connected {
-                        Button {
-                            askDisconnect = true
-                        } label: {
-                            VStack {
-                                Image(systemName: "xmark.circle")
-                                    .frame(minHeight: 18)
-
-                                Text("Disconnect").font(.subheadline)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(runtime.status == .connecting)
-                        .modifier(
-                            DisconnectAlert(askDisconnect: $askDisconnect, onConfirm: {
-                                connectionController.disconnect(connectionID: connectionID, runtime: runtime)
-                                dismiss()
-                            })
-                        )
-
-                    } else {
-                        Button {
-                            connect()
-                        } label: {
-                            VStack {
-                                Image(systemName: "arrow.clockwise")
-                                Text("Connect")
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(runtime.status == .connecting)
-                    }
-                }
-                .sharedBackgroundHiddenIfAvailable()
-            }
-        }
 #elseif os(iOS)
         VStack {
             if let runtime = connectionController.runtime(for: connectionID) {
@@ -418,7 +255,6 @@ struct TabsView: View {
                             .modifier(
                                 DisconnectAlert(askDisconnect: $askDisconnect, onConfirm: {
                                     connectionController.disconnect(connectionID: connectionID, runtime: runtime)
-                                    dismiss()
                                 })
                             )
                         }
@@ -471,6 +307,7 @@ struct TabsView: View {
         return "Auto-reconnecting..."
     }
 
+#if os(iOS)
     private func bookmarkCurrentConnection() {
         print("bookmarkCurrentConnection")
 
@@ -504,6 +341,7 @@ struct TabsView: View {
 
         connectionController.markConnectionAsBookmarked(configuration.id)
     }
+#endif
 }
 
 private extension View {
@@ -537,5 +375,18 @@ struct DisconnectAlert: ViewModifier {
             } message: {
                 Text("Are you sure you want to disconnect from this server?")
             }
+    }
+}
+
+/// Keeps the file browser of each server for the life of a window.
+@MainActor
+final class FilesViewModelStore {
+    private var models: [UUID: FilesViewModel] = [:]
+
+    func model(for connectionID: UUID) -> FilesViewModel {
+        if let model = models[connectionID] { return model }
+        let model = FilesViewModel.empty()
+        models[connectionID] = model
+        return model
     }
 }

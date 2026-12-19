@@ -19,6 +19,7 @@
 		4C0C2DF52EF485A300213277 /* DelegateProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DF42EF485A300213277 /* DelegateProxy.swift */; };
 		4C0C2DF72EF4872600213277 /* ConnectionController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DF62EF4872600213277 /* ConnectionController.swift */; };
 		4C0C2DFC2EF558DF00213277 /* TabsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DFB2EF558DF00213277 /* TabsView.swift */; };
+		4C7A11002F0000000000A002 /* RailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7A11002F0000000000A001 /* RailViews.swift */; };
 		4C0C2E002EF5649C00213277 /* ConnectionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */; };
 		4C0C2E072EF5C84000213277 /* ConnectionRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */; };
 		4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */; };
@@ -172,6 +173,7 @@
 		4C0C2DF42EF485A300213277 /* DelegateProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelegateProxy.swift; sourceTree = "<group>"; };
 		4C0C2DF62EF4872600213277 /* ConnectionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionController.swift; sourceTree = "<group>"; };
 		4C0C2DFB2EF558DF00213277 /* TabsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabsView.swift; sourceTree = "<group>"; };
+		4C7A11002F0000000000A001 /* RailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RailViews.swift; sourceTree = "<group>"; };
 		4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRowView.swift; sourceTree = "<group>"; };
 		4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRuntime.swift; sourceTree = "<group>"; };
 		4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+ChatReactions.swift"; sourceTree = "<group>"; };
@@ -441,6 +443,7 @@
 			isa = PBXGroup;
 			children = (
 				4C0C2DE12EF437DE00213277 /* MainView.swift */,
+				4C7A11002F0000000000A001 /* RailViews.swift */,
 				4C0C2DFB2EF558DF00213277 /* TabsView.swift */,
 				4CAB00012F900001AB213277 /* ChangePasswordView.swift */,
 			);
@@ -890,6 +893,7 @@
 				4C0C2E132EF9E19700213277 /* Image+Data.swift in Sources */,
 				4C0C2E612F1583CD00213277 /* FileItem.swift in Sources */,
 				4C0C2DFC2EF558DF00213277 /* TabsView.swift in Sources */,
+				4C7A11002F0000000000A002 /* RailViews.swift in Sources */,
 				4C0C2E202EFD7DD200213277 /* ChatEventView.swift in Sources */,
 				4C0C2E582F14021200213277 /* TransferManager.swift in Sources */,
 				4C0C2E1C2EFD7C4E00213277 /* ChatTopicView.swift in Sources */,
