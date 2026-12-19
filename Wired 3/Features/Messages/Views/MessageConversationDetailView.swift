@@ -49,17 +49,17 @@ struct MessageConversationDetailView: View {
     private var placeholder: String {
         guard canSend else {
             if conversation.kind == .broadcast {
-                return "No broadcast permission"
+                return NSLocalizedString("No broadcast permission", comment: "")
             }
-            return "User unavailable"
+            return NSLocalizedString("This person has left: no message can be left for them.", comment: "")
         }
         if !draftAttachments.isEmpty {
-            return conversation.kind == .broadcast ? "Broadcast message required…" : "Add a message or press Return to send…"
+            return conversation.kind == .broadcast ? NSLocalizedString("Broadcast message required…", comment: "") : NSLocalizedString("Add a message or press Return to send…", comment: "")
         }
         if conversation.kind == .broadcast {
-            return "Broadcast to all online users…"
+            return NSLocalizedString("Broadcast to all online users…", comment: "")
         }
-        return "Type message here…"
+        return NSLocalizedString("Type message here…", comment: "")
     }
 
     var body: some View {

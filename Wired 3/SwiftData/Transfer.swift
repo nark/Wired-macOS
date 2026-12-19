@@ -111,50 +111,50 @@ public final class Transfer {
 
         func folderPrefix() -> String {
             if isFolder && totalFiles > 1 {
-                return "\(transferredFiles) of \(totalFiles) files, "
+                return String(format: NSLocalizedString("%lld of %lld files, ", comment: ""), transferredFiles, totalFiles)
             }
             return ""
         }
 
         switch state {
         case .locallyQueued:
-            return "Queued"
+            return NSLocalizedString("Queued", comment: "")
 
         case .waiting:
-            return "Waiting"
+            return NSLocalizedString("Waiting", comment: "")
 
         case .queued:
             return queuePosition > 0
-                ? "Queued at position \(queuePosition)"
-                : "Queued"
+                ? String(format: NSLocalizedString("Queued at position %lld", comment: ""), queuePosition)
+                : NSLocalizedString("Queued", comment: "")
 
         case .listing:
-            return "Listing directory... \(totalFiles) \(totalFiles == 1 ? "file" : "files")"
+            return String(format: NSLocalizedString("Listing directory… %lld files", comment: ""), totalFiles)
 
         case .creatingDirectories:
-            return "Creating directories... \(createdDirectories)"
+            return String(format: NSLocalizedString("Creating directories… %lld", comment: ""), createdDirectories)
 
         case .running:
-            return "\(folderPrefix())\(transferredString) of \(sizeString), \(speedString)/s, \(etaString)"
+            return folderPrefix() + String(format: NSLocalizedString("%@ of %@, %@/s, %@ left", comment: ""), transferredString, sizeString, speedString, etaString)
 
         case .pausing:
-            return "Pausing…"
+            return NSLocalizedString("Pausing…", comment: "")
 
         case .stopping:
-            return "Stopping…"
+            return NSLocalizedString("Stopping…", comment: "")
 
         case .disconnecting:
-            return "Disconnecting…"
+            return NSLocalizedString("Disconnecting…", comment: "")
 
         case .removing:
-            return "Removing…"
+            return NSLocalizedString("Removing…", comment: "")
 
         case .paused, .stopped, .disconnected:
-            let verb = (state == .paused) ? "Paused" : (state == .stopped ? "Stopped" : "Disconnected")
+            let verb = NSLocalizedString((state == .paused) ? "Paused" : (state == .stopped ? "Stopped" : "Disconnected"), comment: "")
             if isFolder && totalFiles > 1 {
-                return "\(verb) at \(transferredFiles) of \(totalFiles) files, \(transferredString) of \(sizeString)"
+                return String(format: NSLocalizedString("%@ at %lld of %lld files, %@ of %@", comment: ""), verb, transferredFiles, totalFiles, transferredString, sizeString)
             } else {
-                return "\(verb) at \(transferredString) of \(sizeString)"
+                return String(format: NSLocalizedString("%@ at %@ of %@", comment: ""), verb, transferredString, sizeString)
             }
 
         case .finished:
@@ -162,9 +162,9 @@ public final class Transfer {
             let avgSpeed: Double = accumulatedTime > 0 ? Double(actualTransferred) / accumulatedTime : 0
             let avgSpeedString = byteCountFormatter.string(fromByteCount: Int64(avgSpeed.rounded()))
             if isFolder && totalFiles > 1 {
-                return "Finished \(transferredFiles) files, average \(avgSpeedString)/s, took \(tookString)"
+                return String(format: NSLocalizedString("Finished %lld files, average %@/s, took %@", comment: ""), transferredFiles, avgSpeedString, tookString)
             } else {
-                return "Finished \(transferredString), average \(avgSpeedString)/s, took \(tookString)"
+                return String(format: NSLocalizedString("Finished %@, average %@/s, took %@", comment: ""), transferredString, avgSpeedString, tookString)
             }
         }
     }

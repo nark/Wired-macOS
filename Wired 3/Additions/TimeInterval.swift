@@ -8,34 +8,18 @@
 import Foundation
 
 public extension TimeInterval {
+    /// A short duration in the user's language: "8 s", "2 min 5 s", "1 h 2 min".
     func stringFromTimeInterval() -> String {
-        var result  = ""
-        var past    = false
-
-        if self < 0 {
-            past = true
-        }
-
-        let ti      = NSInteger(abs(self))
-        let seconds = ti % 60
-        let minutes = (ti / 60) % 60
-        let hours   = (ti / 3600)
-        let days    = (ti / 86400)
-
-        if days > 0 {
-            result  = String(format: "%0.2d:%0.2d:%0.2d:%0.2d days", days, hours, minutes, seconds)
-        } else if hours > 0 {
-            result  = String(format: "%0.2d:%0.2d:%0.2d hours", hours, minutes, seconds)
-        } else if minutes > 0 {
-            result  = String(format: "%0.2d:%0.2d minutes", minutes, seconds)
-        } else {
-            result  = String(format: "%0.2d:%0.2d seconds", minutes, seconds)
-        }
-
-        if past {
-            result  = String(format: "%@ ago", result)
-        }
-
-        return result
+        let seconds = abs(self).rounded()
+        return Self.shortDurationFormatter.string(from: seconds) ?? "\(Int(seconds)) s"
     }
+
+    private static let shortDurationFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .abbreviated
+        formatter.allowedUnits = [.day, .hour, .minute, .second]
+        formatter.maximumUnitCount = 2
+        formatter.zeroFormattingBehavior = .dropAll
+        return formatter
+    }()
 }

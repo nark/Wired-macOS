@@ -2249,10 +2249,12 @@ final class ConnectionRuntime: Identifiable {
                 return nil
             }
 
+#if DEBUG
             if text == "/generate" {
                 await MainActor.run { self.generateDebugMessages(chatID) }
                 return nil
             }
+#endif
 
             if let message = self.chatCommand(chatID, text) {
                 return try await self.send(message)

@@ -281,6 +281,107 @@ struct RailButton: View {
     }
 }
 
+// MARK: - A server that is not connected
+
+/// What a window shows for a server it cannot show yet: who it is, where things stand,
+/// and the one thing to do about it.
+struct ServerStandbyView: View {
+    enum State: Equatable {
+        case connecting
+        case disconnected
+        case waitingToReconnect(at: Date?, attempt: Int)
+    }
+
+    let name: String
+    let address: String?
+    let banner: Data?
+    let state: State
+    var connect: (() -> Void)?
+
+    private var initials: String {
+        let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        let letters = words.prefix(2).compactMap { $0.first }
+        if letters.count == 1, let word = words.first { return String(word.prefix(2)).uppercased() }
+        return String(letters).uppercased()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                if let banner, let image = NSImage(data: banner) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 130, height: 130)
+                        .blur(radius: 10)
+                        .saturation(1.3)
+                    Color(red: 0.08, green: 0.09, blue: 0.14).opacity(0.34)
+                } else {
+                    LinearGradient(colors: [Color(white: 0.54), Color(white: 0.33)], startPoint: .top, endPoint: .bottom)
+                }
+                Text(initials)
+                    .font(.system(size: 30, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 92, height: 92)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 12, y: 6)
+            .opacity(state == .connecting ? 1 : 0.8)
+            .padding(.bottom, 18)
+
+            Text(name)
+                .font(.title2.weight(.semibold))
+                .lineLimit(1)
+
+            if let address, !address.isEmpty, address != name {
+                Text(address)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+                    .padding(.top, 2)
+            }
+
+            Group {
+                switch state {
+                case .connecting:
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Connecting…")
+                    }
+                case .disconnected:
+                    Text("Disconnected")
+                case .waitingToReconnect(let date, let attempt):
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        Text(Self.reconnectLabel(at: date, attempt: attempt, now: timeline.date))
+                            .monospacedDigit()
+                    }
+                }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.top, 14)
+
+            if state != .connecting, let connect {
+                Button(state == .disconnected ? "Connect" : "Connect Now", action: connect)
+                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.top, 16)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private static func reconnectLabel(at date: Date?, attempt: Int, now: Date) -> String {
+        let remaining = max(0, Int((date?.timeIntervalSince(now) ?? 0).rounded(.up)))
+        guard remaining > 0 else { return NSLocalizedString("Reconnecting…", comment: "") }
+        return String(format: NSLocalizedString("Reconnecting in %lld s (attempt %lld)", comment: ""), remaining, attempt)
+    }
+}
+
 // MARK: - Section column
 
 /// A row of the section column.

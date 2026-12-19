@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import WiredSwift
 
 private enum NewThreadField {
     case subject
@@ -22,6 +23,7 @@ struct NewThreadView: View {
     @State private var text: String    = ""
     @State private var attachments: [ComposerAttachmentItem] = []
     @State private var isPosting       = false
+    @State private var postError: Error?
     @FocusState private var focusedField: NewThreadField?
 
     private var canPost: Bool {
@@ -84,17 +86,40 @@ struct NewThreadView: View {
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
         .onAppear { focusedField = .subject }
+        .postFailureAlert($postError)
     }
 
     private func post() {
         guard canPost, !isPosting else { return }
         isPosting = true
         Task {
-            try? await runtime.addThread(toBoard: board,
-                                         subject: subject.trimmingCharacters(in: .whitespaces),
-                                         text: text.trimmingCharacters(in: .whitespaces),
-                                         attachments: attachments)
-            await MainActor.run { dismiss() }
+            do {
+                try await runtime.addThread(toBoard: board,
+                                            subject: subject.trimmingCharacters(in: .whitespaces),
+                                            text: text.trimmingCharacters(in: .whitespaces),
+                                            attachments: attachments)
+                await MainActor.run { dismiss() }
+            } catch {
+                // What was written stays in the sheet: it can be sent again, or copied.
+                await MainActor.run {
+                    isPosting = false
+                    postError = error
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Tells why a thread or a reply could not be sent, and leaves the sheet open with its text.
+    func postFailureAlert(_ error: Binding<Error?>) -> some View {
+        alert(
+            "The message could not be sent",
+            isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text((error.wrappedValue as? WiredError)?.message ?? error.wrappedValue?.localizedDescription ?? "")
         }
     }
 }

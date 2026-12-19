@@ -83,9 +83,12 @@ final class TransferManager: ObservableObject {
 
         do {
             let descriptor = FetchDescriptor<Transfer>(sortBy: [SortDescriptor(\Transfer.createdDate, order: .forward)])
-            let persisted = try modelContext.fetch(descriptor)
+            let stored = try modelContext.fetch(descriptor)
 
-            // Adopt persisted list.
+            // Adopt persisted list. A transfer that was being removed when the app quit is gone.
+            let leftovers = stored.filter { $0.state == .removing }
+            leftovers.forEach { modelContext.delete($0) }
+            let persisted = stored.filter { $0.state != .removing }
             self.transfers = persisted
 
             // WCTransfers behavior: on relaunch, anything that was not finished becomes paused.
@@ -563,6 +566,16 @@ final class TransferManager: ObservableObject {
             await MainActor.run {
                 // Task finished: free slot + schedule next
                 self.tasks[id] = nil
+                // Removed while it was running: the worker has let go of it, it can go now.
+                if transfer.state == .removing {
+                    self.transfers.removeAll { $0.id == id }
+                    self.modelContext?.delete(transfer)
+                    self.persist()
+                    if let uri = transfer.uri {
+                        self.requestNextTransfer(forURI: uri)
+                    }
+                    return
+                }
                 self.runTerminalHookIfNeeded(for: transfer)
                 self.runFinishHookIfNeeded(for: transfer)
                 if transfer.state == .finished {

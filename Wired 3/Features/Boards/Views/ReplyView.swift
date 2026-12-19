@@ -25,6 +25,7 @@ struct ReplyView: View {
     @State private var text: String  = ""
     @State private var attachments: [ComposerAttachmentItem] = []
     @State private var isPosting     = false
+    @State private var postError: Error?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -130,6 +131,7 @@ struct ReplyView: View {
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
+        .postFailureAlert($postError)
         .onAppear {
             if text.isEmpty, let initialText, !initialText.isEmpty {
                 text = initialText
@@ -141,10 +143,18 @@ struct ReplyView: View {
         guard canPost, !isPosting else { return }
         isPosting = true
         Task {
-            try? await runtime.addPost(toThread: thread,
-                                       text: text.trimmingCharacters(in: .whitespaces),
-                                       attachments: attachments)
-            await MainActor.run { dismiss() }
+            do {
+                try await runtime.addPost(toThread: thread,
+                                          text: text.trimmingCharacters(in: .whitespaces),
+                                          attachments: attachments)
+                await MainActor.run { dismiss() }
+            } catch {
+                // What was written stays in the sheet: it can be sent again, or copied.
+                await MainActor.run {
+                    isPosting = false
+                    postError = error
+                }
+            }
         }
     }
 }

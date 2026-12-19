@@ -2710,7 +2710,19 @@ final class ConnectionController {
 
         let reason = (message.string(forField: "wired.user.disconnect_message") ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let prefix = targetUserID == runtime.userID ? "You were \(kind)" : "\(displayName) was \(kind)"
+        let isMe = targetUserID == runtime.userID
+        let prefix: String
+        switch kind {
+        case "kicked":
+            prefix = isMe ? NSLocalizedString("You were kicked", comment: "")
+                : String(format: NSLocalizedString("%@ was kicked", comment: ""), displayName)
+        case "banned":
+            prefix = isMe ? NSLocalizedString("You were banned", comment: "")
+                : String(format: NSLocalizedString("%@ was banned", comment: ""), displayName)
+        default:
+            prefix = isMe ? NSLocalizedString("You were disconnected", comment: "")
+                : String(format: NSLocalizedString("%@ was disconnected", comment: ""), displayName)
+        }
         let text = reason.isEmpty ? "\(prefix)." : "\(prefix): \(reason)"
 
         appendChatMessage(
@@ -2724,11 +2736,11 @@ final class ConnectionController {
             let title: String
             switch kind {
             case "kicked":
-                title = "Kicked"
+                title = NSLocalizedString("Kicked", comment: "")
             case "banned":
-                title = "Banned"
+                title = NSLocalizedString("Banned", comment: "")
             default:
-                title = "Disconnected"
+                title = NSLocalizedString("Disconnected", comment: "")
             }
 
             runtime.moderationNotice = ModerationNotice(title: title, message: text)

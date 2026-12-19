@@ -98,9 +98,12 @@ struct Wired_3Tests {
 
     @Test
     func timeIntervalStringFromTimeIntervalFormatsPositiveAndNegativeValues() {
-        #expect(TimeInterval(45).stringFromTimeInterval() == "00:45 seconds")
-        #expect(TimeInterval(125).stringFromTimeInterval() == "02:05 minutes")
-        #expect(TimeInterval(-45).stringFromTimeInterval() == "00:45 seconds ago")
+        // Short and in the user's language: the units vary, the figures do not.
+        #expect(TimeInterval(45).stringFromTimeInterval().contains("45"))
+        let twoMinutes = TimeInterval(125).stringFromTimeInterval()
+        #expect(twoMinutes.contains("2") && twoMinutes.contains("5"))
+        #expect(TimeInterval(3 * 3600 + 120).stringFromTimeInterval().contains("3"))
+        #expect(TimeInterval(-45).stringFromTimeInterval() == TimeInterval(45).stringFromTimeInterval())
     }
 
     @Test

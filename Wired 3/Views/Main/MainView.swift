@@ -80,6 +80,7 @@ struct MainView: View {
     @State private var draggedRailID: UUID?
     @State private var railDragStartIndex = 0
     @State private var showingTransfers = false
+    @State private var hoveredLens: UUID?
     @State private var selectionStore = WindowSelectionsStore()
     @State private var frontToken = 0
     @State private var disconnectRequestID: UUID?
@@ -1775,7 +1776,28 @@ extension MainView {
                 handleConnectionPrimaryAction([id])
             }
         )
-        .help(name)
+        .onHover { inside in
+            if inside { hoveredLens = id } else if hoveredLens == id { hoveredLens = nil }
+        }
+        // Initials can be shared by two servers: the full name comes out beside the lens,
+        // at once, where a tooltip would take a second.
+        .overlay(alignment: .leading) {
+            if hoveredLens == id, draggedRailID == nil, !(isSelected && showsSectionColumn) {
+                Text(name)
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .wiredGlass(in: Capsule())
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                    .fixedSize()
+                    .offset(x: 60)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .offset(x: -4)))
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: hoveredLens)
+        .zIndex(hoveredLens == id ? 2 : 0)
         .contextMenu {
             connectionContextMenu(for: Set([id]))
 

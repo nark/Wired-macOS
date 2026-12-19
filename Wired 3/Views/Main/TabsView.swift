@@ -85,13 +85,26 @@ struct TabsView: View {
                                     .environment(runtime)
                             }
                         } else {
+#if os(macOS)
+                            ServerStandbyView(
+                                name: connectionName, address: bookmark?.hostname,
+                                banner: BannerCache.banner(for: connectionID), state: .connecting
+                            )
+#else
                             ProgressView()
                             Text("Connecting…")
                                 .font(.caption)
                                 .foregroundColor(.gray)
                                 .padding(.top, 5)
+#endif
                         }
                     } else if runtime.status == .connecting {
+#if os(macOS)
+                        ServerStandbyView(
+                            name: connectionName, address: bookmark?.hostname,
+                            banner: BannerCache.banner(for: connectionID), state: .connecting
+                        )
+#else
                         Image(systemName: "cable.connector.slash")
                             .font(.system(size: 72))
                             .foregroundColor(.gray)
@@ -105,7 +118,18 @@ struct TabsView: View {
                             .padding(.top, 5)
                             .padding(.bottom, 5)
                             .foregroundColor(.gray)
+#endif
                     } else {
+#if os(macOS)
+                        ServerStandbyView(
+                            name: connectionName, address: bookmark?.hostname,
+                            banner: BannerCache.banner(for: connectionID),
+                            state: runtime.isAutoReconnectScheduled
+                                ? .waitingToReconnect(at: runtime.autoReconnectNextAttemptAt, attempt: runtime.autoReconnectAttempt)
+                                : .disconnected,
+                            connect: connect
+                        )
+#else
                         Image(systemName: "cable.connector.slash")
                             .font(.system(size: 72))
                             .foregroundColor(.gray)
@@ -131,6 +155,7 @@ struct TabsView: View {
                                     .padding(.top, 6)
                             }
                         }
+#endif
                     }
                 }
 #if os(macOS)
@@ -163,6 +188,12 @@ struct TabsView: View {
                     }
                 }
             } else {
+#if os(macOS)
+                ServerStandbyView(
+                    name: connectionName, address: bookmark?.hostname,
+                    banner: BannerCache.banner(for: connectionID), state: .disconnected, connect: connect
+                )
+#else
                 Image(systemName: "cable.connector.slash")
                     .font(.system(size: 72))
                     .foregroundColor(.gray)
@@ -177,6 +208,7 @@ struct TabsView: View {
                 Button("Connect") {
                     connect()
                 }
+#endif
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
