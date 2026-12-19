@@ -772,3 +772,14 @@
 "Reconnecting in %lld s (attempt %lld)" = "Neuer Versuch in %lld s (Versuch %lld)";
 "Connect Now" = "Jetzt verbinden";
 "The message could not be sent" = "Die Nachricht konnte nicht gesendet werden";
+"Columns" = "Spalten";
+"Mark All as Read" = "Alle als gelesen markieren";
+"New Chat" = "Neuer Chat";
+"Hide Users" = "Benutzer ausblenden";
+"Show Users" = "Benutzer einblenden";
+"New Message" = "Neue Nachricht";
+"Broadcast" = "Rundsendung";
+"Delete Conversation" = "Unterhaltung löschen";
+"Nobody else is connected" = "Niemand sonst ist verbunden";
+"Delete Ban" = "Sperre löschen";
+"New Account" = "Neues Konto";

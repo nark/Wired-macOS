@@ -17,6 +17,52 @@ struct MessagesView: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+#if os(macOS)
+    /// People one can write to now: everyone connected but oneself, once each.
+    private var reachableUsers: [User] {
+        var seen = Set<UInt32>()
+        return (runtime.chats + runtime.private_chats)
+            .flatMap(\.users)
+            .filter { $0.id != runtime.userID && seen.insert($0.id).inserted }
+            .sorted { $0.nick.localizedCaseInsensitiveCompare($1.nick) == .orderedAscending }
+    }
+
+    /// The actions of the messages page, in the window toolbar.
+    @ToolbarContentBuilder
+    private var messagesToolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Menu {
+                if reachableUsers.isEmpty {
+                    Text("Nobody else is connected")
+                }
+                ForEach(reachableUsers) { user in
+                    Button(user.nick) {
+                        scope.conversationID = runtime.openPrivateMessageConversation(with: user).id
+                    }
+                }
+            } label: {
+                Label("New Message", systemImage: "square.and.pencil")
+            }
+            .help("New Message")
+            .disabled(!runtime.hasPrivilege("wired.account.message.send_messages"))
+
+            ToolbarAction("Broadcast", systemImage: "megaphone") {
+                scope.conversationID = runtime.ensureBroadcastConversation().id
+            }
+            .disabled(!runtime.hasPrivilege("wired.account.message.broadcast"))
+        }
+
+        ToolbarItem {
+            ToolbarAction("Delete Conversation", systemImage: "trash") {
+                if selectedConversation?.kind == .direct {
+                    conversationIDPendingDeletion = scope.conversationID
+                }
+            }
+            .disabled(selectedConversation?.kind != .direct)
+        }
+    }
+#endif
+
     private var isSearching: Bool {
         !normalizedSearchText.isEmpty
     }
@@ -111,16 +157,6 @@ struct MessagesView: View {
                 Divider()
 
                 HStack {
-                    Button {
-                        if selectedConversation?.kind == .direct {
-                            conversationIDPendingDeletion = scope.conversationID
-                        }
-                    } label: {
-                        Image(systemName: "trash")
-                    }
-                    .disabled(selectedConversation?.kind != .direct)
-                    .buttonStyle(.plain)
-
                     Spacer()
 
                     ProgressView()
@@ -169,6 +205,8 @@ struct MessagesView: View {
         }
         .searchable(text: $searchText)
         .wiredSearchFieldFocus()
+        .toolbar { messagesToolbar }
+        .navigationSubtitle(selectedConversation?.title ?? "")
         .onChange(of: normalizedSearchText) { _, query in
             guard !query.isEmpty else {
                 isShowingSearchProgress = false

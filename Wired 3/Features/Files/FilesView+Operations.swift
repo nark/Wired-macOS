@@ -12,6 +12,84 @@ import AppKit
 #endif
 
 extension FilesView {
+#if os(macOS)
+    /// The actions of the files page, in the window toolbar.
+    @ToolbarContentBuilder
+    var filesToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            ToolbarAction("Navigate Backward", systemImage: "chevron.left") {
+                Task { await navigateHistory(backward: true) }
+            }
+            .disabled(!canGoBack)
+
+            ToolbarAction("Navigate Forward", systemImage: "chevron.right") {
+                Task { await navigateHistory(backward: false) }
+            }
+            .disabled(!canGoForward)
+        }
+
+        ToolbarItem {
+            Picker("Display Mode", selection: $filesViewModel.selectedFileViewType) {
+                Label("Columns", systemImage: "rectangle.split.3x1").tag(FileViewType.columns)
+                Label("List", systemImage: "list.bullet.indent").tag(FileViewType.tree)
+            }
+            .pickerStyle(.segmented)
+            .labelStyle(.iconOnly)
+            .help("Display Mode")
+        }
+
+        ToolbarItemGroup {
+            ToolbarAction("Download File(s)", systemImage: "arrow.down") {
+                if let selectedFile = selectedDownloadableItem {
+                    download([selectedFile])
+                }
+            }
+            .disabled(selectedDownloadableItem == nil)
+
+            ToolbarAction("Upload File(s)", systemImage: "arrow.up") {
+                filesViewModel.showFilesBrowser = true
+            }
+            .disabled(selectedDirectoryForUpload == nil || !(selectedDirectoryForUpload.map(canUpload(to:)) ?? false))
+        }
+
+        ToolbarItemGroup {
+            ToolbarAction("Create Folder", systemImage: "folder.badge.plus") {
+                guard let target = selectedDirectoryForUpload, canCreateFolder(in: target) else { return }
+                createFolderTargetOverride = selectedDirectoryForUpload
+                filesViewModel.showCreateFolderSheet = true
+            }
+            .disabled(selectedDirectoryForUpload == nil || !(selectedDirectoryForUpload.map(canCreateFolder(in:)) ?? false))
+
+            ToolbarAction("Delete File(s)", systemImage: "trash") {
+                requestDelete(selectedDeletableItems)
+            }
+            .disabled(selectedDeletableItems.isEmpty)
+        }
+
+        ToolbarItem {
+            if filesViewModel.isPerformingFileNetworkActivity {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 22)
+            } else {
+                ToolbarAction("Reload Files", systemImage: "arrow.counterclockwise") {
+                    Task {
+                        switch filesViewModel.selectedFileViewType {
+                        case .tree:
+                            await filesViewModel.loadTreeRoot()
+                        case .columns:
+                            if filesViewModel.columns.isEmpty {
+                                await filesViewModel.loadRoot()
+                            } else {
+                                await filesViewModel.reloadSelectedColumn()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+#else
     var toolbar: some View {
         HStack {
             Picker("", selection: $filesViewModel.selectedFileViewType) {
@@ -114,6 +192,8 @@ extension FilesView {
         }
         .padding()
     }
+
+#endif
 
     func triggerSearch() {
         guard filesViewModel.searchText.count >= 3 else { return }

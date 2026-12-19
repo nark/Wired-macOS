@@ -775,3 +775,14 @@
 "Reconnecting in %lld s (attempt %lld)" = "Reconnecting in %lld s (attempt %lld)";
 "Connect Now" = "Connect Now";
 "The message could not be sent" = "The message could not be sent";
+"Columns" = "Columns";
+"Mark All as Read" = "Mark All as Read";
+"New Chat" = "New Chat";
+"Hide Users" = "Hide Users";
+"Show Users" = "Show Users";
+"New Message" = "New Message";
+"Broadcast" = "Broadcast";
+"Delete Conversation" = "Delete Conversation";
+"Nobody else is connected" = "Nobody else is connected";
+"Delete Ban" = "Delete Ban";
+"New Account" = "New Account";

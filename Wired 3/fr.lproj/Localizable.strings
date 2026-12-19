@@ -773,3 +773,14 @@
 "Reconnecting in %lld s (attempt %lld)" = "Reconnexion dans %lld s (tentative %lld)";
 "Connect Now" = "Connecter maintenant";
 "The message could not be sent" = "Le message n'a pas pu être envoyé";
+"Columns" = "Colonnes";
+"Mark All as Read" = "Tout marquer comme lu";
+"New Chat" = "Nouvelle discussion";
+"Hide Users" = "Masquer les utilisateurs";
+"Show Users" = "Afficher les utilisateurs";
+"New Message" = "Nouveau message";
+"Broadcast" = "Diffusion";
+"Delete Conversation" = "Supprimer la conversation";
+"Nobody else is connected" = "Personne d'autre n'est connecté";
+"Delete Ban" = "Supprimer le bannissement";
+"New Account" = "Nouveau compte";

@@ -27,6 +27,7 @@ struct ChatView: View {
 #if os(macOS)
     @State private var isAttachmentDropTargeted = false
     @AppStorage("userListWidth") private var userListWidth: Double = 200
+    @AppStorage("ChatUserListVisible") private var showsUserList = true
 #endif
 
     private var chatInput: String {
@@ -172,9 +173,11 @@ struct ChatView: View {
             .contentMargins(.bottom, 30, for: .scrollIndicators)
 
 #if os(macOS)
-            DraggableSidebarDivider(width: $userListWidth, minWidth: 120, maxWidth: 400, direction: -1)
+            if showsUserList {
+                DraggableSidebarDivider(width: $userListWidth, minWidth: 120, maxWidth: 400, direction: -1)
+            }
 
-            if let chatID = scope.chatID,
+            if showsUserList, let chatID = scope.chatID,
                let chat = runtime.chat(withID: chatID) {
                 ChatUsersList(chat: chat)
                     .environment(runtime)
@@ -182,6 +185,20 @@ struct ChatView: View {
             }
 #endif
         }
+#if os(macOS)
+        .toolbar {
+            ToolbarItemGroup {
+                ToolbarAction("Set Topic", systemImage: "text.bubble") {
+                    runtime.pendingTopicSheet = true
+                }
+                .disabled(!runtime.hasPrivilege("wired.account.chat.set_topic"))
+
+                ToolbarAction(showsUserList ? "Hide Users" : "Show Users", systemImage: "person.2") {
+                    withAnimation(.snappy(duration: 0.2)) { showsUserList.toggle() }
+                }
+            }
+        }
+#endif
         .onAppear {
             markCurrentChatAsReadIfNeeded()
 

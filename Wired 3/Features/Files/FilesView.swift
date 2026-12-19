@@ -998,9 +998,11 @@ struct FilesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+#if os(iOS)
             toolbar
 
             Divider()
+#endif
 
             if filesViewModel.isSearchMode {
                 HStack(spacing: 6) {
@@ -1063,6 +1065,10 @@ struct FilesView: View {
         }
         .searchable(text: $filesViewModel.searchText)
         .wiredSearchFieldFocus()
+#if os(macOS)
+        .toolbar { filesToolbar }
+        .navigationSubtitle(breadcrumbPath)
+#endif
         .onAppear {
             let persistedViewType = preferredFileViewType
             if filesViewModel.selectedFileViewType != persistedViewType {

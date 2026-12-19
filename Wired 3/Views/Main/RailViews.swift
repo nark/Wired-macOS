@@ -382,6 +382,29 @@ struct ServerStandbyView: View {
     }
 }
 
+// MARK: - Toolbar
+
+/// An action of the window toolbar: an icon in the bar, its name in the tooltip, for
+/// VoiceOver, and in the overflow menu of a narrow window.
+struct ToolbarAction: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let action: () -> Void
+
+    init(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+        }
+        .help(title)
+    }
+}
+
 // MARK: - Section column
 
 /// A row of the section column.

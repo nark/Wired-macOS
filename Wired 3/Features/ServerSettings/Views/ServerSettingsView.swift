@@ -330,6 +330,7 @@ private struct ServerMonitorSettingsView: View {
             TextField("Search user", text: $searchText)
                 .textFieldStyle(.roundedBorder)
 
+#if os(iOS)
             Button {
                 Task { await loadUsers(showSpinner: true) }
             } label: {
@@ -343,7 +344,23 @@ private struct ServerMonitorSettingsView: View {
                 Label("Disconnect", systemImage: "plug.circle.fill")
             }
             .disabled(selectedUser == nil || !canDisconnectUsers)
+#endif
         }
+#if os(macOS)
+        .toolbar {
+            ToolbarItemGroup {
+                ToolbarAction("Disconnect", systemImage: "bolt.horizontal.circle") {
+                    guard let selectedUser else { return }
+                    disconnectRequest = MonitorDisconnectRequest(user: selectedUser)
+                }
+                .disabled(selectedUser == nil || !canDisconnectUsers)
+
+                ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
+                    Task { await loadUsers(showSpinner: true) }
+                }
+            }
+        }
+#endif
     }
 
     private var listView: some View {
@@ -802,6 +819,7 @@ private struct GeneralServerSettingsView: View {
 
                 directorySection
 
+#if os(iOS)
                 HStack {
                     Button("Reload") {
                         Task { await loadSettings() }
@@ -811,11 +829,22 @@ private struct GeneralServerSettingsView: View {
                     Spacer()
                 }
                 .padding(.top, 4)
+#endif
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+#if os(macOS)
+        .toolbar {
+            ToolbarItem {
+                ToolbarAction("Reload", systemImage: "arrow.clockwise") {
+                    Task { await loadSettings() }
+                }
+                .disabled(isLoading || isSaving)
+            }
+        }
+#endif
     }
 
     private var basicSettingsSection: some View {
@@ -1469,6 +1498,7 @@ private struct BansSettingsView: View {
 
     private var content: some View {
         VStack(spacing: 12) {
+#if os(iOS)
             HStack(spacing: 10) {
                 Button {
                     showAddSheet = true
@@ -1495,6 +1525,7 @@ private struct BansSettingsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
+#endif
 
             if bans.isEmpty, !isLoading {
                 ContentUnavailableView("No Bans", systemImage: "minus.circle")
@@ -1503,6 +1534,28 @@ private struct BansSettingsView: View {
                 bansTable
             }
         }
+#if os(macOS)
+        .toolbar {
+            ToolbarItemGroup {
+                ToolbarAction("Add Ban", systemImage: "plus") {
+                    showAddSheet = true
+                }
+                .disabled(!canAddBans || isMutating)
+
+                ToolbarAction("Delete Ban", systemImage: "minus") {
+                    deleteSelectedBans()
+                }
+                .disabled(!canDeleteBans || selectedEntries.isEmpty || isMutating)
+            }
+
+            ToolbarItem {
+                ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
+                    Task { await reloadBans() }
+                }
+                .disabled(isLoading || isMutating)
+            }
+        }
+#endif
         .overlay {
             if isLoading || isMutating {
                 ProgressView()
@@ -2013,6 +2066,7 @@ private struct ServerEventsSettingsView: View {
 
                 Spacer()
 
+#if os(iOS)
                 Button {
                     Task {
                         await viewModel.refresh(forceScopeReload: true)
@@ -2022,7 +2076,21 @@ private struct ServerEventsSettingsView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .disabled(viewModel.isLoading)
+#endif
             }
+#if os(macOS)
+            .toolbar {
+                ToolbarItem {
+                    ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
+                        Task {
+                            await viewModel.refresh(forceScopeReload: true)
+                            await viewModel.loadSelectedScopeIfNeeded()
+                        }
+                    }
+                    .disabled(viewModel.isLoading)
+                }
+            }
+#endif
 
             HStack(spacing: 10) {
                 Picker("Nick", selection: $viewModel.selectedNick) {
@@ -2322,15 +2390,27 @@ private struct ServerLogSettingsView: View {
             TextField("Search", text: $viewModel.searchText)
                 .textFieldStyle(.roundedBorder)
 
+#if os(iOS)
             Button {
                 Task { await viewModel.refresh() }
             } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .disabled(viewModel.isLoading)
+#endif
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+#if os(macOS)
+        .toolbar {
+            ToolbarItem {
+                ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
+                    Task { await viewModel.refresh() }
+                }
+                .disabled(viewModel.isLoading)
+            }
+        }
+#endif
     }
 
     @ViewBuilder

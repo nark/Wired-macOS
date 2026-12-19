@@ -564,6 +564,34 @@ struct BoardsView: View {
         sortedThreads(board.threads)
     }
 
+#if os(macOS)
+    /// The actions of the forums, in the window toolbar.
+    @ToolbarContentBuilder
+    private var boardsToolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            ToolbarAction("New Thread", systemImage: "square.and.pencil") {
+                showNewThread = true
+            }
+            .disabled(isSearchMode || selectedSmartBoard != nil || !(selectedBoard?.writable ?? false))
+
+            ToolbarAction("Reply", systemImage: "arrowshape.turn.up.left") {
+                showReply = true
+            }
+            .disabled(selectedThread == nil || (selectedThread.map(canReply(to:)) != true))
+        }
+
+        ToolbarItemGroup {
+            ToolbarAction("Mark All as Read", systemImage: "checkmark.circle") {
+                runtime.markAllBoardThreadsAsRead()
+            }
+            .disabled(runtime.totalUnreadBoardPosts == 0)
+
+            threadSortMenu
+                .disabled(isSearchMode)
+        }
+    }
+#endif
+
     private var threadSortMenu: some View {
         ThreadSortMenuView(
             criterion: Binding(
@@ -576,6 +604,10 @@ struct BoardsView: View {
 
     var body: some View {
         layout
+#if os(macOS)
+        .toolbar { boardsToolbar }
+        .navigationSubtitle(selectedThread?.subject ?? selectedBoard?.name ?? selectedSmartBoard?.name ?? "")
+#endif
         .task {
             loadSmartBoards()
         }
@@ -1631,6 +1663,7 @@ struct BoardsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color.boardsTextBackground)
+#if os(iOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Divider()
@@ -1663,6 +1696,7 @@ struct BoardsView: View {
                 .background(.bar)
             }
         }
+#endif
         .sheet(isPresented: $showNewThread) {
             if let board = selectedBoard {
                 NewThreadView(board: board)

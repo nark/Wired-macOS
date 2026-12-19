@@ -799,6 +799,9 @@ struct AccountsSettingsView: View {
                     ProgressView()
                 }
             }
+#if os(macOS)
+            .toolbar { accountsToolbar }
+#endif
             .task {
                 viewModel.configure(runtime: runtime)
                 await viewModel.loadAccountsIfNeeded()
@@ -884,6 +887,51 @@ struct AccountsSettingsView: View {
         #endif
     }
 
+#if os(macOS)
+    /// The actions on accounts, in the window toolbar.
+    @ToolbarContentBuilder
+    private var accountsToolbar: some ToolbarContent {
+        ToolbarItemGroup {
+            Menu {
+                Button {
+                    creationDraft = AccountCreationDraft(type: .user)
+                } label: {
+                    Label("User", systemImage: "person.badge.plus")
+                }
+                .disabled(!viewModel.canCreateUsers || isBusy)
+
+                Button {
+                    creationDraft = AccountCreationDraft(type: .group)
+                } label: {
+                    Label("Group", systemImage: "person.3.sequence")
+                }
+                .disabled(!viewModel.canCreateGroups || isBusy)
+            } label: {
+                Label("New Account", systemImage: "plus")
+            }
+            .help("New Account")
+            .disabled(!canCreateAccounts || isBusy)
+
+            ToolbarAction("Delete Account", systemImage: "minus") {
+                accountPendingDeletion = selectedAccount
+            }
+            .disabled(!canDeleteSelectedAccount || isBusy)
+
+            ToolbarAction("Reload", systemImage: "arrow.clockwise") {
+                Task { await viewModel.reloadAccounts() }
+            }
+            .disabled(isBusy)
+        }
+
+        ToolbarItem {
+            Button("Save") {
+                Task { await viewModel.saveSelectedAccount() }
+            }
+            .disabled(!(viewModel.editor.map { canSave(editor: $0) } ?? false))
+        }
+    }
+#endif
+
     private var accountSidebar: some View {
         VStack(spacing: 8) {
             Picker("Type", selection: $viewModel.selectedFilter) {
@@ -903,6 +951,7 @@ struct AccountsSettingsView: View {
             }
             .listStyle(.inset)
 
+#if os(iOS)
             HStack {
                 Menu {
                     Button {
@@ -944,6 +993,7 @@ struct AccountsSettingsView: View {
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
+#endif
         }
     }
 
@@ -1107,6 +1157,7 @@ struct AccountsSettingsView: View {
                     )
                 }
 
+#if os(iOS)
                 HStack {
                     Spacer()
                     Button("Save") {
@@ -1116,6 +1167,7 @@ struct AccountsSettingsView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 12)
+#endif
             }
         } else {
             ContentUnavailableView("Select an Account", systemImage: "person.crop.square")

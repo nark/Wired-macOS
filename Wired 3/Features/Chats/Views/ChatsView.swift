@@ -205,26 +205,6 @@ struct ChatsView: View {
                     Divider()
 
                     HStack {
-                        Menu("", systemImage: "plus") {
-                            Button("New Public Chat") {
-                                showCreatePublicChatSheet.toggle()
-                            }
-                            .disabled(!runtime.hasPrivilege("wired.account.chat.create_public_chats"))
-
-                            Button("New Private Chat") {
-                                Task {
-                                    do {
-                                        _ = try await runtime.createPrivateChat()
-                                    } catch {
-                                        runtime.lastError = error
-                                    }
-                                }
-                            }
-                            .disabled(!runtime.hasPrivilege("wired.account.chat.create_chats"))
-                        }
-                        .menuStyle(.borderlessButton)
-                        .frame(maxWidth: 30)
-
                         Spacer()
 
                         ProgressView()
@@ -293,6 +273,31 @@ struct ChatsView: View {
         }
         .searchable(text: $searchText)
         .wiredSearchFieldFocus()
+        .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button("New Public Chat") {
+                        showCreatePublicChatSheet.toggle()
+                    }
+                    .disabled(!runtime.hasPrivilege("wired.account.chat.create_public_chats"))
+
+                    Button("New Private Chat") {
+                        Task {
+                            do {
+                                _ = try await runtime.createPrivateChat()
+                            } catch {
+                                runtime.lastError = error
+                            }
+                        }
+                    }
+                    .disabled(!runtime.hasPrivilege("wired.account.chat.create_chats"))
+                } label: {
+                    Label("New Chat", systemImage: "plus.bubble")
+                }
+                .help("New Chat")
+            }
+        }
+        .navigationSubtitle(selectedChat?.name ?? "")
         .onChange(of: normalizedSearchText) { _, query in
             guard !query.isEmpty else {
                 isShowingSearchProgress = false
