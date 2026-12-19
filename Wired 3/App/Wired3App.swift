@@ -1249,7 +1249,15 @@ private struct MainWindowFramePersistenceView: NSViewRepresentable {
             guard let frameString = UserDefaults.standard.string(forKey: frameKey) else { return }
             let frame = NSRectFromString(frameString)
             guard frame.width > 0, frame.height > 0 else { return }
-            window.setFrame(frame, display: true)
+
+            // A second main window opens beside the first, not exactly over it.
+            var placed = frame
+            let others = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.frame.size == frame.size }
+            while others.contains(where: { $0.frame.origin == placed.origin }) {
+                placed.origin.x += 28
+                placed.origin.y -= 28
+            }
+            window.setFrame(placed, display: true)
         }
 
         private func saveFrame() {

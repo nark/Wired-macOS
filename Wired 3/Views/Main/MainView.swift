@@ -168,6 +168,9 @@ struct MainView: View {
                 #if os(macOS)
                 if let presenterWindowNumber = connectionController.presentChangePasswordWindowNumber {
                     guard presenterWindowNumber == windowNumber else { return false }
+                } else {
+                    // Asked for by the server: only a window that shows this server presents it.
+                    guard windowConnectionID == connectionController.presentChangePassword else { return false }
                 }
                 #endif
                 return true
@@ -908,6 +911,13 @@ struct MainView: View {
                 connectionController.disconnect(connectionID: bookmarkToDelete.id, runtime: runtime)
             }
 
+#if os(macOS)
+            BannerCache.forget(bookmarkToDelete.id)
+            if windowConnectionID == bookmarkToDelete.id {
+                windowConnectionID = nil
+                listSelection = nil
+            }
+#endif
             modelContext.delete(bookmarkToDelete)
             self.bookmarkToDelete = nil
         }
