@@ -78,6 +78,7 @@ struct MainView: View {
     @State private var showingTrackers = false
     @State private var showingCollapsedSections = false
     @State private var draggedRailID: UUID?
+    @State private var railDragStartIndex = 0
     @State private var disconnectRequestID: UUID?
     @AppStorage("RailOrder") private var railOrder: String = ""
 #endif
@@ -286,9 +287,16 @@ struct MainView: View {
 #endif
             }
 #if os(macOS)
-            .onChange(of: shownSection) { oldValue, newValue in
-                // Only a change of section on the same server is a request; another server is not.
-                guard let newValue, oldValue?.connectionID == newValue.connectionID else { return }
+            .onChange(of: shownSection, initial: true) { oldValue, newValue in
+                guard let newValue else { return }
+                // A server this window starts to show: from now on the window keeps its own section.
+                guard oldValue?.connectionID == newValue.connectionID else {
+                    if sectionByConnection[newValue.connectionID] == nil {
+                        sectionByConnection[newValue.connectionID] = newValue.section
+                    }
+                    return
+                }
+                // Only a change of section on the same server is a request.
                 adoptRequestedSection(newValue.section, for: newValue.connectionID)
             }
             .onChange(of: connectionController.presentChangePassword) { _, _ in
@@ -1143,6 +1151,8 @@ struct MainView: View {
     /// the window in front follows, or this one when no window in front shows the server.
     private func adoptRequestedSection(_ section: MainTab, for id: UUID) {
         guard sectionByConnection[id] != section else { return }
+        // A click in the column of another window is that window's business, not a request.
+        guard !connectionController.wasJustPickedInAColumn(section, for: id) else { return }
         guard isFrontWindow || !connectionController.isShownInForegroundWindow(id) else { return }
         sectionByConnection[id] = section
     }
@@ -1476,14 +1486,35 @@ extension MainView {
         }
     }
 
-    private func moveInRail(_ dragged: UUID, onto target: UUID) {
+    /// The height a lens takes in the rail, spacing included.
+    private static let railSlot: CGFloat = 58
+
+    private func moveInRail(_ dragged: UUID, toIndex index: Int) {
         var ids = orderedBookmarks.map(\.id)
-        guard let from = ids.firstIndex(of: dragged), let to = ids.firstIndex(of: target) else { return }
+        guard let from = ids.firstIndex(of: dragged) else { return }
+        let target = min(max(index, 0), ids.count - 1)
+        guard target != from else { return }
 
         withAnimation(.snappy(duration: 0.2)) {
-            ids.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+            ids.move(fromOffsets: IndexSet(integer: from), toOffset: target > from ? target + 1 : target)
             railOrder = ids.map(\.uuidString).joined(separator: ",")
         }
+    }
+
+    /// Dragging a lens up or down moves it among the favourites, one place per lens passed.
+    private func railReorderGesture(for id: UUID) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .onChanged { value in
+                if draggedRailID != id {
+                    draggedRailID = id
+                    railDragStartIndex = orderedBookmarks.firstIndex { $0.id == id } ?? 0
+                }
+                let places = Int((value.translation.height / Self.railSlot).rounded())
+                moveInRail(id, toIndex: railDragStartIndex + places)
+            }
+            .onEnded { _ in
+                draggedRailID = nil
+            }
     }
 
     private func lensStatus(for id: UUID) -> LensStatus {
@@ -1607,24 +1638,9 @@ extension MainView {
                 VStack(spacing: 6) {
                     ForEach(orderedBookmarks, id: \.id) { bookmark in
                         lens(id: bookmark.id, name: bookmark.name)
-                            .onDrag {
-                                draggedRailID = bookmark.id
-                                let provider = NSItemProvider()
-                                provider.registerDataRepresentation(
-                                    forTypeIdentifier: RailDropDelegate.lensType.identifier,
-                                    visibility: .ownProcess
-                                ) { completion in
-                                    completion(Data(bookmark.id.uuidString.utf8), nil)
-                                    return nil
-                                }
-                                return provider
-                            }
-                            .onDrop(
-                                of: [RailDropDelegate.lensType],
-                                delegate: RailDropDelegate(target: bookmark.id, dragged: $draggedRailID) { dragged, target in
-                                    moveInRail(dragged, onto: target)
-                                }
-                            )
+                            .scaleEffect(draggedRailID == bookmark.id ? 1.1 : 1)
+                            .zIndex(draggedRailID == bookmark.id ? 1 : 0)
+                            .gesture(railReorderGesture(for: bookmark.id))
                     }
 
                     if !connectionController.temporaryConnections.isEmpty {
@@ -1663,6 +1679,7 @@ extension MainView {
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)
                     .help("New Connection")
+                    .accessibilityLabel(Text("New Connection"))
                     .popover(isPresented: $showingTrackers, arrowEdge: .trailing) {
                         trackersPopover
                     }
@@ -1699,6 +1716,7 @@ extension MainView {
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .help("More")
+            .accessibilityLabel(Text("More"))
 
             RailButton(systemImage: "gearshape", help: "Settings") {
                 openWindow(id: "settings")
@@ -1724,22 +1742,24 @@ extension MainView {
         let isSelected = windowConnectionID == id
         let liveBanner = runtime?.serverInfo?.serverBanner
 
-        return Button {
+        let select = {
             if isSelected, !showsSectionColumn {
                 showingCollapsedSections = true
             } else {
                 selectConnection(id)
             }
-        } label: {
-            ServerLens(
-                name: name,
-                banner: banner(for: id),
-                isSelected: isSelected,
-                status: lensStatus(for: id),
-                unread: runtime?.totalUnreadNotifications ?? 0
-            )
         }
-        .buttonStyle(.plain)
+
+        // Not a Button: a button keeps the mouse for itself and the lens could not be dragged.
+        return ServerLens(
+            name: name,
+            banner: banner(for: id),
+            isSelected: isSelected,
+            status: lensStatus(for: id),
+            unread: runtime?.totalUnreadNotifications ?? 0
+        )
+        .onTapGesture(perform: select)
+        .accessibilityAction(.default, select)
         .simultaneousGesture(
             TapGesture(count: 2).onEnded {
                 handleConnectionPrimaryAction([id])
@@ -1900,6 +1920,7 @@ extension MainView {
 
     private func select(_ tab: MainTab, for id: UUID) {
         sectionByConnection[id] = tab
+        connectionController.notePickedInAColumn(tab, for: id)
         connectionController.runtime(for: id)?.selectedTab = tab
         showingCollapsedSections = false
     }

@@ -150,17 +150,7 @@ private struct MainAppCommands: Commands {
             .keyboardShortcut(",", modifiers: .command)
         }
 
-        CommandGroup(before: .windowArrangement) {
-            Button("Chat History") {
-                openWindow(id: "chat-history")
-            }
-
-            Button("Error Log") {
-                openWindow(id: "error-log")
-            }
-
-            Divider()
-        }
+        // Chat History and Error Log are window scenes: the Window menu lists them by itself.
 
         CommandGroup(before: .windowSize) {
             Button {
@@ -225,12 +215,26 @@ private struct MainAppCommands: Commands {
                 }
             } label: {
                 Label {
-                    Text("Settings")
+                    Text("Administration")
                 } icon: {
                     Image(systemName: "gear")
                 }
             }
             .keyboardShortcut("5", modifiers: [.command])
+            .disabled(controller.activeConnectionID == nil)
+
+            Button {
+                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
+                    runtime.selectedTab = .infos
+                }
+            } label: {
+                Label {
+                    Text("Info")
+                } icon: {
+                    Image(systemName: "info.circle")
+                }
+            }
+            .keyboardShortcut("6", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Divider()

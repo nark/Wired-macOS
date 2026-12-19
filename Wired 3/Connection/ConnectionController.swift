@@ -402,6 +402,21 @@ final class ConnectionController {
         shownConnectionByWindow[ObjectIdentifier(window)] = (WeakWindowBox(window: window), connectionID)
     }
 
+    private var lastColumnPick: (connectionID: UUID, section: MainTab, time: Date)?
+
+    /// A window's column was used to pick a section: other windows must not follow it.
+    @MainActor
+    func notePickedInAColumn(_ section: MainTab, for connectionID: UUID) {
+        lastColumnPick = (connectionID, section, Date())
+    }
+
+    @MainActor
+    func wasJustPickedInAColumn(_ section: MainTab, for connectionID: UUID) -> Bool {
+        guard let pick = lastColumnPick else { return false }
+        return pick.connectionID == connectionID && pick.section == section
+            && Date().timeIntervalSince(pick.time) < 0.5
+    }
+
     /// The main window in front, else any open one. Nil when no main window is open.
     @MainActor
     func frontMainWindowNumber() -> Int? {

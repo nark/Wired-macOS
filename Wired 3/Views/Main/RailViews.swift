@@ -9,7 +9,6 @@
 #if os(macOS)
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 
 // MARK: - Glass
 
@@ -265,6 +264,7 @@ struct RailButton: View {
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(Text(help))
     }
 }
 
@@ -324,34 +324,6 @@ struct BannerPlaque: View {
                 .wiredGlass(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .accessibilityLabel(Text("Server banner"))
         }
-    }
-}
-
-/// Reorders the rail while a lens is dragged over another.
-struct RailDropDelegate: DropDelegate {
-    let target: UUID
-    @Binding var dragged: UUID?
-    let move: (_ dragged: UUID, _ target: UUID) -> Void
-
-    /// The private type carried by a lens of the rail, so that no other drag reorders it.
-    static let lensType = UTType(exportedAs: "fr.read-write.wired.rail-lens")
-
-    func validateDrop(info: DropInfo) -> Bool {
-        dragged != nil && info.hasItemsConforming(to: [Self.lensType])
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged, dragged != target else { return }
-        move(dragged, target)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragged = nil
-        return true
     }
 }
 #endif
