@@ -165,7 +165,13 @@ struct ChatsView: View {
                     })
                     .onChange(of: scope.chatID) { old, new in
                         if new == nil {
-                            scope.chatID = old
+                            // An empty click in the list must not unselect. Only a chat that is
+                            // really there is put back, or the list would refuse it again, forever.
+                            if let old, runtime.chat(withID: old) != nil {
+                                scope.chatID = old
+                            } else {
+                                ensureDefaultSelectedChat()
+                            }
                         } else {
                             if let chat = runtime.chat(withID: new!) {
                                 runtime.resetUnreads(chat)

@@ -2654,16 +2654,21 @@ final class ConnectionRuntime: Identifiable {
     func acceptPendingChatInvitation() {
         guard let invitation = pendingChatInvitation else { return }
 
-        Task {
+        Task { @MainActor in
             do {
                 try await joinChat(invitation.chatID)
+                // Only once the chat is there: a list asked to select a row it does not have
+                // gives the selection back, and the two can argue without end.
+                if chat(withID: invitation.chatID) != nil {
+                    selectedTab = .chats
+                    selectedChatID = invitation.chatID
+                }
             } catch {
                 lastError = error
             }
         }
 
         pendingChatInvitation = nil
-        selectedChatID = invitation.chatID
     }
 
     func declinePendingChatInvitation() {
