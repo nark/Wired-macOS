@@ -550,6 +550,8 @@ final class ConnectionRuntime: Identifiable {
         resetChats()
         resetBoards()
         offlineUsers = []
+        // The server reuses user IDs: after a reconnection they may designate someone else.
+        for conversation in messageConversations { conversation.participantUserID = nil }
     }
 
     func setAutoReconnectState(
@@ -1087,19 +1089,6 @@ final class ConnectionRuntime: Identifiable {
         return conversation
     }
 
-    func openOfflineMessageConversation(with offlineUser: OfflineUser) -> MessageConversation {
-        let conversation = ensureDirectConversation(
-            nick: offlineUser.nick,
-            userID: nil,
-            login: offlineUser.login
-        )
-        selectedMessageConversationID = conversation.id
-        selectedTab = .messages
-        resetUnreads(conversation)
-        persistMessages()
-        return conversation
-    }
-
     func ensureDirectConversation(
         nick: String,
         userID: UInt32?,
@@ -1111,11 +1100,7 @@ final class ConnectionRuntime: Identifiable {
                $0.kind == .direct && $0.participantLogin == login
            }) {
             if let userID { conversation.participantUserID = userID }
-            let isPlaceholderNick = nick.hasPrefix("User #")
-            if !isPlaceholderNick && conversation.participantNick != nick {
-                conversation.participantNick = nick
-                conversation.title = nick
-            }
+            rename(conversation, to: nick)
             return conversation
         }
 
@@ -1124,20 +1109,17 @@ final class ConnectionRuntime: Identifiable {
             $0.kind == .direct && $0.participantUserID == userID
         }) {
             if let login, !login.isEmpty { conversation.participantLogin = login }
-            let isPlaceholderNick = nick.hasPrefix("User #")
-            if !isPlaceholderNick && conversation.participantNick != nick {
-                conversation.participantNick = nick
-                conversation.title = nick
-            }
+            rename(conversation, to: nick)
             return conversation
         }
 
-        // 3. Fallback: match by nick
-        if let conversation = messageConversations.first(where: {
-            $0.kind == .direct && $0.participantNick == nick
+        // 3. Fallback: match by nick. Anyone can take the nick of someone else, so this never
+        //    links an account to a conversation, nor joins a conversation linked to an account.
+        if login?.isEmpty ?? true, let conversation = messageConversations.first(where: {
+            $0.kind == .direct && $0.participantNick == nick && $0.participantLogin == nil
+                && $0.participantUserID.flatMap { onlineUser(withID: $0) } == nil
         }) {
             if let userID { conversation.participantUserID = userID }
-            if let login, !login.isEmpty { conversation.participantLogin = login }
             return conversation
         }
 
@@ -1153,6 +1135,12 @@ final class ConnectionRuntime: Identifiable {
         sortMessageConversations()
         persistMessages()
         return conversation
+    }
+
+    private func rename(_ conversation: MessageConversation, to nick: String) {
+        guard !nick.hasPrefix("User #"), conversation.participantNick != nick else { return }
+        conversation.participantNick = nick
+        conversation.title = nick
     }
 
     var currentLogin: String? {
@@ -1182,58 +1170,6 @@ final class ConnectionRuntime: Identifiable {
         return nil
     }
 
-    func uploadPublicKey() async {
-        guard let accountID = keypairAccountID else { return }
-        let keyData = OfflineMessageKeyManager.shared
-            .loadOrCreateKeyPair(forAccount: accountID, legacyUsername: currentLogin)
-            .publicKey.rawRepresentation
-        let msg = P7Message(withName: "wired.user.set_public_key", spec: spec)
-        msg.addParameter(field: "wired.user.public_key", value: keyData)
-        _ = try? await send(msg)
-    }
-
-    func receiveOfflineMessage(fromLogin senderLogin: String, senderNick: String?, text: String, date: Date, isEncrypted: Bool) {
-        let displayNick = senderNick ?? senderLogin
-        let conversation = ensureDirectConversation(nick: displayNick, userID: nil, login: senderLogin)
-
-        var displayText = text
-        if isEncrypted {
-            // Try the host-scoped key first, then fall back to the legacy login-only
-            // slot for any keypair created before account-scoping was introduced.
-            let candidates: [Curve25519.KeyAgreement.PrivateKey] = [
-                keypairAccountID.flatMap { OfflineMessageKeyManager.shared.privateKey(forAccount: $0) },
-                currentLogin.flatMap { OfflineMessageKeyManager.shared.privateKey(forAccount: $0) }
-            ].compactMap { $0 }
-
-            if let decrypted = candidates.lazy.compactMap({
-                try? OfflineMessageCrypto.decrypt(blob: text, privateKey: $0)
-            }).first {
-                displayText = decrypted
-            } else {
-                displayText = "[Encrypted message — decryption key not available]"
-            }
-        }
-
-        conversation.messages.append(
-            MessageEvent(
-                id: UUID(),
-                senderNick: displayNick,
-                senderUserID: nil,
-                senderIcon: nil,
-                text: displayText,
-                date: date,
-                isFromCurrentUser: false,
-                attachments: []
-            )
-        )
-        conversation.unreadMessagesCount += 1
-        sortMessageConversations()
-        if selectedTab != .messages {
-            connectionController.updateNotificationsBadge()
-        }
-        persistMessages()
-    }
-
     func receiveOfflineUserList(login: String, nick: String?) {
         guard !offlineUsers.contains(where: { $0.login == login }) else { return }
         offlineUsers.append(OfflineUser(login: login, nick: nick))
@@ -1245,39 +1181,17 @@ final class ConnectionRuntime: Identifiable {
         guard !trimmed.isEmpty || !attachments.isEmpty else { return }
         guard conversation.kind == .direct else { return }
 
-        // If recipient is offline and we have their login, send as offline message
+        // Without a user ID from this session, only the login reliably identifies the recipient.
         if resolvedRecipientUserID(for: conversation) == nil,
            let login = conversation.participantLogin,
            hasPrivilege("wired.account.message.send_offline_messages") {
-
-            let offlineMsg = P7Message(withName: "wired.message.send_offline_message", spec: spec)
-            offlineMsg.addParameter(field: "wired.message.offline.recipient_login", value: login)
-
-            let keyRequest = P7Message(withName: "wired.user.get_public_key", spec: spec)
-            keyRequest.addParameter(field: "wired.message.offline.recipient_login", value: login)
-
-            guard let keyResponse = try? await send(keyRequest),
-                  let pubKeyData = keyResponse.data(forField: "wired.user.public_key"),
-                  !pubKeyData.isEmpty else {
+            guard attachments.isEmpty else {
                 throw WiredError(
-                    withTitle: "Offline Message",
-                    message: "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key."
+                    withTitle: NSLocalizedString("Offline Message", comment: ""),
+                    message: NSLocalizedString("Attachments can't be sent in an offline message. To send them, open a private message from the user list when this person is connected.", comment: "")
                 )
             }
-
-            guard let encryptedBlob = try? OfflineMessageCrypto.encrypt(
-                plaintext: trimmed,
-                recipientPublicKeyData: pubKeyData
-            ) else {
-                throw WiredError(withTitle: "Offline Message", message: "Failed to encrypt message.")
-            }
-
-            offlineMsg.addParameter(field: "wired.message.message", value: encryptedBlob)
-            offlineMsg.addParameter(field: "wired.message.offline.encrypted", value: true)
-
-            if let response = try await send(offlineMsg), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            try await sendOfflineMessage(trimmed, toLogin: login, nick: conversation.participantNick)
             appendOwnPrivateMessage(trimmed, to: conversation)
             return
         }
@@ -1415,7 +1329,7 @@ final class ConnectionRuntime: Identifiable {
             }
         }
 
-        if let nick = conversation.participantNick {
+        if conversation.participantLogin == nil, let nick = conversation.participantNick {
             return (chats + private_chats)
                 .flatMap(\.users)
                 .first(where: { $0.nick == nick })
@@ -1521,7 +1435,7 @@ final class ConnectionRuntime: Identifiable {
                     kind: .direct,
                     title: storedConversation.title,
                     participantNick: storedConversation.participantNick,
-                    participantUserID: storedConversation.participantUserID
+                    participantLogin: storedConversation.participantLogin
                 )
                 conversation.unreadMessagesCount = storedConversation.unreadMessagesCount
                 conversation.messages = storedConversation.messages
@@ -1585,9 +1499,10 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    private func persistMessages() {
-        guard let modelContext else { return }
-        guard let key = persistenceKey() else { return }
+    @discardableResult
+    private func persistMessages() -> Bool {
+        guard let modelContext else { return false }
+        guard let key = persistenceKey() else { return false }
 
         do {
             // --- Private conversations (upsert) ---
@@ -1607,6 +1522,7 @@ final class ConnectionRuntime: Identifiable {
                     existing.title = conversation.title
                     existing.participantNick = conversation.participantNick
                     existing.participantUserID = conversation.participantUserID
+                    existing.participantLogin = conversation.participantLogin
                     existing.unreadMessagesCount = conversation.unreadMessagesCount
                     existing.lastUpdatedAt = conversation.lastMessageDate ?? .distantPast
                     storedConversation = existing
@@ -1617,6 +1533,7 @@ final class ConnectionRuntime: Identifiable {
                         title: conversation.title,
                         participantNick: conversation.participantNick,
                         participantUserID: conversation.participantUserID,
+                        participantLogin: conversation.participantLogin,
                         unreadMessagesCount: conversation.unreadMessagesCount,
                         lastUpdatedAt: conversation.lastMessageDate ?? .distantPast
                     )
@@ -1702,8 +1619,10 @@ final class ConnectionRuntime: Identifiable {
             }
 
             try modelContext.save()
+            return true
         } catch {
             print("[Messages] save failed:", error)
+            return false
         }
     }
 
@@ -1944,7 +1863,7 @@ final class ConnectionRuntime: Identifiable {
             .first(where: { $0.id == userID })
     }
 
-    private func resolvedRecipientUserID(for conversation: MessageConversation) -> UInt32? {
+    func resolvedRecipientUserID(for conversation: MessageConversation) -> UInt32? {
         guard conversation.kind == .direct else { return nil }
         guard let nick = conversation.participantNick else { return nil }
 
@@ -1955,14 +1874,17 @@ final class ConnectionRuntime: Identifiable {
             return knownID
         }
 
-        if let user = (chats + private_chats)
-            .flatMap(\.users)
-            .first(where: { $0.nick == nick && $0.id != userID }) {
-            conversation.participantUserID = user.id
-            return user.id
-        }
+        // A conversation linked to an account must not go to someone who took the same nick.
+        guard conversation.participantLogin == nil else { return nil }
 
-        return nil
+        // The same person appears once per chat joined. If several people share the nick, do not guess.
+        let matches = Set((chats + private_chats)
+            .flatMap(\.users)
+            .filter { $0.nick == nick && $0.id != userID }
+            .map(\.id))
+        guard matches.count == 1, let match = matches.first else { return nil }
+        conversation.participantUserID = match
+        return match
     }
 
     // MARK: -
@@ -3467,3 +3389,153 @@ final class ConnectionRuntime: Identifiable {
     }
 }
 // swiftlint:enable type_body_length
+
+// MARK: - Offline Messages
+
+extension ConnectionRuntime {
+    func openOfflineMessageConversation(with offlineUser: OfflineUser) -> MessageConversation {
+        let conversation = ensureDirectConversation(
+            nick: offlineUser.nick,
+            userID: nil,
+            login: offlineUser.login
+        )
+        selectedMessageConversationID = conversation.id
+        selectedTab = .messages
+        resetUnreads(conversation)
+        persistMessages()
+        return conversation
+    }
+
+    func uploadPublicKey() async {
+        guard let accountID = keypairAccountID else { return }
+        // Without a saved key, messages would be encrypted for a key lost at the next launch.
+        guard let keyData = try? OfflineMessageKeyManager.shared
+            .loadOrCreateKeyPair(forAccount: accountID, legacyUsername: currentLogin)
+            .publicKey.rawRepresentation else {
+            print("[Messages] offline key unavailable: offline messages stay on the server")
+            return
+        }
+        let msg = P7Message(withName: "wired.user.set_public_key", spec: spec)
+        msg.addParameter(field: "wired.user.public_key", value: keyData)
+        _ = try? await send(msg)
+    }
+
+    /// Adds an offline message to its conversation. A message received twice is only added once.
+    ///
+    /// - Returns: Whether the message is new, and whether it is saved on this Mac.
+    @discardableResult
+    func receiveOfflineMessage(
+        id: UUID? = nil,
+        fromLogin senderLogin: String,
+        senderNick: String?,
+        text: String,
+        date: Date,
+        isEncrypted: Bool
+    ) -> (isNew: Bool, isSaved: Bool) {
+        if let id, messageConversations.contains(where: { $0.messages.contains { $0.id == id } }) {
+            return (false, persistMessages())
+        }
+
+        let displayNick = senderNick ?? senderLogin
+        let conversation = ensureDirectConversation(nick: displayNick, userID: nil, login: senderLogin)
+
+        conversation.messages.append(
+            MessageEvent(
+                id: id ?? UUID(),
+                senderNick: displayNick,
+                senderUserID: nil,
+                senderIcon: nil,
+                text: isEncrypted ? decryptOfflineMessage(text) : NSLocalizedString("⚠️ Not encrypted:", comment: "") + " " + text,
+                date: date,
+                isFromCurrentUser: false,
+                attachments: []
+            )
+        )
+        conversation.unreadMessagesCount += 1
+        sortMessageConversations()
+        if selectedTab != .messages {
+            connectionController.updateNotificationsBadge()
+        }
+        return (true, persistMessages())
+    }
+
+    private func decryptOfflineMessage(_ text: String) -> String {
+        // Try the host-scoped key first, then fall back to the legacy login-only
+        // slot for any keypair created before account-scoping was introduced.
+        let keys = [keypairAccountID, currentLogin]
+            .compactMap { $0 }
+            .compactMap { try? OfflineMessageKeyManager.shared.privateKey(forAccount: $0) }
+        return keys.lazy.compactMap { try? OfflineMessageCrypto.decrypt(blob: text, privateKey: $0) }.first
+            ?? NSLocalizedString("[Encrypted message — decryption key not available]", comment: "")
+    }
+
+    /// Tells the server that a message is saved on this Mac, so that it deletes its copy.
+    func confirmOfflineMessage(_ id: String) async {
+        guard serverSupports("wired.message.offline_received") else { return }
+        let message = P7Message(withName: "wired.message.offline_received", spec: spec)
+        message.addParameter(field: "wired.message.offline.id", value: id)
+        // On failure the server sends the message again at the next login: it is then ignored.
+        _ = try? await send(message)
+    }
+
+    private func serverSupports(_ messageName: String) -> Bool {
+        guard spec.messagesByName[messageName] != nil, let socket = connection?.socket else { return false }
+        return socket.peerKnows(messageNamed: messageName)
+    }
+
+    /// Encrypts `text` for each device of `login` and leaves it on the server.
+    fileprivate func sendOfflineMessage(_ text: String, toLogin login: String, nick: String?) async throws {
+        func failure(_ message: String) -> WiredError {
+            WiredError(withTitle: NSLocalizedString("Offline Message", comment: ""), message: message)
+        }
+
+        let supportsCopies = serverSupports("wired.message.send_offline_copies")
+        // An older server would show the encrypted text to a connected recipient.
+        let seemsConnected = (chats + private_chats).flatMap(\.users).contains { $0.nick == nick && $0.id != userID }
+        if !supportsCopies, seemsConnected {
+            throw failure(NSLocalizedString("This person seems to be connected. Open a private message from the user list.", comment: ""))
+        }
+
+        let keyRequest = P7Message(withName: "wired.user.get_public_key", spec: spec)
+        keyRequest.addParameter(field: "wired.message.offline.recipient_login", value: login)
+        let response = try await send(keyRequest)
+
+        var keys: [Data] = []
+        if supportsCopies {
+            keys = (response?.stringList(forField: "wired.user.public_keys") ?? []).compactMap { Data(base64Encoded: $0) }
+        } else if let key = response?.data(forField: "wired.user.public_key"), !key.isEmpty {
+            keys = [key]
+        }
+        guard !keys.isEmpty else {
+            throw failure(NSLocalizedString(
+                "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key.",
+                comment: ""
+            ))
+        }
+
+        let copies: [OfflineMessageCrypto.Copy]
+        do {
+            copies = try OfflineMessageCrypto.copies(of: text, for: keys)
+        } catch OfflineMessageCrypto.CryptoError.messageTooLong {
+            throw failure(NSLocalizedString("This message is too long to be sent offline.", comment: ""))
+        } catch {
+            throw failure(NSLocalizedString("Failed to encrypt message.", comment: ""))
+        }
+
+        let message: P7Message
+        if supportsCopies {
+            message = P7Message(withName: "wired.message.send_offline_copies", spec: spec)
+            message.addParameter(field: "wired.message.offline.recipient_keys", value: copies.map { $0.key.base64EncodedString() })
+            message.addParameter(field: "wired.message.offline.bodies", value: copies.map(\.body))
+        } else {
+            message = P7Message(withName: "wired.message.send_offline_message", spec: spec)
+            message.addParameter(field: "wired.message.message", value: copies[0].body)
+            message.addParameter(field: "wired.message.offline.encrypted", value: true)
+        }
+        message.addParameter(field: "wired.message.offline.recipient_login", value: login)
+
+        if let response = try await send(message), response.name == "wired.error" {
+            throw WiredError(message: response)
+        }
+    }
+}

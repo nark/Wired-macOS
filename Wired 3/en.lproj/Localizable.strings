@@ -716,3 +716,13 @@
 "A link asks to download “%@” from the connected server." = "A link asks to download “%@” from the connected server.";
 "A link asks to connect to %@ as “%@” and to download “%@”." = "A link asks to connect to %@ as “%@” and to download “%@”.";
 "A link asks to connect to %@ as “%@”." = "A link asks to connect to %@ as “%@”.";
+
+/* Offline messages */
+"⚠️ Not encrypted:" = "⚠️ Not encrypted:";
+"[Encrypted message — decryption key not available]" = "[Encrypted message — decryption key not available]";
+"Offline Message" = "Offline Message";
+"Attachments can't be sent in an offline message. To send them, open a private message from the user list when this person is connected." = "Attachments can't be sent in an offline message. To send them, open a private message from the user list when this person is connected.";
+"This person seems to be connected. Open a private message from the user list." = "This person seems to be connected. Open a private message from the user list.";
+"This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key." = "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key.";
+"This message is too long to be sent offline." = "This message is too long to be sent offline.";
+"Failed to encrypt message." = "Failed to encrypt message.";
