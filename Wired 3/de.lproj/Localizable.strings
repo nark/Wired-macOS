@@ -738,3 +738,5 @@
 "%lld users online" = "%lld Benutzer online";
 "No Server Selected" = "Kein Server ausgewählt";
 "Choose a server in the rail, or open a new connection." = "Wählen Sie einen Server in der Leiste oder öffnen Sie eine neue Verbindung.";
+"Next Server" = "Nächster Server";
+"Previous Server" = "Vorheriger Server";

@@ -302,6 +302,11 @@ struct MainView: View {
             .onChange(of: connectionController.presentChangePassword) { _, _ in
                 claimPasswordChangeIfNeeded()
             }
+            .onChange(of: connectionController.railStepRequest) { _, step in
+                guard let step, isFrontWindow || !connectionController.hasFrontMainWindow() else { return }
+                connectionController.railStepRequest = nil
+                stepAlongRail(by: step)
+            }
             .onChange(of: knownConnectionIDs) { _, _ in
                 dropStaleSelection()
             }
@@ -1498,6 +1503,17 @@ extension MainView {
                 Color.clear.frame(width: 1, height: 28).accessibilityHidden(true)
             }
         }
+    }
+
+    /// The next or previous server of the rail, going round at the ends.
+    private func stepAlongRail(by step: Int) {
+        let ids = orderedBookmarks.map(\.id) + connectionController.temporaryConnections.map(\.id)
+        guard !ids.isEmpty else { return }
+        guard let current = windowConnectionID, let index = ids.firstIndex(of: current) else {
+            selectConnection(step > 0 ? ids[0] : ids[ids.count - 1])
+            return
+        }
+        selectConnection(ids[((index + step) % ids.count + ids.count) % ids.count])
     }
 
     /// The height a lens takes in the rail, spacing included.

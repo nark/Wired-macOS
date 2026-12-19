@@ -402,6 +402,9 @@ final class ConnectionController {
         shownConnectionByWindow[ObjectIdentifier(window)] = (WeakWindowBox(window: window), connectionID)
     }
 
+    /// Asked from the menu: the window in front moves this many places along its rail.
+    var railStepRequest: Int?
+
     private var lastColumnPick: (connectionID: UUID, section: MainTab, time: Date)?
 
     /// A window's column was used to pick a section: other windows must not follow it.

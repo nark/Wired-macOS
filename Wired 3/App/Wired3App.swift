@@ -238,6 +238,19 @@ private struct MainAppCommands: Commands {
             .disabled(controller.activeConnectionID == nil)
 
             Divider()
+
+            Button("Next Server") {
+                controller.railStepRequest = 1
+            }
+            .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+
+            Button("Previous Server") {
+                controller.railStepRequest = -1
+            }
+            .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+
+
+            Divider()
         }
 
         CommandMenu("Find") {

@@ -741,3 +741,5 @@
 "%lld users online" = "%lld users online";
 "No Server Selected" = "No Server Selected";
 "Choose a server in the rail, or open a new connection." = "Choose a server in the rail, or open a new connection.";
+"Next Server" = "Next Server";
+"Previous Server" = "Previous Server";
