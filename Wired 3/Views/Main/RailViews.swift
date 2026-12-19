@@ -191,19 +191,20 @@ struct ServerLens: View {
             .opacity(status == .idle ? 0.72 : 1)
         }
         .frame(width: 52, height: 52)
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: .bottomTrailing) {
+            // One mark for both: the state of the connection, which grows into
+            // the count of what is unread.
             if unread > 0 {
                 Text(unread > 99 ? "99+" : "\(unread)")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 11, weight: .bold).monospacedDigit())
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5)
-                    .padding(.vertical, 1.5)
+                    .frame(minWidth: 19, minHeight: 19)
                     .background(Capsule().fill(.red))
-                    .offset(x: 3, y: 0)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if let color = status.color {
+                    .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
+                    .offset(x: 3, y: 1)
+                    .transition(.scale.combined(with: .opacity))
+            } else if let color = status.color {
                 Circle()
                     .fill(color)
                     .frame(width: 10, height: 10)
@@ -211,9 +212,11 @@ struct ServerLens: View {
                     .offset(x: -4, y: -4)
             }
         }
+        .animation(.snappy(duration: 0.2), value: unread)
         .contentShape(Circle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
+        .accessibilityValue(unread > 0 ? Text("\(unread) unread") : Text(""))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 

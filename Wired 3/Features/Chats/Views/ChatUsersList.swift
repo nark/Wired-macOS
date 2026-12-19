@@ -48,6 +48,7 @@ struct ChatUsersList: View {
     @Environment(ConnectionRuntime.self) private var runtime
     @State private var selectedOnlineID: UInt32?
     @State private var selectedOfflineLogin: String?
+    @State private var infosAskedHere = false
     @State private var moderationSheet: UserModerationSheet?
     @State private var moderationError: Error?
 
@@ -137,7 +138,14 @@ struct ChatUsersList: View {
             }
 #endif
         }
-        .popover(isPresented: $runtime.showInfos) {
+        .popover(isPresented: Binding(
+            // Only the window where the infos were asked for shows them.
+            get: { runtime.showInfos && infosAskedHere },
+            set: { shown in
+                runtime.showInfos = shown
+                if !shown { infosAskedHere = false }
+            }
+        )) {
             if let user = chat.users.first(where: { u in u.id == Int(runtime.showInfosUserID) }) {
                 UserInfosView(user: user)
                     .environment(runtime)
@@ -188,6 +196,7 @@ struct ChatUsersList: View {
 
                 Button("Get Infos") {
                     guard let user else { return }
+                    infosAskedHere = true
                     runtime.getUserInfo(user.id)
                 }
                 .disabled(!runtime.hasPrivilege("wired.account.user.get_info") || user == nil)

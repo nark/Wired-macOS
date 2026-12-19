@@ -480,6 +480,16 @@ final class ConnectionController {
     }
 #endif
 
+    /// True when the app is in front and its front window shows this connection.
+    @MainActor
+    func isBeingLookedAt(_ connectionID: UUID) -> Bool {
+#if os(macOS)
+        return NSApp.isActive && isShownInForegroundWindow(connectionID)
+#else
+        return activeConnectionID == connectionID
+#endif
+    }
+
     @MainActor
     private func shouldIncrementUnreadForChatMessage(in runtime: ConnectionRuntime, chatID: UInt32) -> Bool {
 #if os(macOS)

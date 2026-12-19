@@ -1486,6 +1486,20 @@ extension MainView {
         }
     }
 
+    @ToolbarContentBuilder
+    private var constantToolbarItem: some ToolbarContent {
+        if #available(macOS 26.0, *) {
+            ToolbarItem(placement: .automatic) {
+                Color.clear.frame(width: 1, height: 28).accessibilityHidden(true)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .automatic) {
+                Color.clear.frame(width: 1, height: 28).accessibilityHidden(true)
+            }
+        }
+    }
+
     /// The height a lens takes in the rail, spacing included.
     private static let railSlot: CGFloat = 58
 
@@ -1571,6 +1585,11 @@ extension MainView {
         )
         .background(WindowGround(tint: windowTint).ignoresSafeArea())
         .toolbarBackground(.hidden, for: .windowToolbar)
+        .toolbar {
+            // Always one item: without any, the window loses its toolbar on pages that
+            // have no search field and the title bar changes height from page to page.
+            constantToolbarItem
+        }
         .sheet(item: $editedBookmark) { bookmark in
             BookmarkFormView(bookmark: bookmark)
                 .id(bookmark.id)

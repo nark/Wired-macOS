@@ -1390,7 +1390,10 @@ final class ConnectionRuntime: Identifiable {
             )
         )
 
+        // Read at once only if the conversation is open in a window the user is looking at:
+        // the server may not be the one on screen.
         let isSelected = selectedTab == .messages && selectedMessageConversationID == conversation.id
+            && connectionController.isBeingLookedAt(id)
         if !isSelected {
             conversation.unreadMessagesCount += 1
         }
