@@ -79,6 +79,7 @@ struct MainView: View {
     @State private var showingCollapsedSections = false
     @State private var draggedRailID: UUID?
     @State private var railDragStartIndex = 0
+    @State private var showingTransfers = false
     @State private var selectionStore = WindowSelectionsStore()
     @State private var frontToken = 0
     @State private var disconnectRequestID: UUID?
@@ -265,6 +266,7 @@ struct MainView: View {
                 listSelection = windowConnectionID.map(SidebarSelection.connection)
                 connectionController.activeConnectionID = windowConnectionID
             }
+#if os(iOS)
             .onChange(of: activeTransfersCount) { oldValue, newValue in
                 guard newValue > oldValue else { return }
                 guard !isTransfersVisible else { return }
@@ -274,6 +276,7 @@ struct MainView: View {
                     transfersHeight = max(lastTransfersHeight, 200)
                 }
             }
+#endif
             .onChange(of: connectionController.requestedSelectionID) { _, newValue in
                 _ = newValue
                 consumePendingSelectionIfNeeded()
@@ -329,16 +332,8 @@ struct MainView: View {
     @ViewBuilder
     private var rootContent: some View {
         #if os(macOS)
-        VSplitView {
-            mainContent
-
-            transfersPanel
-                .frame(
-                    minHeight: isTransfersVisible ? 200 : 0,
-                    maxHeight: isTransfersVisible ? .infinity : 0
-                )
-                .animation(.smooth, value: isTransfersVisible)
-        }
+        // Transfers are shown from the rail and in their own window, not under the page.
+        mainContent
         #else
         VStack(spacing: 0) {
             mainContent
@@ -1700,13 +1695,17 @@ extension MainView {
 
             Spacer(minLength: 0)
 
-            RailButton(
-                systemImage: "arrow.up.arrow.down",
-                help: isTransfersVisible ? "Hide Transfers" : "Show Transfers",
-                badge: activeTransfersCount,
-                isOn: isTransfersVisible
+            TransfersRailButton(
+                activeCount: activeTransfersCount,
+                fraction: transfers.activeFraction,
+                isOn: showingTransfers
             ) {
-                toggleTransfers()
+                showingTransfers.toggle()
+            }
+            .popover(isPresented: $showingTransfers, arrowEdge: .trailing) {
+                TransfersPopoverView { showingTransfers = false }
+                    .environment(connectionController)
+                    .environmentObject(transfers)
             }
 
             Menu {

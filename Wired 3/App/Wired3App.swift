@@ -1032,6 +1032,19 @@ struct Wired3App: App {
         }
         .modelContainer(sharedModelContainer)
 
+        // The full table of transfers. One for the whole app: transfers belong to no window.
+        Window("Transfers", id: "transfers") {
+            TransfersView()
+                .environment(controller)
+                .environment(errorLogStore)
+                .environment(errorToastCenter)
+                .environmentObject(transfers)
+                .frame(minWidth: 460, minHeight: 240)
+        }
+        .modelContainer(sharedModelContainer)
+        .defaultSize(width: 640, height: 380)
+        .keyboardShortcut("l", modifiers: [.command, .option])
+
         Window("Settings", id: "settings") {
             SettingsView()
         }
