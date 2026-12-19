@@ -455,6 +455,7 @@
 "Delete Bookmark" = "Supprimer le marque-page";
 "Delete Tracker" = "Supprimer l'annuaire";
 "Show Transfers" = "Afficher les transferts";
+"Hide Transfers" = "Masquer les transferts";
 
 /* ── Changement de mot de passe ── */
 "New password" = "Nouveau mot de passe";

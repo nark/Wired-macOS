@@ -682,6 +682,7 @@ private final class OverlayInfoView: NSView {
 @MainActor
 @Observable
 final class ErrorLogStore {
+    @ObservationIgnored private var lastRecorded: (fingerprint: String, time: Date)?
     private var modelContext: ModelContext?
     private let defaults = UserDefaults.standard
     private let retentionKey = "ErrorLogRetentionDays"
@@ -701,6 +702,13 @@ final class ErrorLogStore {
         guard let modelContext else { return }
 
         let entry = presentableError(from: error)
+
+        // Two windows on the same server report the same error: keep one line.
+        let fingerprint = "\(source)|\(connectionID?.uuidString ?? "")|\(entry.title)|\(entry.message)"
+        if let last = lastRecorded, last.fingerprint == fingerprint, Date().timeIntervalSince(last.time) < 1 {
+            return
+        }
+        lastRecorded = (fingerprint, Date())
         let row = ErrorLogEntry(
             source: source,
             serverName: serverName ?? "Unknown server",

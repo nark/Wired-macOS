@@ -1710,7 +1710,7 @@ extension MainView {
 
             RailButton(
                 systemImage: "arrow.up.arrow.down",
-                help: "Show Transfers",
+                help: isTransfersVisible ? "Hide Transfers" : "Show Transfers",
                 badge: activeTransfersCount,
                 isOn: isTransfersVisible
             ) {

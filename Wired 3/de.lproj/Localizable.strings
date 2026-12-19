@@ -454,6 +454,7 @@
 "Delete Bookmark" = "Lesezeichen löschen";
 "Delete Tracker" = "Tracker löschen";
 "Show Transfers" = "Übertragungen anzeigen";
+"Hide Transfers" = "Übertragungen ausblenden";
 
 /* ── Passwort ändern ── */
 "New password" = "Neues Passwort";
