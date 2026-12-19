@@ -3456,7 +3456,7 @@ extension ConnectionRuntime {
         )
         conversation.unreadMessagesCount += 1
         sortMessageConversations()
-        if selectedTab != .messages {
+        if selectedTab != .messages || !connectionController.isBeingLookedAt(self.id) {
             connectionController.updateNotificationsBadge()
         }
         return (true, persistMessages())

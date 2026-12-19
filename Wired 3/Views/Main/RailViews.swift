@@ -188,7 +188,7 @@ struct ServerLens: View {
             }
             .frame(width: 40, height: 40)
             .clipShape(Circle())
-            .opacity(status == .idle ? 0.72 : 1)
+            .opacity(status == .idle || status == .issue ? 0.72 : 1)
         }
         .frame(width: 52, height: 52)
         .overlay(alignment: .bottomTrailing) {
@@ -210,6 +210,16 @@ struct ServerLens: View {
                     .frame(width: 10, height: 10)
                     .overlay(Circle().strokeBorder(.white, lineWidth: 2))
                     .offset(x: -4, y: -4)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            // With a count in place of the mark, trouble on the connection must still show.
+            if unread > 0, status == .busy || status == .issue, let color = status.color {
+                Circle()
+                    .fill(color)
+                    .frame(width: 10, height: 10)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .offset(x: -4, y: 4)
             }
         }
         .animation(.snappy(duration: 0.2), value: unread)

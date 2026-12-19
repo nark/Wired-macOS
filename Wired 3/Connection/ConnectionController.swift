@@ -405,6 +405,9 @@ final class ConnectionController {
     /// Asked from the menu: the window in front moves this many places along its rail.
     var railStepRequest: Int?
 
+    /// Counts the requests, from the menu, to show or hide the column of sections.
+    var sectionColumnToggleRequest = 0
+
     private var lastColumnPick: (connectionID: UUID, section: MainTab, time: Date)?
 
     /// A window's column was used to pick a section: other windows must not follow it.
@@ -482,6 +485,16 @@ final class ConnectionController {
         }
     }
 #endif
+
+    /// True when some main window, in front or not, shows this connection.
+    @MainActor
+    func isShownInAWindow(_ connectionID: UUID) -> Bool {
+#if os(macOS)
+        return !windows(showing: connectionID).isEmpty
+#else
+        return activeConnectionID == connectionID
+#endif
+    }
 
     /// True when the app is in front and its front window shows this connection.
     @MainActor
@@ -682,7 +695,9 @@ final class ConnectionController {
     func presentNewConnection(prefill: NewConnectionDraft = NewConnectionDraft()) {
         #if os(macOS)
         if presentedNewConnectionWindowNumber == nil {
-            presentedNewConnectionWindowNumber = NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber
+            // A main window only: Settings or the Error Log cannot show the sheet.
+            // With none open, the next main window to appear takes it.
+            presentedNewConnectionWindowNumber = MainActor.assumeIsolated { frontMainWindowNumber() }
         }
         #endif
         presentedNewConnection = prefill
@@ -1916,7 +1931,8 @@ final class ConnectionController {
                     if let sid = senderUserID, sid == runtime.userID, runtime.userID != 0 { return }
                     runtime.receiveBroadcastMessage(from: senderUserID ?? 0, text: body)
 
-                    if runtime.selectedTab != .messages {
+                    // Announced unless the user is reading the messages of that very server.
+                    if runtime.selectedTab != .messages || !self.isBeingLookedAt(runtime.id) {
                         let resolvedSenderID = senderUserID ?? 0
                         let nick =
                             runtime.messageConversations

@@ -71,7 +71,7 @@ struct MainView: View {
     @State private var windowNumber: Int?
     @State private var filesViewModels = FilesViewModelStore()
 #if os(macOS)
-    @State private var isSectionColumnVisible = true
+    @AppStorage("RailSectionColumnVisible") private var isSectionColumnVisible = true
     @State private var isWindowNarrow = false
     /// The section this window shows for each server. Other windows may show another one.
     @State private var sectionByConnection: [UUID: MainTab] = [:]
@@ -147,6 +147,8 @@ struct MainView: View {
 #if os(macOS)
                 if let presenterWindowNumber = connectionController.presentedNewConnectionWindowNumber {
                     guard presenterWindowNumber == windowNumber else { return nil }
+                } else {
+                    guard isFrontWindow else { return nil }
                 }
 #endif
                 return draft
@@ -302,8 +304,12 @@ struct MainView: View {
             .onChange(of: connectionController.presentChangePassword) { _, _ in
                 claimPasswordChangeIfNeeded()
             }
+            .onChange(of: connectionController.sectionColumnToggleRequest) { _, _ in
+                guard isFrontWindow else { return }
+                withAnimation(.snappy(duration: 0.22)) { isSectionColumnVisible.toggle() }
+            }
             .onChange(of: connectionController.railStepRequest) { _, step in
-                guard let step, isFrontWindow || !connectionController.hasFrontMainWindow() else { return }
+                guard let step, isFrontWindow else { return }
                 connectionController.railStepRequest = nil
                 stepAlongRail(by: step)
             }
@@ -1101,8 +1107,9 @@ struct MainView: View {
 
 #if os(macOS)
     private var isFrontWindow: Bool {
+        // Among main windows only: a panel, Settings or a popover in front changes nothing.
         guard let windowNumber else { return false }
-        return windowNumber == (NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber)
+        return windowNumber == connectionController.frontMainWindowNumber()
     }
 
     /// What the window in front shows is what the connection counts as seen.
@@ -1568,7 +1575,7 @@ extension MainView {
     }
 
     /// Below this width the column of sections gives its room to the content.
-    private static let widthForSectionColumn: CGFloat = 1060
+    private static let widthForSectionColumn: CGFloat = 1100
 
     private var showsSectionColumn: Bool {
         isSectionColumnVisible && !isWindowNarrow
@@ -1601,6 +1608,15 @@ extension MainView {
         )
         .background(WindowGround(tint: windowTint).ignoresSafeArea())
         .toolbarBackground(.hidden, for: .windowToolbar)
+        .background(
+            // Servers no window shows: their errors and notices must still reach the user.
+            ForEach(knownConnectionIDs.filter { $0 != windowConnectionID }, id: \.self) { id in
+                if let runtime = connectionController.runtime(for: id),
+                   !connectionController.isShownInAWindow(id) {
+                    BackgroundServerWatcher(runtime: runtime, serverName: connectionName(for: id))
+                }
+            }
+        )
         .toolbar {
             // Always one item: without any, the window loses its toolbar on pages that
             // have no search field and the title bar changes height from page to page.
@@ -1865,6 +1881,7 @@ extension MainView {
                         connectionController.presentChangePasswordWindowNumber = windowNumber
                         connectionController.presentChangePassword = id
                     }
+                    .disabled(!runtime.hasPrivilege("wired.account.account.change_password"))
                 }
 
                 Divider()
@@ -2122,3 +2139,44 @@ private struct TrackerServerInfoView: View {
         .formStyle(.grouped)
     }
 }
+
+#if os(macOS)
+/// Stands for a connected server that no window shows: reports its errors, and says when
+/// it was left, kicked or invited, which only the page of that server would otherwise tell.
+private struct BackgroundServerWatcher: View {
+    @Environment(ErrorToastCenter.self) private var errorToastCenter
+    @Bindable var runtime: ConnectionRuntime
+    let serverName: String
+
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .errorAlert(
+                error: $runtime.lastError,
+                source: "Connection",
+                serverName: serverName,
+                connectionID: runtime.id
+            )
+            .onChange(of: runtime.moderationNotice?.id, initial: true) { _, _ in
+                // The alert itself waits on the page of that server.
+                guard let notice = runtime.moderationNotice else { return }
+                errorToastCenter.present(ErrorToastPayload(
+                    kind: .info, title: notice.title, message: notice.message,
+                    source: "Connection", serverName: serverName
+                ))
+            }
+            .onChange(of: runtime.pendingChatInvitation, initial: true) { _, invitation in
+                guard let invitation else { return }
+                let who = invitation.inviterNick ?? ""
+                errorToastCenter.present(ErrorToastPayload(
+                    kind: .info,
+                    title: NSLocalizedString("Private Chat Invitation", comment: ""),
+                    message: who.isEmpty
+                        ? NSLocalizedString("You were invited to a private chat.", comment: "")
+                        : String(format: NSLocalizedString("%@ invited you to a private chat.", comment: ""), who),
+                    source: "Chat", serverName: serverName
+                ))
+            }
+    }
+}
+#endif

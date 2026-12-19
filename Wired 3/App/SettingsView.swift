@@ -208,7 +208,7 @@ struct GeneralSettingsView: View {
 
             #if os(macOS)
             Section("Behavior") {
-                Toggle("Check for active connections before closing",
+                Toggle("Check for active connections before quitting",
                        isOn: $checkActiveConnectionsBeforeClosingWindowTab)
             }
             #endif

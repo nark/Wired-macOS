@@ -743,3 +743,6 @@
 "Choose a server in the rail, or open a new connection." = "Choose a server in the rail, or open a new connection.";
 "Next Server" = "Next Server";
 "Previous Server" = "Previous Server";
+"Show or Hide Sections" = "Show or Hide Sections";
+"Check for active connections before quitting" = "Check for active connections before quitting";
+"%@ invited you to a private chat." = "%@ invited you to a private chat.";

@@ -68,7 +68,7 @@ struct ServerSettingsView: View {
         #if os(macOS)
         HSplitView {
             categorySidebar
-            .frame(minWidth: 180, idealWidth: 210, maxWidth: 260)
+            .frame(minWidth: 150, idealWidth: 210, maxWidth: 260)
 
             detailContent
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

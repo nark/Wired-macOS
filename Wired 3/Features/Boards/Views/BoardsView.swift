@@ -627,13 +627,13 @@ struct BoardsView: View {
         #if os(macOS)
         HSplitView {
             boardsList
-                .frame(minWidth: 220, idealWidth: 260, maxWidth: 320)
+                .frame(minWidth: 190, idealWidth: 260, maxWidth: 320)
                 .searchable(text: $searchText)
                 .wiredSearchFieldFocus()
 
             HSplitView {
                 threadsList
-                    .frame(minWidth: 280, idealWidth: 360, maxWidth: 520)
+                    .frame(minWidth: 240, idealWidth: 360, maxWidth: 520)
 
                 postsDetail
                     .frame(minWidth: 320, idealWidth: 520, maxWidth: .infinity)

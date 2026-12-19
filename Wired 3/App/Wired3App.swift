@@ -239,6 +239,11 @@ private struct MainAppCommands: Commands {
 
             Divider()
 
+            Button("Show or Hide Sections") {
+                controller.sectionColumnToggleRequest += 1
+            }
+            .keyboardShortcut("s", modifiers: [.command, .control])
+
             Button("Next Server") {
                 controller.railStepRequest = 1
             }
@@ -302,6 +307,9 @@ private struct MainAppCommands: Commands {
                         Button(item.name) {
                             controller.requestedSelectionOpensWindow = false
                             controller.requestedSelectionID = item.id
+                            if controller.frontMainWindowNumber() == nil {
+                                openWindow(id: "main")
+                            }
                             controller.connectBookmark(withID: item.id)
                         }
                     }

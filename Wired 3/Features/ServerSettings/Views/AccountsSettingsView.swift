@@ -861,10 +861,10 @@ struct AccountsSettingsView: View {
         #if os(macOS)
         HSplitView {
             accountSidebar
-            .frame(minWidth: 230, idealWidth: 260, maxWidth: 320, maxHeight: .infinity, alignment: .topLeading)
+            .frame(minWidth: 222, idealWidth: 260, maxWidth: 320, maxHeight: .infinity, alignment: .topLeading)
 
             detailView
-                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(minWidth: 390, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .layoutPriority(1)
         }
         #else
