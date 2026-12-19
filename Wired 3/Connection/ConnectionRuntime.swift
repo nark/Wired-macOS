@@ -1181,6 +1181,10 @@ final class ConnectionRuntime: Identifiable {
         guard !trimmed.isEmpty || !attachments.isEmpty else { return }
         guard conversation.kind == .direct else { return }
 
+        if let onlineID = resolvedRecipientUserID(for: conversation) {
+            learnAccount(of: onlineID, for: conversation)
+        }
+
         // Without a user ID from this session, only the login reliably identifies the recipient.
         if resolvedRecipientUserID(for: conversation) == nil,
            let login = conversation.participantLogin,
@@ -1251,6 +1255,39 @@ final class ConnectionRuntime: Identifiable {
         appendOwnMessage(trimmed, to: conversation, isBroadcast: true)
     }
 
+    /// Finds out, while the person is connected, which account a conversation is with, so
+    /// that it can go on as offline messages once they leave. A nick alone proves nothing,
+    /// so the account is asked from the server for this very session.
+    func learnAccount(of userID: UInt32, for conversation: MessageConversation) {
+        guard conversation.kind == .direct, conversation.participantLogin == nil else { return }
+        guard hasPrivilege("wired.account.user.get_info"),
+              hasPrivilege("wired.account.message.send_offline_messages") else { return }
+
+        Task { @MainActor in
+            await refreshUserInfo(userID, silent: true)
+            guard conversation.participantLogin == nil,
+                  conversation.participantUserID == userID,
+                  let login = onlineUser(withID: userID)?.login, !login.isEmpty else { return }
+            // The guest account is shared by everyone who has none: it identifies nobody.
+            guard login.caseInsensitiveCompare("guest") != .orderedSame else { return }
+            // Another conversation is already linked to that account (opened from the list of
+            // absent users, for example): it is the same person, so the two become one.
+            if let other = messageConversations.first(where: {
+                $0.id != conversation.id && $0.kind == .direct && $0.participantLogin == login
+            }) {
+                conversation.messages = (other.messages + conversation.messages).sorted { $0.date < $1.date }
+                conversation.unreadMessagesCount += other.unreadMessagesCount
+                let wasSelected = selectedMessageConversationID == other.id
+                messageConversations.removeAll { $0.id == other.id }
+                if wasSelected { selectedMessageConversationID = conversation.id }
+            }
+            conversation.participantLogin = login
+            sortMessageConversations()
+            connectionController.updateNotificationsBadge()
+            persistMessages()
+        }
+    }
+
     func receivePrivateMessage(from userID: UInt32, text: String, attachments: [ChatAttachmentDescriptor] = []) {
         let sender = onlineUser(withID: userID)
         let nick = sender?.nick ?? "User #\(userID)"
@@ -1259,6 +1296,7 @@ final class ConnectionRuntime: Identifiable {
             nick: nick,
             userID: userID
         )
+        learnAccount(of: userID, for: conversation)
         appendIncomingMessage(
             text,
             fromNick: nick,
@@ -1913,7 +1951,7 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    func refreshUserInfo(_ userID: UInt32, openPopover: Bool = false) async {
+    func refreshUserInfo(_ userID: UInt32, openPopover: Bool = false, silent: Bool = false) async {
         let message = P7Message(withName: "wired.user.get_info", spec: spec)
         message.addParameter(field: "wired.user.id", value: userID)
 
@@ -1925,7 +1963,7 @@ final class ConnectionRuntime: Identifiable {
                 }
             }
         } catch let error {
-            lastError = error
+            if !silent { lastError = error }
         }
     }
 

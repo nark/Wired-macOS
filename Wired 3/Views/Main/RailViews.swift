@@ -202,7 +202,7 @@ struct ServerLens: View {
                     .frame(minWidth: 19, minHeight: 19)
                     .background(Capsule().fill(.red))
                     .overlay(Capsule().strokeBorder(.white, lineWidth: 2))
-                    .offset(x: 3, y: 1)
+                    .offset(x: 6, y: 2)
                     .transition(.scale.combined(with: .opacity))
             } else if let color = status.color {
                 Circle()

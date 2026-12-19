@@ -1541,6 +1541,7 @@ extension MainView {
     var railMainContent: some View {
         HStack(spacing: 0) {
             serverRail
+                .zIndex(1)
 
             if showsSectionColumn, let id = windowConnectionID,
                bookmark(for: id) != nil || temporaryConnection(for: id) != nil {
@@ -1694,6 +1695,8 @@ extension MainView {
                 }
                 .padding(.vertical, 2)
             }
+            // A badge may hang over the edge of the rail.
+            .scrollClipDisabled()
 
             Spacer(minLength: 0)
 

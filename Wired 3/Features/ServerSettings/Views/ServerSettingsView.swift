@@ -486,7 +486,8 @@ private struct MonitorUserRowView: View {
 
     private var nickColor: Color {
         switch user.color {
-        case 0: return .black
+        // "Black" is the protocol's default colour: the text colour of the theme, readable in dark mode.
+        case 0: return .primary
         case 1: return .red
         case 2: return .orange
         case 3: return .green
