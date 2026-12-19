@@ -174,7 +174,7 @@ private struct MainAppCommands: Commands {
                     Image(systemName: "text.bubble")
                 }
             }
-            .keyboardShortcut("c", modifiers: [.option])
+            .keyboardShortcut("1", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Button {
@@ -188,7 +188,7 @@ private struct MainAppCommands: Commands {
                     Image(systemName: "ellipsis.message")
                 }
             }
-            .keyboardShortcut("m", modifiers: [.option])
+            .keyboardShortcut("2", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Button {
@@ -202,7 +202,7 @@ private struct MainAppCommands: Commands {
                     Image(systemName: "newspaper")
                 }
             }
-            .keyboardShortcut("b", modifiers: [.option])
+            .keyboardShortcut("3", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Button {
@@ -216,7 +216,7 @@ private struct MainAppCommands: Commands {
                     Image(systemName: "folder")
                 }
             }
-            .keyboardShortcut("f", modifiers: [.option])
+            .keyboardShortcut("4", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Button {
@@ -230,7 +230,7 @@ private struct MainAppCommands: Commands {
                     Image(systemName: "gear")
                 }
             }
-            .keyboardShortcut("s", modifiers: [.option])
+            .keyboardShortcut("5", modifiers: [.command])
             .disabled(controller.activeConnectionID == nil)
 
             Divider()

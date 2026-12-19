@@ -20,6 +20,8 @@ struct TabsView: View {
     @Environment(ConnectionController.self) private var connectionController
     @EnvironmentObject private var transfers: TransferManager
     @ObservedObject var filesViewModel: FilesViewModel
+    /// The section the window shows for this server.
+    var selectedTab: MainTab = .chats
 
     let connectionID: UUID
     let connectionName: String
@@ -52,7 +54,7 @@ struct TabsView: View {
                 VStack {
                     if runtime.status == .connected {
                         if runtime.joined {
-                            switch runtime.selectedTab {
+                            switch selectedTab {
                             case .chats:
                                 ChatsView()
                                     .environment(connectionController)

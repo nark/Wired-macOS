@@ -399,6 +399,9 @@ struct TransfersView: View {
 
             if let runtime = connectionController.runtime(for: connectionID) {
                 runtime.selectedTab = .files
+                // The window in front shows that server.
+                connectionController.requestedSelectionOpensWindow = false
+                connectionController.requestedSelectionID = connectionID
             }
 
             NotificationCenter.default.post(

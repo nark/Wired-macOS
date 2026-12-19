@@ -73,6 +73,8 @@ struct MainView: View {
 #if os(macOS)
     @State private var isSectionColumnVisible = true
     @State private var isWindowNarrow = false
+    /// The section this window shows for each server. Other windows may show another one.
+    @State private var sectionByConnection: [UUID: MainTab] = [:]
     @State private var showingTrackers = false
     @State private var showingCollapsedSections = false
     @State private var draggedRailID: UUID?
@@ -220,6 +222,7 @@ struct MainView: View {
                         } else {
                             restoreWindowConnectionIfNeeded()
                         }
+                        publishWindowSection()
                         consumePendingSelectionIfNeeded()
                     },
                     onWindowChanged: { window in
@@ -274,7 +277,16 @@ struct MainView: View {
             }
             .onChange(of: windowConnectionID) { _, newValue in
                 connectionController.activeConnectionID = newValue
+#if os(macOS)
+                publishWindowSection()
+#endif
             }
+#if os(macOS)
+            .onChange(of: windowRuntime?.selectedTab) { _, newValue in
+                guard let newValue, let id = windowConnectionID else { return }
+                adoptRequestedSection(newValue, for: id)
+            }
+#endif
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 
@@ -754,6 +766,7 @@ struct MainView: View {
             if let bookmark = bookmark(for: connectionID) {
                 TabsView(
                     filesViewModel: filesViewModels.model(for: bookmark.id),
+                    selectedTab: windowSection(for: bookmark.id),
                     connectionID: bookmark.id,
                     connectionName: bookmark.name,
                     bookmark: bookmark
@@ -764,6 +777,7 @@ struct MainView: View {
             } else if let temporary = temporaryConnection(for: connectionID) {
                 TabsView(
                     filesViewModel: filesViewModels.model(for: temporary.id),
+                    selectedTab: windowSection(for: temporary.id),
                     connectionID: temporary.id,
                     connectionName: temporary.name,
                     bookmark: nil
@@ -1019,6 +1033,39 @@ struct MainView: View {
         guard let id else { return nil }
         return connectionController.temporaryConnection(for: id)
     }
+
+    /// The section this window shows for a server: its own choice, else the last one used.
+    private func windowSection(for id: UUID) -> MainTab {
+#if os(macOS)
+        if let section = sectionByConnection[id] { return section }
+#endif
+        return connectionController.runtime(for: id)?.selectedTab ?? .chats
+    }
+
+#if os(macOS)
+    private var isFrontWindow: Bool {
+        guard let windowNumber else { return false }
+        return windowNumber == (NSApp.keyWindow?.windowNumber ?? NSApp.mainWindow?.windowNumber)
+    }
+
+    /// What the window in front shows is what the connection counts as seen.
+    private func publishWindowSection() {
+        guard isFrontWindow, let id = windowConnectionID,
+              let runtime = connectionController.runtime(for: id) else { return }
+        let section = windowSection(for: id)
+        if runtime.selectedTab != section {
+            runtime.selectedTab = section
+        }
+    }
+
+    /// A section asked for from outside the column (menu, double click on a user, a transfer):
+    /// the window in front follows, or this one when no window in front shows the server.
+    private func adoptRequestedSection(_ section: MainTab, for id: UUID) {
+        guard sectionByConnection[id] != section else { return }
+        guard isFrontWindow || !connectionController.isShownInForegroundWindow(id) else { return }
+        sectionByConnection[id] = section
+    }
+#endif
 
     private func selectConnection(_ id: UUID) {
         windowConnectionID = id
@@ -1721,7 +1768,7 @@ extension MainView {
     @ViewBuilder
     private func sectionRows(for id: UUID) -> some View {
         let runtime = connectionController.runtime(for: id)
-        let selected = runtime?.selectedTab
+        let selected: MainTab? = runtime == nil ? nil : windowSection(for: id)
         let isLive = runtime?.status == .connected
 
         VStack(spacing: 2) {
@@ -1752,6 +1799,7 @@ extension MainView {
     }
 
     private func select(_ tab: MainTab, for id: UUID) {
+        sectionByConnection[id] = tab
         connectionController.runtime(for: id)?.selectedTab = tab
         showingCollapsedSections = false
     }
