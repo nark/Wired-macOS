@@ -940,6 +940,7 @@ struct AccountsSettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .padding(.horizontal, 8)
             .padding(.top, 8)
 
@@ -1006,6 +1007,7 @@ struct AccountsSettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
             .padding(.horizontal, 8)
             .padding(.top, 8)
 

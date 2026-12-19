@@ -786,3 +786,6 @@
 "Nobody else is connected" = "Nobody else is connected";
 "Delete Ban" = "Delete Ban";
 "New Account" = "New Account";
+"Network Error" = "Network Error";
+"Not Connected" = "Not Connected";
+"You are not connected to the server" = "You are not connected to the server";

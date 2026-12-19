@@ -783,3 +783,6 @@
 "Nobody else is connected" = "Niemand sonst ist verbunden";
 "Delete Ban" = "Sperre löschen";
 "New Account" = "Neues Konto";
+"Network Error" = "Netzwerkfehler";
+"Not Connected" = "Nicht verbunden";
+"You are not connected to the server" = "Du bist nicht mit dem Server verbunden";

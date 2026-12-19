@@ -141,7 +141,7 @@ final class ErrorToastCenter {
 
     func present(_ payload: ErrorToastPayload) {
         hideToastTask?.cancel()
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
             activeToast = payload
         }
 
@@ -179,7 +179,8 @@ struct ErrorToastOverlay: View {
                 }
             )
             .padding(16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .transition(.move(edge: .trailing).combined(with: .opacity))
+            .id(activeToast.id)
         }
     }
 }
@@ -192,13 +193,13 @@ func presentableError(from error: Error?) -> PresentedAppError {
         errorTitle = appError.title
         errorMessage = appError.message
     } else if let networkError = error as? WiredSwift.NetworkError {
-        errorTitle = "Network Error"
+        errorTitle = NSLocalizedString("Network Error", comment: "")
         errorMessage = networkError.localizedDescription
     } else if let asyncConnectionError = error as? AsyncConnectionError {
         switch asyncConnectionError {
         case .notConnected:
-            errorTitle = "Not Connected"
-            errorMessage = "You are not connected to the server"
+            errorTitle = NSLocalizedString("Not Connected", comment: "")
+            errorMessage = NSLocalizedString("You are not connected to the server", comment: "")
         case .writeFailed:
             errorTitle = "Write Failed"
             errorMessage = "Write operation failed"
@@ -314,42 +315,58 @@ struct ErrorToastView: View {
         }
     }
 
+    @State private var isHovered = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: iconName)
-                    .foregroundStyle(accentColor)
-                Text(title)
-                    .font(.headline)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: iconName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(accentColor)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(accentColor.opacity(0.16)))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(NSLocalizedString(title, comment: ""))
+                    .font(.callout.weight(.semibold))
                     .lineLimit(1)
-                Spacer(minLength: 8)
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.bold())
+
+                Text(message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if let serverName, !serverName.isEmpty {
+                    Text(serverName)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .padding(.top, 2)
                 }
-                .buttonStyle(.plain)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.primary)
-                .lineLimit(3)
-
-            Text(metaLine)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .opacity(isHovered ? 1 : 0)
+            .accessibilityLabel(Text("Close"))
         }
-        .padding(12)
-        .frame(maxWidth: 380, alignment: .leading)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(accentColor.opacity(0.4), lineWidth: 1)
-        )
-        .shadow(radius: 8, y: 2)
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .padding(.vertical, 12)
+        .frame(width: 340, alignment: .leading)
+        .toastSurface()
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .combine)
     }
 
     private var metaLine: String {
@@ -357,5 +374,27 @@ struct ErrorToastView: View {
             return "\(source) • \(serverName)"
         }
         return source
+    }
+}
+
+private extension View {
+    /// Glass where the system has it, like the rail; a material elsewhere.
+    @ViewBuilder
+    func toastSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+#if os(macOS)
+        if #available(macOS 26.0, *) {
+            self.glassEffect(.regular, in: shape)
+        } else {
+            self
+                .background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+        }
+#else
+        self
+            .background(.regularMaterial, in: shape)
+            .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+#endif
     }
 }

@@ -163,6 +163,8 @@ struct ServerLens: View {
     let isSelected: Bool
     let status: LensStatus
     let unread: Int
+    /// Shared by the lenses of a rail: the mark of the selected one glides from lens to lens.
+    var selectionNamespace: Namespace.ID?
 
     private var initials: String {
         let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
@@ -174,9 +176,11 @@ struct ServerLens: View {
     var body: some View {
         ZStack {
             if isSelected {
-                Circle()
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.28) : Color.white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.28), radius: 5, y: 3)
+                if let selectionNamespace {
+                    selectionMark.matchedGeometryEffect(id: "rail-selection", in: selectionNamespace)
+                } else {
+                    selectionMark
+                }
             }
 
             ZStack {
@@ -189,8 +193,11 @@ struct ServerLens: View {
             .frame(width: 40, height: 40)
             .clipShape(Circle())
             .opacity(status == .idle || status == .issue ? 0.72 : 1)
+            // The lens chosen comes forward a little.
+            .scaleEffect(isSelected ? 1 : 0.92)
         }
         .frame(width: 52, height: 52)
+        .animation(.spring(response: 0.32, dampingFraction: 0.72), value: isSelected)
         .overlay(alignment: .bottomTrailing) {
             // One mark for both: the state of the connection, which grows into
             // the count of what is unread.
@@ -228,6 +235,12 @@ struct ServerLens: View {
         .accessibilityLabel(name)
         .accessibilityValue(unread > 0 ? Text("\(unread) unread") : Text(""))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var selectionMark: some View {
+        Circle()
+            .fill(colorScheme == .dark ? Color.white.opacity(0.28) : Color.white.opacity(0.92))
+            .shadow(color: .black.opacity(0.28), radius: 5, y: 3)
     }
 
     @ViewBuilder

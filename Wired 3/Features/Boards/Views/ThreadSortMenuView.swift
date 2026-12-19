@@ -11,6 +11,8 @@ import SwiftUI
 struct ThreadSortMenuView: View {
     @Binding var criterion: ThreadSortCriterion
     @Binding var ascending: Bool
+    /// In the window toolbar the system gives the button its size and its margins.
+    var inToolbar = false
 
     var body: some View {
         Menu {
@@ -51,10 +53,24 @@ struct ThreadSortMenuView: View {
                 )
             )
         } label: {
-            Image(systemName: "line.3.horizontal.decrease.circle")
+            Label("Sort threads", systemImage: "line.3.horizontal.decrease.circle")
         }
-        .frame(maxWidth: 30)
         .help("Sort threads")
-        .menuStyle(.borderlessButton)
+        .modifier(CompactMenuStyle(isCompact: !inToolbar))
+    }
+}
+
+private struct CompactMenuStyle: ViewModifier {
+    let isCompact: Bool
+
+    func body(content: Content) -> some View {
+        if isCompact {
+            content
+                .labelStyle(.iconOnly)
+                .frame(maxWidth: 30)
+                .menuStyle(.borderlessButton)
+        } else {
+            content
+        }
     }
 }

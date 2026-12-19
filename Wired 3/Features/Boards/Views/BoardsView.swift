@@ -586,8 +586,15 @@ struct BoardsView: View {
             }
             .disabled(runtime.totalUnreadBoardPosts == 0)
 
-            threadSortMenu
-                .disabled(isSearchMode)
+            ThreadSortMenuView(
+                criterion: Binding(
+                    get: { currentThreadSortCriterion },
+                    set: { threadSortCriterionRaw = $0.rawValue }
+                ),
+                ascending: $threadSortAscending,
+                inToolbar: true
+            )
+            .disabled(isSearchMode)
         }
     }
 #endif

@@ -81,6 +81,8 @@ struct MainView: View {
     @State private var railDragStartIndex = 0
     @State private var showingTransfers = false
     @State private var hoveredLens: UUID?
+    @Namespace private var railNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectionStore = WindowSelectionsStore()
     @State private var frontToken = 0
     @State private var disconnectRequestID: UUID?
@@ -1538,6 +1540,8 @@ extension MainView {
         HStack(spacing: 0) {
             serverRail
                 .zIndex(1)
+                // The mark of the selected server glides to the lens just chosen.
+                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.8), value: windowConnectionID)
 
             if showsSectionColumn, let id = windowConnectionID,
                bookmark(for: id) != nil || temporaryConnection(for: id) != nil {
@@ -1767,7 +1771,8 @@ extension MainView {
             banner: banner(for: id),
             isSelected: isSelected,
             status: lensStatus(for: id),
-            unread: runtime?.totalUnreadNotifications ?? 0
+            unread: runtime?.totalUnreadNotifications ?? 0,
+            selectionNamespace: reduceMotion ? nil : railNamespace
         )
         .onTapGesture(perform: select)
         .accessibilityAction(.default, select)
