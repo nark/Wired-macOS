@@ -741,3 +741,5 @@
 "Show or Hide Sections" = "Show or Hide Sections";
 "Check for active connections before quitting" = "Check for active connections before quitting";
 "%@ invited you to a private chat." = "%@ invited you to a private chat.";
+"Private Chat Invitation" = "Private Chat Invitation";
+"You were invited to a private chat." = "You were invited to a private chat.";

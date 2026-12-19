@@ -738,3 +738,5 @@
 "Show or Hide Sections" = "Bereiche ein- oder ausblenden";
 "Check for active connections before quitting" = "Vor dem Beenden auf aktive Verbindungen prüfen";
 "%@ invited you to a private chat." = "%@ hat dich zu einem privaten Chat eingeladen.";
+"Private Chat Invitation" = "Einladung zu einem privaten Chat";
+"You were invited to a private chat." = "Du wurdest zu einem privaten Chat eingeladen.";
