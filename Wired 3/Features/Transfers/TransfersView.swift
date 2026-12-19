@@ -392,8 +392,8 @@ struct TransfersView: View {
 
     private func showRemoteLocation(_ items: [Transfer]) {
         for transfer in items {
-            guard transfer.type == .upload,
-                  let connectionID = transfer.connectionID,
+            // Uploads and downloads alike: both have a place on the server.
+            guard let connectionID = transfer.connectionID,
                   let remotePath = transfer.remotePath,
                   !remotePath.isEmpty else { continue }
 
@@ -402,6 +402,10 @@ struct TransfersView: View {
                 // The window in front shows that server.
                 connectionController.requestedSelectionOpensWindow = false
                 connectionController.requestedSelectionID = connectionID
+#if os(macOS)
+                // Asked from the Transfers window: the files are in a main window, bring it forward.
+                connectionController.bringFrontMainWindowForward()
+#endif
             }
 
             // Leave the window the time to show the files of that server: only they listen.

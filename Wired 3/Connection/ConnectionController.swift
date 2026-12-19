@@ -432,6 +432,17 @@ final class ConnectionController {
         return front?.windowNumber
     }
 
+    /// Puts the main window in front on screen, when something asked from another window
+    /// (transfers, history) is shown there.
+    @MainActor
+    func bringFrontMainWindowForward() {
+        cleanupWindowRegistry()
+        let windows = shownConnectionByWindow.values.compactMap { $0.box.window }.filter { $0.isVisible }
+        guard let number = frontMainWindowNumber(),
+              let window = windows.first(where: { $0.windowNumber == number }) else { return }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     /// True when a main window is the one in front.
     @MainActor
     func hasFrontMainWindow() -> Bool {

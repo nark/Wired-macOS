@@ -1403,10 +1403,25 @@ struct MainView: View {
 
         if isConnectionActive(id) {
             selectConnection(id)
+#if os(macOS)
+            // A double click is the way home: the public chat of that server.
+            goToPublicChat(of: id)
+#endif
         } else {
             connectFromContextMenu(id)
         }
     }
+
+#if os(macOS)
+    private func goToPublicChat(of id: UUID) {
+        guard let runtime = connectionController.runtime(for: id), runtime.status == .connected else { return }
+        sectionByConnection[id] = .chats
+        connectionController.notePickedInAColumn(.chats, for: id)
+        runtime.selectedTab = .chats
+        selectionStore.selections(for: id, runtime: runtime).chatID = 1
+        if isFrontWindow { runtime.selectedChatID = 1 }
+    }
+#endif
 
     private func isConnectionActive(_ id: UUID) -> Bool {
         guard let runtime = connectionController.runtime(for: id) else { return false }
