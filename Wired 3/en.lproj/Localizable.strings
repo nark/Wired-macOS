@@ -726,3 +726,12 @@
 "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key." = "This user hasn't enabled offline messaging yet. They need to connect at least once with a compatible client to register their encryption key.";
 "This message is too long to be sent offline." = "This message is too long to be sent offline.";
 "Failed to encrypt message." = "Failed to encrypt message.";
+
+/* Post-quantum key exchange */
+"Security" = "Security";
+"Key Exchange" = "Key Exchange";
+"Post-Quantum Identity" = "Post-Quantum Identity";
+"Post-quantum hybrid (P-521 + ML-KEM-768)" = "Post-quantum hybrid (P-521 + ML-KEM-768)";
+"Elliptic curve (P-521)" = "Elliptic curve (P-521)";
+"Verified (ML-DSA-65)" = "Verified (ML-DSA-65)";
+"Not provided" = "Not provided";

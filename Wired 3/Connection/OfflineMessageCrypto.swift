@@ -34,13 +34,31 @@
 //    info = "wired-offline-v1"
 //  )
 //
+//  Hybrid format, for a device that also published an ML-KEM-768 key. A message stored on
+//  the server today then stays closed to whoever later breaks elliptic curves:
+//    [0x02: 1 byte version]
+//    [ephemeral X25519 public key: 32 bytes]
+//    [ML-KEM-768 ciphertext: 1088 bytes]
+//    [ChaCha20-Poly1305 nonce: 12 bytes]
+//    [ciphertext: variable]
+//    [Poly1305 authentication tag: 16 bytes]
+//
+//  Key derivation: HKDF-SHA256(
+//    ikm  = X25519(ephemeral_private, recipient_public) || ML-KEM shared secret,
+//    salt = ephemeral_public_key_bytes || ML-KEM ciphertext,
+//    info = "wired-offline-v2" || recipient X25519 public key || recipient ML-KEM public key
+//  )
+//
 
 import CryptoKit
 import Foundation
+import WiredSwift
 
 enum OfflineMessageCrypto {
     private static let blobVersion: UInt8 = 0x01
     private static let hkdfInfo = Data("wired-offline-v1".utf8)
+    private static let hybridBlobVersion: UInt8 = 0x02
+    private static let hybridHKDFInfo = Data("wired-offline-v2".utf8)
 
     enum CryptoError: Error {
         case invalidKey
@@ -48,6 +66,14 @@ enum OfflineMessageCrypto {
         case unsupportedVersion
         case invalidPlaintext
         case messageTooLong
+        /// The message was encrypted for a post-quantum key this device does not hold.
+        case missingPostQuantumKey
+    }
+
+    /// One device of a recipient: its X25519 key and, if it published one, its ML-KEM-768 key.
+    struct Device {
+        let key: Data
+        let kemKey: Data?
     }
 
     /// One message encrypted for one device.
@@ -61,12 +87,67 @@ enum OfflineMessageCrypto {
 
     /// Encrypts `plaintext` separately for each key. Invalid keys are ignored, unless all are.
     static func copies(of plaintext: String, for keys: [Data]) throws -> [Copy] {
-        let copies = keys.compactMap { key in
-            (try? encrypt(plaintext: plaintext, recipientPublicKeyData: key)).map { Copy(key: key, body: $0) }
+        try copies(of: plaintext, for: keys.map { Device(key: $0, kemKey: nil) })
+    }
+
+    /// Encrypts `plaintext` separately for each device, for both of its keys when it has two.
+    /// Invalid devices are ignored, unless all are. A device whose post-quantum key is
+    /// malformed is ignored too: falling back to its X25519 key alone would quietly give less
+    /// than was asked for.
+    static func copies(of plaintext: String, for devices: [Device]) throws -> [Copy] {
+        let copies = devices.compactMap { device in
+            (try? encrypt(plaintext: plaintext, recipientPublicKeyData: device.key, recipientKEMKeyData: device.kemKey))
+                .map { Copy(key: device.key, body: $0) }
         }
         guard !copies.isEmpty else { throw CryptoError.invalidKey }
         guard copies.allSatisfy({ $0.body.utf8.count <= maxBodyBytes }) else { throw CryptoError.messageTooLong }
         return copies
+    }
+
+    static func encrypt(plaintext: String, recipientPublicKeyData: Data, recipientKEMKeyData: Data?) throws -> String {
+        guard let recipientKEMKeyData else {
+            return try encrypt(plaintext: plaintext, recipientPublicKeyData: recipientPublicKeyData)
+        }
+        guard let plaintextData = plaintext.data(using: .utf8) else {
+            throw CryptoError.invalidPlaintext
+        }
+        let recipientKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: recipientPublicKeyData)
+        guard let encapsulated = try? WiredMLKEM768.encapsulate(to: recipientKEMKeyData) else {
+            throw CryptoError.invalidKey
+        }
+
+        let ephemeralKey = Curve25519.KeyAgreement.PrivateKey()
+        let ephemeralPubBytes = ephemeralKey.publicKey.rawRepresentation
+        let sharedSecret = try ephemeralKey.sharedSecretFromKeyAgreement(with: recipientKey)
+        let symmetricKey = hybridKey(sharedSecret: sharedSecret, kemSecret: encapsulated.sharedSecret,
+                                     ephemeralKey: ephemeralPubBytes, kemCiphertext: encapsulated.ciphertext,
+                                     recipientKey: recipientPublicKeyData, recipientKEMKey: recipientKEMKeyData)
+        let sealed = try ChaChaPoly.seal(plaintextData, using: symmetricKey)
+
+        var blob = Data([hybridBlobVersion])
+        blob.append(ephemeralPubBytes)             // 32 bytes
+        blob.append(encapsulated.ciphertext)       // 1088 bytes
+        blob.append(contentsOf: sealed.nonce)      // 12 bytes
+        blob.append(sealed.ciphertext)
+        blob.append(sealed.tag)                    // 16 bytes
+
+        return blob.base64EncodedString()
+    }
+
+    private static func hybridKey(sharedSecret: SharedSecret, kemSecret: Data, ephemeralKey: Data, kemCiphertext: Data,
+                                  recipientKey: Data, recipientKEMKey: Data) -> SymmetricKey {
+        var material = sharedSecret.withUnsafeBytes { Data($0) }
+        material.append(kemSecret)
+        defer { material.resetBytes(in: 0..<material.count) }
+        return HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: material),
+                                      salt: ephemeralKey + kemCiphertext,
+                                      info: hybridHKDFInfo + recipientKey + recipientKEMKey,
+                                      outputByteCount: 32)
+    }
+
+    /// Whether `blob` was encrypted for a post-quantum key as well.
+    static func isHybrid(blob: String) -> Bool {
+        Data(base64Encoded: blob)?.first == hybridBlobVersion
     }
 
     static func encrypt(plaintext: String, recipientPublicKeyData: Data) throws -> String {
@@ -95,9 +176,14 @@ enum OfflineMessageCrypto {
         return blob.base64EncodedString()
     }
 
-    static func decrypt(blob: String, privateKey: Curve25519.KeyAgreement.PrivateKey) throws -> String {
+    static func decrypt(blob: String, privateKey: Curve25519.KeyAgreement.PrivateKey,
+                        kemKey: WiredMLKEM768.PrivateKey? = nil) throws -> String {
         guard let data = Data(base64Encoded: blob), data.count > 61 else {
             throw CryptoError.invalidBlob
+        }
+        if data[0] == hybridBlobVersion {
+            guard let kemKey else { throw CryptoError.missingPostQuantumKey }
+            return try decryptHybrid(data, privateKey: privateKey, kemKey: kemKey)
         }
         guard data[0] == blobVersion else {
             throw CryptoError.unsupportedVersion
@@ -123,6 +209,37 @@ enum OfflineMessageCrypto {
             nonce: ChaChaPoly.Nonce(data: nonceData),
             ciphertext: ciphertext,
             tag: tag
+        )
+        let plainData = try ChaChaPoly.open(sealedBox, using: symmetricKey)
+
+        guard let result = String(data: plainData, encoding: .utf8) else {
+            throw CryptoError.invalidPlaintext
+        }
+        return result
+    }
+
+    private static func decryptHybrid(_ data: Data, privateKey: Curve25519.KeyAgreement.PrivateKey,
+                                      kemKey: WiredMLKEM768.PrivateKey) throws -> String {
+        let data = Data(data)
+        let ciphertextSize = WiredMLKEM768.ciphertextSize
+        guard data.count >= 1 + 32 + ciphertextSize + 12 + 16 else { throw CryptoError.invalidBlob }
+
+        let ephemeralPubKeyData = data[1..<33]
+        let kemCiphertext = data[33..<(33 + ciphertextSize)]
+        let nonceData = data[(33 + ciphertextSize)..<(45 + ciphertextSize)]
+        let ciphertextAndTag = data[(45 + ciphertextSize)...]
+
+        let ephemeralKey = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: ephemeralPubKeyData)
+        let sharedSecret = try privateKey.sharedSecretFromKeyAgreement(with: ephemeralKey)
+        guard let kemSecret = try? kemKey.decapsulate(Data(kemCiphertext)) else { throw CryptoError.invalidBlob }
+        let symmetricKey = hybridKey(sharedSecret: sharedSecret, kemSecret: kemSecret,
+                                     ephemeralKey: Data(ephemeralPubKeyData), kemCiphertext: Data(kemCiphertext),
+                                     recipientKey: privateKey.publicKey.rawRepresentation, recipientKEMKey: kemKey.publicKey)
+
+        let sealedBox = try ChaChaPoly.SealedBox(
+            nonce: ChaChaPoly.Nonce(data: nonceData),
+            ciphertext: ciphertextAndTag.dropLast(16),
+            tag: ciphertextAndTag.suffix(16)
         )
         let plainData = try ChaChaPoly.open(sealedBox, using: symmetricKey)
 
