@@ -3465,6 +3465,15 @@ extension ConnectionRuntime {
         }
         let msg = P7Message(withName: "wired.user.set_public_key", spec: spec)
         msg.addParameter(field: "wired.user.public_key", value: keyData)
+        // A second, post-quantum key, for servers that can hand it to senders. Without it
+        // this device keeps receiving messages encrypted for its X25519 key alone.
+        if serverSupports(field: "wired.user.kem_public_key") {
+            if let kemKey = try? OfflineMessageKeyManager.shared.loadOrCreateKEMKey(forAccount: accountID) {
+                msg.addParameter(field: "wired.user.kem_public_key", value: kemKey.publicKey)
+            } else {
+                print("[Messages] post-quantum offline key unavailable: offline messages use the X25519 key alone")
+            }
+        }
         _ = try? await send(msg)
     }
 
@@ -3513,7 +3522,11 @@ extension ConnectionRuntime {
         let keys = [keypairAccountID, currentLogin]
             .compactMap { $0 }
             .compactMap { try? OfflineMessageKeyManager.shared.privateKey(forAccount: $0) }
-        return keys.lazy.compactMap { try? OfflineMessageCrypto.decrypt(blob: text, privateKey: $0) }.first
+        // Only needed for a message encrypted for both keys of this device.
+        let kemKey = OfflineMessageCrypto.isHybrid(blob: text)
+            ? keypairAccountID.flatMap { try? OfflineMessageKeyManager.shared.kemKey(forAccount: $0) }
+            : nil
+        return keys.lazy.compactMap { try? OfflineMessageCrypto.decrypt(blob: text, privateKey: $0, kemKey: kemKey) }.first
             ?? NSLocalizedString("[Encrypted message — decryption key not available]", comment: "")
     }
 
@@ -3524,6 +3537,11 @@ extension ConnectionRuntime {
         message.addParameter(field: "wired.message.offline.id", value: id)
         // On failure the server sends the message again at the next login: it is then ignored.
         _ = try? await send(message)
+    }
+
+    private func serverSupports(field fieldName: String) -> Bool {
+        guard spec.fieldsByName[fieldName] != nil, let socket = connection?.socket else { return false }
+        return socket.peerKnows(fieldNamed: fieldName)
     }
 
     private func serverSupports(_ messageName: String) -> Bool {
@@ -3548,11 +3566,18 @@ extension ConnectionRuntime {
         keyRequest.addParameter(field: "wired.message.offline.recipient_login", value: login)
         let response = try await send(keyRequest)
 
-        var keys: [Data] = []
+        var keys: [OfflineMessageCrypto.Device] = []
         if supportsCopies {
-            keys = (response?.stringList(forField: "wired.user.public_keys") ?? []).compactMap { Data(base64Encoded: $0) }
+            let encoded = response?.stringList(forField: "wired.user.public_keys") ?? []
+            // Post-quantum keys come in the same order; an empty one is a device without.
+            let kemEncoded = response?.stringList(forField: "wired.user.kem_public_keys") ?? []
+            keys = encoded.enumerated().compactMap { index, value in
+                guard let key = Data(base64Encoded: value) else { return nil }
+                let kemKey = kemEncoded.count == encoded.count ? Data(base64Encoded: kemEncoded[index]) : nil
+                return OfflineMessageCrypto.Device(key: key, kemKey: kemKey.flatMap { $0.isEmpty ? nil : $0 })
+            }
         } else if let key = response?.data(forField: "wired.user.public_key"), !key.isEmpty {
-            keys = [key]
+            keys = [OfflineMessageCrypto.Device(key: key, kemKey: nil)]
         }
         guard !keys.isEmpty else {
             throw failure(NSLocalizedString(

@@ -143,6 +143,7 @@ final class TrackerBrowserController {
         let url = snapshot.makeURL(password: password)
         // A tracker receives a login and password too: it must be the one seen before.
         connection.serverTrustHandler = ServerTrustStore.askingHandler(host: url.hostname, port: url.port)
+        connection.postQuantumTrustHandler = ServerTrustStore.postQuantumAskingHandler(host: url.hostname, port: url.port)
 
         do {
             try connection.connect(

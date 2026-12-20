@@ -67,6 +67,17 @@ struct ServerInfoView: View {
                                 }
                             }
 
+                            if let socket = runtime.connection?.socket, socket.encryptionEnabled {
+                                infoSection("Security") {
+                                    infoRow("Key Exchange", value: socket.usesPostQuantumKeyExchange
+                                            ? NSLocalizedString("Post-quantum hybrid (P-521 + ML-KEM-768)", comment: "")
+                                            : NSLocalizedString("Elliptic curve (P-521)", comment: ""))
+                                    infoRow("Post-Quantum Identity", value: socket.serverPostQuantumFingerprint != nil
+                                            ? NSLocalizedString("Verified (ML-DSA-65)", comment: "")
+                                            : NSLocalizedString("Not provided", comment: ""))
+                                }
+                            }
+
                             infoSection("System") {
                                 infoRow("OS", value: serverInfo.osName)
                                 infoRow("OS Version", value: serverInfo.osVersion)

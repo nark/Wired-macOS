@@ -60,4 +60,41 @@ final class ServerIdentityStoreTests: XCTestCase {
         acceptedInApp = ""
         XCTAssertFalse(store.accepts(fingerprint: "", host: "example.org", port: 4871))
     }
+
+    // MARK: - Post-quantum identity
+
+    func testPostQuantumIdentityIsExpectedOnceSeen() {
+        var lines: [String] = []
+        let store = ServerIdentityStore(fileURL: fileURL, log: { lines.append($0) })
+
+        // A server that never showed one may keep coming without.
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+        // Once seen, neither its absence nor another one is accepted.
+        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
+        XCTAssertTrue(lines.contains { $0.contains("identity.refused") && $0.contains("no_identity") })
+        XCTAssertTrue(lines.contains { $0.contains("identity.refused") && $0.contains("changed") })
+
+        // The classical identity of the same server is a separate entry.
+        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+        XCTAssertTrue(ServerIdentityStore(fileURL: fileURL).acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+        XCTAssertFalse(ServerIdentityStore(fileURL: fileURL).acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+    }
+
+    func testPostQuantumIdentityAcceptedInTheAppIsFollowed() {
+        var acceptedInApp: String?
+        let store = ServerIdentityStore(fileURL: fileURL, postQuantumAcceptedInApp: { _, _ in acceptedInApp })
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+
+        acceptedInApp = "pq33"
+        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
+        acceptedInApp = "pq22"
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
+        acceptedInApp = nil
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
+        // Going without is never taken from the app: its absence there says nothing.
+        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+    }
 }

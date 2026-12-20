@@ -183,6 +183,89 @@ struct OfflineMessageTests {
         }
     }
 
+    // MARK: - Post-quantum keys
+
+    @Test
+    func deviceWithAPostQuantumKeyGetsAHybridCopy() throws {
+        let classical = Curve25519.KeyAgreement.PrivateKey(), both = Curve25519.KeyAgreement.PrivateKey()
+        let kemKey = try WiredMLKEM768.PrivateKey()
+        let copies = try OfflineMessageCrypto.copies(of: "hello 🙂", for: [
+            .init(key: classical.publicKey.rawRepresentation, kemKey: nil),
+            .init(key: both.publicKey.rawRepresentation, kemKey: kemKey.publicKey)
+        ])
+
+        #expect(copies.count == 2)
+        #expect(!OfflineMessageCrypto.isHybrid(blob: copies[0].body))
+        #expect(OfflineMessageCrypto.isHybrid(blob: copies[1].body))
+        #expect(try OfflineMessageCrypto.decrypt(blob: copies[0].body, privateKey: classical) == "hello 🙂")
+        #expect(try OfflineMessageCrypto.decrypt(blob: copies[1].body, privateKey: both, kemKey: kemKey) == "hello 🙂")
+        // The post-quantum key is of no use, and no harm, for a message that was not encrypted for it.
+        #expect(try OfflineMessageCrypto.decrypt(blob: copies[0].body, privateKey: classical, kemKey: kemKey) == "hello 🙂")
+    }
+
+    /// Each of the two keys is needed: holding one of them is not enough.
+    @Test
+    func hybridCopyNeedsBothKeys() throws {
+        let device = Curve25519.KeyAgreement.PrivateKey(), kemKey = try WiredMLKEM768.PrivateKey()
+        let blob = try OfflineMessageCrypto.encrypt(plaintext: "secret", recipientPublicKeyData: device.publicKey.rawRepresentation,
+                                                    recipientKEMKeyData: kemKey.publicKey)
+
+        #expect(throws: OfflineMessageCrypto.CryptoError.missingPostQuantumKey) {
+            try OfflineMessageCrypto.decrypt(blob: blob, privateKey: device)
+        }
+        #expect(throws: (any Error).self) {
+            try OfflineMessageCrypto.decrypt(blob: blob, privateKey: device, kemKey: try WiredMLKEM768.PrivateKey())
+        }
+        #expect(throws: (any Error).self) {
+            try OfflineMessageCrypto.decrypt(blob: blob, privateKey: Curve25519.KeyAgreement.PrivateKey(), kemKey: kemKey)
+        }
+        #expect(try OfflineMessageCrypto.decrypt(blob: blob, privateKey: device, kemKey: kemKey) == "secret")
+    }
+
+    @Test
+    func alteredHybridCopyIsRefused() throws {
+        let device = Curve25519.KeyAgreement.PrivateKey(), kemKey = try WiredMLKEM768.PrivateKey()
+        let blob = try OfflineMessageCrypto.encrypt(plaintext: "secret", recipientPublicKeyData: device.publicKey.rawRepresentation,
+                                                    recipientKEMKeyData: kemKey.publicKey)
+        let data = try #require(Data(base64Encoded: blob))
+        #expect(data.count == 1 + 32 + 1088 + 12 + 6 + 16)
+
+        // In the ephemeral key, the post-quantum ciphertext, the nonce, the text, the tag.
+        for offset in [5, 600, 1125, 1135, data.count - 1] {
+            var altered = data
+            altered[offset] ^= 0x01
+            #expect(throws: (any Error).self, "offset \(offset)") {
+                try OfflineMessageCrypto.decrypt(blob: altered.base64EncodedString(), privateKey: device, kemKey: kemKey)
+            }
+        }
+        #expect(throws: (any Error).self) {
+            try OfflineMessageCrypto.decrypt(blob: data.prefix(1140).base64EncodedString(), privateKey: device, kemKey: kemKey)
+        }
+    }
+
+    /// Falling back to the X25519 key alone would give less than the device asked for.
+    @Test
+    func deviceWithAMalformedPostQuantumKeyGetsNoCopy() throws {
+        let good = Curve25519.KeyAgreement.PrivateKey(), bad = Curve25519.KeyAgreement.PrivateKey()
+        let copies = try OfflineMessageCrypto.copies(of: "hi", for: [
+            .init(key: bad.publicKey.rawRepresentation, kemKey: Data(repeating: 0xff, count: 1184)),
+            .init(key: good.publicKey.rawRepresentation, kemKey: nil)
+        ])
+
+        #expect(copies.map(\.key) == [good.publicKey.rawRepresentation])
+    }
+
+    @Test
+    func hybridCopyStaysWithinTheServerLimit() throws {
+        let device = Curve25519.KeyAgreement.PrivateKey(), kemKey = try WiredMLKEM768.PrivateKey()
+        let recipient = OfflineMessageCrypto.Device(key: device.publicKey.rawRepresentation, kemKey: kemKey.publicKey)
+
+        #expect(try OfflineMessageCrypto.copies(of: String(repeating: "a", count: 40_000), for: [recipient]).count == 1)
+        #expect(throws: (any Error).self) {
+            try OfflineMessageCrypto.copies(of: String(repeating: "a", count: OfflineMessageCrypto.maxBodyBytes), for: [recipient])
+        }
+    }
+
     // MARK: - Update from beta 24
 
     @Test

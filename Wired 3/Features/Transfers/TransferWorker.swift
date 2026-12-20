@@ -137,6 +137,7 @@ actor TransferWorker {
     private func open(_ connection: TransferConnection, url: Url) throws {
         // A transfer goes to the server the main connection accepted, and to no other.
         connection.serverTrustHandler = ServerTrustStore.knownServerHandler(host: url.hostname, port: url.port)
+        connection.postQuantumTrustHandler = ServerTrustStore.postQuantumKnownServerHandler(host: url.hostname, port: url.port)
         do {
             try connection.connect(withUrl: url, cipher: cipher, compression: compression, checksum: checksum)
             hasConnected = true

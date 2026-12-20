@@ -81,6 +81,8 @@ actor SocketClient {
             // SECURITY (A_009): TOFU — verify server identity fingerprint
             let host = configuration.hostname
             let port = configuration.url.port
+            connection.postQuantumTrustHandler = ServerTrustStore.postQuantumAskingHandler(
+                host: host, port: port, beforeAsking: { timeoutRef.cancel() })
             connection.serverTrustHandler = { fingerprint, _, strictIdentity in
                 switch ServerTrustStore.evaluate(fingerprint: fingerprint,
                                                  host: host, port: port,

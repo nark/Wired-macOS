@@ -115,6 +115,56 @@ struct ServerTrustStore {
         }
     }
 
+    // MARK: - Post-quantum identity
+
+    private static let postQuantumKeyPrefix = "serverPostQuantumIdentity."
+
+    /// The post-quantum identity this server proved before, or nil if it never proved one.
+    static func storedPostQuantumFingerprint(host: String, port: Int) -> String? {
+        defaults.string(forKey: postQuantumKeyPrefix + "\(host):\(port)")
+    }
+
+    static func storePostQuantumFingerprint(_ fingerprint: String?, host: String, port: Int) {
+        let key = postQuantumKeyPrefix + "\(host):\(port)"
+        if let fingerprint {
+            defaults.set(fingerprint, forKey: key)
+        } else {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    /// Trust decision for the post-quantum identity a server proves while connecting (`nil`
+    /// when it proves none). The first one is remembered. From then on the server is expected
+    /// to prove the same every time: coming without it, as an older version of itself would,
+    /// is put to the user like any other change of identity.
+    ///
+    /// - Parameter beforeAsking: called before the user is asked, to suspend a timeout.
+    static func postQuantumAskingHandler(host: String, port: Int,
+                                         beforeAsking: (() -> Void)? = nil) -> (String?) -> Bool {
+        return { fingerprint in
+            let stored = storedPostQuantumFingerprint(host: host, port: port)
+            if stored == fingerprint { return true }
+            guard let stored else {
+                storePostQuantumFingerprint(fingerprint, host: host, port: port)
+                return true
+            }
+            beforeAsking?()
+            let accepted = askUserTrustDecision(host: host, port: port, storedFingerprint: stored,
+                                                receivedFingerprint: fingerprint ?? "", postQuantum: true)
+            if accepted { storePostQuantumFingerprint(fingerprint, host: host, port: port) }
+            return accepted
+        }
+    }
+
+    /// The same for connections opened without the user watching (transfers): never asks,
+    /// never changes what is stored.
+    static func postQuantumKnownServerHandler(host: String, port: Int) -> (String?) -> Bool {
+        return { fingerprint in
+            guard let stored = storedPostQuantumFingerprint(host: host, port: port) else { return true }
+            return stored == fingerprint
+        }
+    }
+
     // MARK: - User trust dialog
 
     /// Shows a modal alert on the main thread asking the user whether to trust
@@ -125,7 +175,8 @@ struct ServerTrustStore {
     static func askUserTrustDecision(
         host: String, port: Int,
         storedFingerprint stored: String,
-        receivedFingerprint received: String
+        receivedFingerprint received: String,
+        postQuantum: Bool = false
     ) -> Bool {
         let semaphore = DispatchSemaphore(value: 0)
         var accepted = false
@@ -137,7 +188,19 @@ struct ServerTrustStore {
                 localized: "Server Identity Changed",
                 comment: "TOFU alert title when server key changed"
             )
-            alert.informativeText = received.isEmpty ? String(
+            alert.informativeText = postQuantum && received.isEmpty ? String(
+                localized: """
+                \(host):\(port) no longer proves its post-quantum identity. This may \
+                mean the server was reinstalled with an older version, or it could \
+                indicate someone posing as the server.
+
+                Previous fingerprint:
+                \(Self.formatted(stored))
+
+                Do you want to connect anyway and forget the previous identity?
+                """,
+                comment: "TOFU alert body when a known server presents no post-quantum identity"
+            ) : received.isEmpty ? String(
                 localized: """
                 \(host):\(port) no longer proves its identity. This may mean \
                 the server was reinstalled with an older version, or it could \

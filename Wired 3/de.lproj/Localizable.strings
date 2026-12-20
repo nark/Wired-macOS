@@ -786,3 +786,12 @@
 "Network Error" = "Netzwerkfehler";
 "Not Connected" = "Nicht verbunden";
 "You are not connected to the server" = "Du bist nicht mit dem Server verbunden";
+
+/* Post-quantum key exchange */
+"Security" = "Sicherheit";
+"Key Exchange" = "Schlüsselaustausch";
+"Post-Quantum Identity" = "Post-Quanten-Identität";
+"Post-quantum hybrid (P-521 + ML-KEM-768)" = "Post-Quanten-Hybrid (P-521 + ML-KEM-768)";
+"Elliptic curve (P-521)" = "Elliptische Kurve (P-521)";
+"Verified (ML-DSA-65)" = "Verifiziert (ML-DSA-65)";
+"Not provided" = "Nicht vorhanden";

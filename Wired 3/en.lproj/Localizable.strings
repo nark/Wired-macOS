@@ -789,3 +789,12 @@
 "Network Error" = "Network Error";
 "Not Connected" = "Not Connected";
 "You are not connected to the server" = "You are not connected to the server";
+
+/* Post-quantum key exchange */
+"Security" = "Security";
+"Key Exchange" = "Key Exchange";
+"Post-Quantum Identity" = "Post-Quantum Identity";
+"Post-quantum hybrid (P-521 + ML-KEM-768)" = "Post-quantum hybrid (P-521 + ML-KEM-768)";
+"Elliptic curve (P-521)" = "Elliptic curve (P-521)";
+"Verified (ML-DSA-65)" = "Verified (ML-DSA-65)";
+"Not provided" = "Not provided";
