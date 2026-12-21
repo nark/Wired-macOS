@@ -132,7 +132,7 @@ struct ArchiveMessageBubbleView: View {
                     .font(.system(size: 52))
                     .padding(.horizontal, 4)
             } else if shouldShowTextBubble {
-                Text(message.text.attributedWithDetectedLinks(linkColor: linkColor))
+                Text(message.text.attributedForChat(linkColor: linkColor))
                     .messageBubbleStyle(
                         isFromYou: isFromYou,
                         customFillColor: bubbleFillColor,
@@ -186,7 +186,7 @@ struct ArchiveMessageBubbleView: View {
             (
                 Text("**\(message.senderNick)** ")
                 +
-                Text(message.text.attributedWithDetectedLinks(linkColor: .blue))
+                Text(message.text.attributedForChat(linkColor: .blue))
             )
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

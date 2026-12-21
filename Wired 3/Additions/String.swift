@@ -127,6 +127,92 @@ extension String {
         return attributed
     }
 
+    // MARK: - Chat formatting
+
+    private static let fencedCodePattern = try? NSRegularExpression(
+        pattern: "```[A-Za-z0-9+#.-]*[ \\t]*\\n?(.*?)```",
+        options: [.dotMatchesLineSeparators]
+    )
+
+    private final class ChatFormattingBox { let value: AttributedString; init(_ value: AttributedString) { self.value = value } }
+    private static let chatFormattingCache: NSCache<NSString, ChatFormattingBox> = {
+        let cache = NSCache<NSString, ChatFormattingBox>()
+        cache.countLimit = 2000
+        return cache
+    }()
+
+    /// A chat or private message with its light formatting: bold, italic, strikethrough,
+    /// `inline code` and fenced code blocks, plus the links found in the text.
+    ///
+    /// Deliberately not interpreted: Markdown links and images (a link whose text hides its real
+    /// address is how people are tricked in a chat: the address stays visible and is linked as
+    /// typed) and inline HTML. Headings and lists are left as written.
+    func attributedForChat(linkColor: Color? = nil, underlineLinks: Bool = true) -> AttributedString {
+        // Most messages have no formatting at all.
+        guard contains(where: { $0 == "*" || $0 == "_" || $0 == "`" || $0 == "~" }) else {
+            return attributedWithDetectedLinks(linkColor: linkColor, underlineLinks: underlineLinks)
+        }
+        let key = "\(underlineLinks ? 1 : 0)|\(String(describing: linkColor))|\(self)" as NSString
+        if let cached = Self.chatFormattingCache.object(forKey: key) { return cached.value }
+
+        var result = AttributedString()
+        let whole = NSRange(startIndex..<endIndex, in: self)
+        var cursor = startIndex
+        let blocks = Self.fencedCodePattern?.matches(in: self, options: [], range: whole) ?? []
+        for block in blocks {
+            guard let range = Range(block.range, in: self), let inner = Range(block.range(at: 1), in: self) else { continue }
+            result += String(self[cursor..<range.lowerBound]).attributedInlineForChat(linkColor: linkColor, underlineLinks: underlineLinks)
+            var code = AttributedString(String(self[inner]).trimmingCharacters(in: .newlines))
+            code.font = .system(.callout, design: .monospaced)
+            code.backgroundColor = Self.chatCodeBackground
+            result += code
+            cursor = range.upperBound
+        }
+        result += String(self[cursor...]).attributedInlineForChat(linkColor: linkColor, underlineLinks: underlineLinks)
+
+        Self.chatFormattingCache.setObject(ChatFormattingBox(result), forKey: key)
+        return result
+    }
+
+    private static let chatCodeBackground = Color.black.opacity(0.14)
+
+    private func attributedInlineForChat(linkColor: Color?, underlineLinks: Bool) -> AttributedString {
+        guard !isEmpty else { return AttributedString() }
+        // Keep "[text](address)", "![…](…)" and "<tag>" as typed.
+        // Not inside `code`, where a backslash would show.
+        let neutral = components(separatedBy: "`").enumerated().map { index, part in
+            index % 2 == 1 ? part : part.replacingOccurrences(of: "](", with: "]\\(").replacingOccurrences(of: "<", with: "\\<")
+        }.joined(separator: "`")
+        let options = AttributedString.MarkdownParsingOptions(
+            interpretedSyntax: .inlineOnlyPreservingWhitespace,
+            failurePolicy: .returnPartiallyParsedIfPossible
+        )
+        guard var attributed = try? AttributedString(markdown: neutral, options: options) else {
+            return attributedWithDetectedLinks(linkColor: linkColor, underlineLinks: underlineLinks)
+        }
+
+        for run in attributed.runs {
+            // Nothing in a message may carry a link the reader cannot see.
+            if run.link != nil { attributed[run.range].link = nil }
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                attributed[run.range].font = .system(.callout, design: .monospaced)
+                attributed[run.range].backgroundColor = Self.chatCodeBackground
+            }
+        }
+
+        let rendered = String(attributed.characters)
+        let range = NSRange(rendered.startIndex..<rendered.endIndex, in: rendered)
+        Self.sharedLinkDetector?.matches(in: rendered, options: [], range: range).forEach { match in
+            guard let url = match.url, let found = Range(match.range, in: rendered),
+                  let lower = AttributedString.Index(found.lowerBound, within: attributed),
+                  let upper = AttributedString.Index(found.upperBound, within: attributed) else { return }
+            attributed[lower..<upper].link = url
+            if let linkColor { attributed[lower..<upper].foregroundColor = linkColor }
+            if underlineLinks { attributed[lower..<upper].underlineStyle = .single }
+        }
+        return attributed
+    }
+
     func detectedURLs() -> [URL] {
         var urls: [URL] = []
         var seen: Set<String> = []

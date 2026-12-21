@@ -169,7 +169,7 @@ struct ChatSayMessageView: View {
                     .padding(.horizontal, 4)
                     .chatReactionGesture(for: message, allowDoubleClick: true)
             } else if shouldShowTextBubble {
-                Text(message.text.attributedWithDetectedLinks(linkColor: linkColor))
+                Text(message.text.attributedForChat(linkColor: linkColor))
                     .messageBubbleStyle(
                         isFromYou: isFromYou,
                         customFillColor: bubbleFillColor,
