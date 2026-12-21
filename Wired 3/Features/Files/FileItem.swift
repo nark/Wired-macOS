@@ -146,9 +146,23 @@ enum FileLabelValue: UInt32, CaseIterable, Identifiable {
 }
 
 public struct FileItem: Identifiable, Hashable {
-    public let id = UUID()
+    public private(set) var id = UUID()
     var name: String = ""
     var path: String = ""
+
+    /// A fresh listing of the same directory keeps the identity of the rows
+    /// already shown, so the selection and the scroll position survive a reload.
+    static func keepingIdentities(of old: [FileItem], in fresh: [FileItem]) -> [FileItem] {
+        guard !old.isEmpty else { return fresh }
+        var idsByPath: [String: UUID] = [:]
+        for item in old where idsByPath[item.path] == nil { idsByPath[item.path] = item.id }
+        return fresh.map { item in
+            guard let id = idsByPath[item.path] else { return item }
+            var kept = item
+            kept.id = id
+            return kept
+        }
+    }
 
     var type: FileType = .file
     var children: [FileItem]?

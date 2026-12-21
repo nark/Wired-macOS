@@ -217,7 +217,7 @@ final class FilesViewModel: ObservableObject {
 
             Binding(
                 get: {
-                    self.columns[index].selection
+                    self.columns.indices.contains(index) ? self.columns[index].selection : nil
                 },
                 set: { newID in
                     self.handleSelection(
@@ -278,6 +278,13 @@ final class FilesViewModel: ObservableObject {
         }
     }
 
+    /// Index of the column showing `path` now; `hint` is where it was before a suspension.
+    @MainActor
+    private func currentColumnIndex(forPath path: String, hint: Int) -> Int? {
+        if columns.indices.contains(hint), columns[hint].path == path { return hint }
+        return columns.firstIndex(where: { $0.path == path })
+    }
+
     @MainActor
     func reloadColumn(at index: Int) async {
         guard
@@ -303,6 +310,15 @@ final class FilesViewModel: ObservableObject {
             }
             deniedDirectoryPaths.remove(normalizedRemotePath(path))
 
+            // The columns may have changed while the listing was in flight
+            // (navigation, another reload): find this directory again.
+            guard let index = currentColumnIndex(forPath: path, hint: index) else { return }
+
+            files = FileItem.keepingIdentities(of: columns[index].items, in: files)
+            // Nothing changed for this column: leave the view alone.
+            if files == columns[index].items { return }
+            // The user may have picked another row while the listing was in flight.
+            let previousSelection = columns[index].selection
             columns[index].items = files
 
             // 🔁 restaurer la sélection si possible
@@ -321,6 +337,7 @@ final class FilesViewModel: ObservableObject {
             }
             if isPermissionDeniedError(error) {
                 deniedDirectoryPaths.insert(normalizedRemotePath(path))
+                guard let index = currentColumnIndex(forPath: path, hint: index) else { return }
                 columns[index].items = []
                 columns[index].selection = nil
                 return
@@ -819,12 +836,15 @@ final class FilesViewModel: ObservableObject {
     func remoteDirectoryChanged(_ path: String) {
         let normalized = normalizedRemotePath(path)
 
-        pendingDirectoryReloadTasks[normalized]?.cancel()
+        // One reload per directory and per half second, however many change
+        // events arrive: a busy folder must not redraw the view continuously.
+        guard pendingDirectoryReloadTasks[normalized] == nil else { return }
         pendingDirectoryReloadTasks[normalized] = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(100))
-            guard let self else { return }
-            await self.reloadVisibleDirectory(normalized)
+            try? await Task.sleep(for: .milliseconds(500))
+            guard let self, !Task.isCancelled else { return }
+            // Cleared before the listing, so a change during it schedules the next one.
             self.pendingDirectoryReloadTasks[normalized] = nil
+            await self.reloadVisibleDirectory(normalized)
         }
     }
 
@@ -951,6 +971,8 @@ extension FilesViewModel {
                     items.append(file)
                 }
             }
+            items = FileItem.keepingIdentities(of: treeChildrenByPath[path] ?? [], in: items)
+            if let shown = treeChildrenByPath[path], shown == items { return }
             treeChildrenByPath[path] = items
             treeViewRevision &+= 1
         } catch {
@@ -1135,6 +1157,8 @@ extension FilesViewModel {
         in index: Int,
         onColumnAppended: @escaping (FileColumn) -> Void
     ) {
+        guard columns.indices.contains(index) else { return }
+
         // 1️⃣ mettre à jour la sélection
         columns[index].selection = newID
 
