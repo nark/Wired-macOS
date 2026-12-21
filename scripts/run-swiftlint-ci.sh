@@ -17,7 +17,7 @@ fi
 
 lint_file() {
   local file="$1"
-  swiftlint lint \
+  swiftlint lint --force-exclude \
     --config "$config_path" \
     --reporter "$reporter" \
     "$file"

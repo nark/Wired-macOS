@@ -419,12 +419,28 @@ struct ServerTrustStore {
         var paragraphs: [String] = []
         if received.isEmpty {
             paragraphs.append(String(format: NSLocalizedString(
-                "%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@",
+                """
+                %@ no longer proves its identity, and the connection must be refused in that case. This may mean the \
+                server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.
+
+                Previous fingerprint:
+                %@
+                """,
                 comment: "Strict TOFU alert body when a known server presents no identity"),
                 address, formatted(stored)))
         } else {
             paragraphs.append(String(format: NSLocalizedString(
-                "The identity of %@ has changed since the last connection, and this server asks clients to refuse the connection in that case. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@",
+                """
+                The identity of %@ has changed since the last connection, and this server asks clients to refuse the \
+                connection in that case. This may mean the server was reinstalled, or it could indicate a \
+                man-in-the-middle attack.
+
+                Previous fingerprint:
+                %@
+
+                New fingerprint:
+                %@
+                """,
                 comment: "Strict TOFU alert body with old/new fingerprints"),
                 address, formatted(stored), formatted(received)))
         }

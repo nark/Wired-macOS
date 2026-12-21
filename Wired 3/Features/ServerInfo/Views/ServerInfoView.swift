@@ -389,7 +389,11 @@ struct ForgetIdentityConfirmation: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: { _ in
-                Text("The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server.")
+                Text("""
+                    The recorded identity of this server will be removed. The next connection will record whatever \
+                    identity the server presents. Do this only if you know why the identity changed, for example because \
+                    the operator reinstalled the server.
+                    """)
             }
     }
 }
