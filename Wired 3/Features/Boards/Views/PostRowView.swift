@@ -123,7 +123,11 @@ struct PostRowView: View {
         let nsText = post.text as NSString
         let matches = regex.matches(in: post.text, options: [], range: NSRange(location: 0, length: nsText.length))
         guard !matches.isEmpty else {
+            // No attachment is named in the text: they all follow it. They used to be dropped.
             return [PostRowContentBlock(id: "text-0", kind: .text(post.text))]
+                + post.attachments.enumerated().map { index, attachment in
+                    PostRowContentBlock(id: "attachment-\(attachment.id.lowercased())-\(index + 1)", kind: .attachment(attachment))
+                }
         }
 
         var blocks: [PostRowContentBlock] = []

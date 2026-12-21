@@ -103,16 +103,19 @@ struct MessagesView: View {
         return conversation
     }
 
+    private static let conversationListTopID = "conversation-list-top"
+
     var body: some View {
 #if os(macOS)
         HStack(spacing: 0) {
             VStack(spacing: 0) {
+                ScrollViewReader { listProxy in
                 List(selection: Binding(
                     get: { scope.conversationID },
                     set: { scope.conversationID = $0 }
                 )) {
                     if !directConversations.isEmpty {
-                        Section("Private Messages") {
+                        Section {
                             ForEach(directConversations) { conversation in
                                 MessageConversationRow(
                                     conversation: conversation,
@@ -126,6 +129,8 @@ struct MessagesView: View {
                                         }
                                     }
                             }
+                        } header: {
+                            Text("Private Messages").id(Self.conversationListTopID)
                         }
                     }
 
@@ -153,6 +158,12 @@ struct MessagesView: View {
                     }
                 }
                 .listStyle(.plain)
+                // A conversation that moves to the top (a new message) used to slide under the
+                // section header: the list kept its place and hid its first row.
+                .onChange(of: directConversations.first?.id) { _, _ in
+                    DispatchQueue.main.async { listProxy.scrollTo(Self.conversationListTopID, anchor: .top) }
+                }
+                }
 
                 Divider()
 

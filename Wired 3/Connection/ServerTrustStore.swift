@@ -190,7 +190,7 @@ struct ServerTrustStore {
             )
             alert.informativeText = postQuantum && received.isEmpty ? String(
                 localized: """
-                \(host):\(port) no longer proves its post-quantum identity. This may \
+                \(Self.displayAddress(host: host, port: port)) no longer proves its post-quantum identity. This may \
                 mean the server was reinstalled with an older version, or it could \
                 indicate someone posing as the server.
 
@@ -202,7 +202,7 @@ struct ServerTrustStore {
                 comment: "TOFU alert body when a known server presents no post-quantum identity"
             ) : received.isEmpty ? String(
                 localized: """
-                \(host):\(port) no longer proves its identity. This may mean \
+                \(Self.displayAddress(host: host, port: port)) no longer proves its identity. This may mean \
                 the server was reinstalled with an older version, or it could \
                 indicate a man-in-the-middle attack.
 
@@ -214,7 +214,7 @@ struct ServerTrustStore {
                 comment: "TOFU alert body when a known server presents no identity"
             ) : String(
                 localized: """
-                The identity of \(host):\(port) has changed since the last \
+                The identity of \(Self.displayAddress(host: host, port: port)) has changed since the last \
                 connection. This may mean the server was reinstalled, or it \
                 could indicate a man-in-the-middle attack.
 
@@ -249,6 +249,13 @@ struct ServerTrustStore {
     // MARK: - Formatting helpers
 
     /// Format a hex fingerprint as "SHA256:xx:xx:xx:…" for display in alerts.
+    /// The address as the user typed it. The host of a bookmark may already carry its port, and
+    /// a number left to the system's formatting gets a thousands separator ("4 896").
+    static func displayAddress(host: String, port: Int) -> String {
+        let suffix = ":" + String(port)
+        return host.hasSuffix(suffix) ? host : host + suffix
+    }
+
     private static func formatted(_ hexFingerprint: String) -> String {
         var parts: [String] = []
         var i = hexFingerprint.startIndex
