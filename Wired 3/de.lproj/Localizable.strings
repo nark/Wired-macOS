@@ -808,3 +808,14 @@
 "Uptime: %@" = "Laufzeit: %@";
 "Files: %@ (%@)" = "Dateien: %1$@ (%2$@)";
 "Server statistics are not available yet." = "Die Serverstatistiken sind noch nicht verfügbar.";
+
+/* Server identity: forget, strict mode */
+"Forget Identity…" = "Identität vergessen …";
+"Forget Identity" = "Identität vergessen";
+"Forget the identity of %@?" = "Identität von %@ vergessen?";
+"The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server." = "Die gespeicherte Identität dieses Servers wird entfernt. Bei der nächsten Verbindung wird die Identität gespeichert, die der Server dann vorweist. Tun Sie dies nur, wenn Sie wissen, warum sich die Identität geändert hat, zum Beispiel weil der Betreiber den Server neu installiert hat.";
+"Server Identity Changed" = "Serveridentität geändert";
+"The identity of %@ has changed since the last connection, and this server asks clients to refuse the connection in that case. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@" = "Die Identität von %1$@ hat sich seit der letzten Verbindung geändert, und dieser Server verlangt von Clients, die Verbindung in diesem Fall abzulehnen. Möglicherweise wurde der Server neu installiert, oder es handelt sich um einen Man-in-the-Middle-Angriff.\n\nBisheriger Fingerabdruck:\n%2$@\n\nNeuer Fingerabdruck:\n%3$@";
+"%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@" = "%1$@ weist seine Identität nicht mehr nach, und die Verbindung muss in diesem Fall abgelehnt werden. Möglicherweise wurde der Server mit einer älteren Version neu installiert, oder es handelt sich um einen Man-in-the-Middle-Angriff.\n\nBisheriger Fingerabdruck:\n%2$@";
+"This concerns the server's post-quantum identity." = "Dies betrifft die Post-Quanten-Identität des Servers.";
+"The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again." = "Die Verbindung wurde abgelehnt. Wenn die Änderung erwartet wird und der Betreiber des Servers sie bestätigt hat, wählen Sie „Identität vergessen …“ im Kontextmenü des Servers und verbinden Sie sich erneut.";

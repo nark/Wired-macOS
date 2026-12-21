@@ -809,3 +809,14 @@
 "Uptime: %@" = "En service depuis : %@";
 "Files: %@ (%@)" = "Fichiers : %1$@ (%2$@)";
 "Server statistics are not available yet." = "Les statistiques du serveur ne sont pas encore disponibles.";
+
+/* Server identity: forget, strict mode */
+"Forget Identity…" = "Oublier l’identité…";
+"Forget Identity" = "Oublier l’identité";
+"Forget the identity of %@?" = "Oublier l’identité de %@ ?";
+"The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server." = "L’identité enregistrée de ce serveur sera supprimée. La prochaine connexion enregistrera l’identité que le serveur présentera, quelle qu’elle soit. Ne le faites que si vous savez pourquoi l’identité a changé, par exemple parce que l’opérateur a réinstallé le serveur.";
+"Server Identity Changed" = "L’identité du serveur a changé";
+"The identity of %@ has changed since the last connection, and this server asks clients to refuse the connection in that case. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@" = "L’identité de %1$@ a changé depuis la dernière connexion, et ce serveur demande aux clients de refuser la connexion dans ce cas. Le serveur a peut-être été réinstallé, ou il peut s’agir d’une attaque de l’homme du milieu.\n\nEmpreinte précédente :\n%2$@\n\nNouvelle empreinte :\n%3$@";
+"%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@" = "%1$@ ne prouve plus son identité, et la connexion doit être refusée dans ce cas. Le serveur a peut-être été réinstallé avec une version plus ancienne, ou il peut s’agir d’une attaque de l’homme du milieu.\n\nEmpreinte précédente :\n%2$@";
+"This concerns the server's post-quantum identity." = "Cela concerne l’identité post-quantique du serveur.";
+"The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again." = "La connexion a été refusée. Si le changement est attendu et que l’opérateur du serveur l’a confirmé, choisissez « Oublier l’identité… » dans le menu contextuel du serveur, puis connectez-vous à nouveau.";

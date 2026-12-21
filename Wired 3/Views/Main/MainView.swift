@@ -63,6 +63,7 @@ struct MainView: View {
     @State private var showDeleteBookmarkConfirmation: Bool = false
     @State private var bookmarkToDelete: Bookmark?
     @State private var showDeleteTrackerConfirmation: Bool = false
+    @State private var identityToForget: ServerIdentityTarget?
     @State private var trackerBookmarkToDelete: TrackerBookmark?
     @State private var inspectedTrackerServer: TrackerServerInfoPresentation?
     @AppStorage("transfersHeight") private var transfersHeight: Double = 0
@@ -408,6 +409,7 @@ struct MainView: View {
                 deleteTrackerBookmark()
             }
         }
+        .modifier(ForgetIdentityConfirmation(target: $identityToForget))
     }
 
     private var compactMainContent: some View {
@@ -456,6 +458,7 @@ struct MainView: View {
                 deleteTrackerBookmark()
             }
         }
+        .modifier(ForgetIdentityConfirmation(target: $identityToForget))
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
     }
 
@@ -632,6 +635,9 @@ struct MainView: View {
                     Button("Edit") {
                         editedTrackerBookmark = trackerBookmark
                     }
+
+                    forgetIdentityButton(for: ServerIdentityTarget(host: trackerBookmark.hostname,
+                                                                   port: trackerBookmark.port))
 
                     Button("Delete") {
                         trackerBookmarkToDelete = trackerBookmark
@@ -1356,6 +1362,8 @@ struct MainView: View {
                     editedBookmark = bookmark
                 }
 
+                forgetIdentityButton(for: ConnectionConfiguration(bookmark: bookmark))
+
                 Divider()
 
                 Button("Delete") {
@@ -1381,8 +1389,26 @@ struct MainView: View {
                         bookmarkConnection(id)
                     }
                 }
+
+                if let configuration = connectionController.configuration(for: id) {
+                    forgetIdentityButton(for: configuration)
+                }
             }
         }
+    }
+
+    /// Forgetting the recorded identity of a server is the way out when it refuses a changed
+    /// identity (strict mode): it must be reachable without being connected.
+    private func forgetIdentityButton(for configuration: ConnectionConfiguration) -> some View {
+        forgetIdentityButton(for: ServerIdentityTarget(host: configuration.hostname,
+                                                       port: configuration.url.port))
+    }
+
+    private func forgetIdentityButton(for target: ServerIdentityTarget) -> some View {
+        Button("Forget Identity…") {
+            identityToForget = target
+        }
+        .disabled(!target.hasStoredIdentity)
     }
 
     /// Shows the server in this window and connects to it.
@@ -1623,6 +1649,7 @@ extension MainView {
                 deleteTrackerBookmark()
             }
         }
+        .modifier(ForgetIdentityConfirmation(target: $identityToForget))
         .modifier(
             DisconnectAlert(
                 askDisconnect: Binding(

@@ -11,12 +11,23 @@ import SwiftUI
 struct ServerInfoView: View {
     @Environment(ConnectionRuntime.self) private var runtime
 
-    /// Stored TOFU fingerprint for this server, if any.
-    private var serverTrustFingerprint: String? {
+    @State private var identityToForget: ServerIdentityTarget?
+    /// The store is not observable: bumped when the identity is forgotten, to redraw the badge.
+    @State private var identityRevision = 0
+
+    /// The address the identity of this server is recorded under.
+    private var identityTarget: ServerIdentityTarget? {
         guard let config = runtime.connectionController.configuration(for: runtime.id) else {
             return nil
         }
-        return ServerTrustStore.storedFingerprint(host: config.hostname, port: config.url.port)
+        return ServerIdentityTarget(host: config.hostname, port: config.url.port)
+    }
+
+    /// Stored TOFU fingerprint for this server, if any.
+    private var serverTrustFingerprint: String? {
+        _ = identityRevision
+        guard let target = identityTarget else { return nil }
+        return ServerTrustStore.storedFingerprint(host: target.host, port: target.port)
     }
 
     var body: some View {
@@ -41,7 +52,17 @@ struct ServerInfoView: View {
                         .padding(.bottom, 10)
 
                         // SECURITY (A_009): Server identity badge
-                        serverIdentityBadge
+                        VStack(spacing: 6) {
+                            serverIdentityBadge
+
+                            if serverTrustFingerprint != nil, let target = identityTarget {
+                                Button("Forget Identity…") {
+                                    identityToForget = target
+                                }
+                                .buttonStyle(.link)
+                                .font(.caption)
+                            }
+                        }
                             .padding(.bottom, usesOlderKeyHandling ? 8 : 20)
 
                         if usesOlderKeyHandling {
@@ -111,6 +132,9 @@ struct ServerInfoView: View {
         .task(id: "\(runtime.status)-\(runtime.selectedTab)") {
             await refreshServerInfoIfNeeded()
         }
+        .modifier(ForgetIdentityConfirmation(target: $identityToForget) {
+            identityRevision += 1
+        })
     }
 
     // MARK: - Section builder
@@ -327,5 +351,45 @@ struct ServerInfoView: View {
                 return
             }
         }
+    }
+}
+
+// MARK: - Forgetting a recorded identity
+
+/// A server whose recorded identity the user asked to forget.
+struct ServerIdentityTarget: Identifiable, Equatable {
+    let host: String
+    let port: Int
+
+    var id: String { ServerTrustStore.address(host: host, port: port) }
+    var displayAddress: String { ServerTrustStore.displayAddress(host: host, port: port) }
+    var hasStoredIdentity: Bool { ServerTrustStore.hasStoredIdentity(host: host, port: port) }
+}
+
+/// Asks before forgetting the recorded identity of a server, then forgets it.
+struct ForgetIdentityConfirmation: ViewModifier {
+    @Binding var target: ServerIdentityTarget?
+
+    var onForget: () -> Void = {}
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(
+                Text("Forget the identity of \(target?.displayAddress ?? "")?"),
+                isPresented: Binding(
+                    get: { target != nil },
+                    set: { if !$0 { target = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: target
+            ) { target in
+                Button("Forget Identity", role: .destructive) {
+                    ServerTrustStore.forgetIdentity(host: target.host, port: target.port)
+                    onForget()
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { _ in
+                Text("The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server.")
+            }
     }
 }

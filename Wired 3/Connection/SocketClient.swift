@@ -81,46 +81,11 @@ actor SocketClient {
             // SECURITY (A_009): TOFU — verify server identity fingerprint
             let host = configuration.hostname
             let port = configuration.url.port
-            connection.postQuantumTrustHandler = ServerTrustStore.postQuantumAskingHandler(
+            // A changed identity is put to the user, unless the server is in strict mode.
+            let trust = ServerTrustStore.askingHandlers(
                 host: host, port: port, beforeAsking: { timeoutRef.cancel() })
-            connection.serverTrustHandler = { fingerprint, _, strictIdentity in
-                switch ServerTrustStore.evaluate(fingerprint: fingerprint,
-                                                 host: host, port: port,
-                                                 strictIdentity: strictIdentity) {
-                case .allow:
-                    return true
-
-                case .newKey(let fp):
-                    // First connection: fingerprint stored automatically
-                    Logger.info("TOFU: stored new server identity for \(host) — \(fp)")
-                    return true
-
-                case .changed(let stored, let received, _):
-                    Logger.warning("TOFU: server identity changed for \(host)!")
-                    Logger.warning("  Expected : \(stored)")
-                    Logger.warning("  Received : \(received)")
-
-                    // Suspend connection timeout while the dialog is shown
-                    timeoutRef.cancel()
-
-                    // Ask the user whether to trust the new server identity
-                    let accepted = ServerTrustStore.askUserTrustDecision(
-                        host: host, port: port,
-                        storedFingerprint: stored,
-                        receivedFingerprint: received
-                    )
-                    if accepted && received.isEmpty {
-                        ServerTrustStore.removeFingerprint(host: host, port: port)
-                        Logger.info("TOFU: user accepted \(host) without identity.")
-                    } else if accepted {
-                        ServerTrustStore.storeFingerprint(received, host: host, port: port)
-                        Logger.info("TOFU: user accepted new identity for \(host).")
-                    } else {
-                        Logger.warning("TOFU: user rejected new identity for \(host).")
-                    }
-                    return accepted
-                }
-            }
+            connection.postQuantumTrustHandler = trust.postQuantum
+            connection.serverTrustHandler = trust.identity
 
             connections[id] = connection
             delegates[id] = proxy

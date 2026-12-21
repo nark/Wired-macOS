@@ -160,110 +160,299 @@ struct Wired_3Tests {
         #expect(!RemoteQuickLookSupport.shouldConfirmDownload(for: oversized, hasCachedPreview: true))
     }
 
+    /// Runs `body` against a trust store of its own, removed afterwards: the user's is never touched.
+    private func withThrowAwayTrustStore(_ body: (UserDefaults) -> Void) {
+        let suiteName = "fr.read-write.Wired3.TrustStoreTests." + UUID().uuidString
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            Issue.record("Cannot open a throw-away trust store")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        ServerTrustStore.$suiteName.withValue(suiteName) { body(defaults) }
+    }
+
+    /// Records what the user would have been shown, and answers for them.
+    private final class RecordingTrustPrompt {
+        var asked: [(stored: String, received: String, postQuantum: Bool)] = []
+        var refused: [(stored: String, received: String, postQuantum: Bool)] = []
+        var answer = false
+
+        var prompt: ServerTrustStore.TrustPrompt {
+            ServerTrustStore.TrustPrompt(
+                ask: { _, _, stored, received, postQuantum in
+                    self.asked.append((stored, received, postQuantum))
+                    return self.answer
+                },
+                refuse: { _, _, stored, received, postQuantum in
+                    self.refused.append((stored, received, postQuantum))
+                })
+        }
+    }
+
+    @Test
+    func changedIdentityIsRefusedInStrictModeAndAskedOtherwise() {
+        #expect(ServerTrustStore.actionForChangedIdentity(strict: true) == .refuse)
+        #expect(ServerTrustStore.actionForChangedIdentity(strict: false) == .ask)
+    }
+
+    @Test
+    func strictServerWithChangedIdentityIsRefusedWithoutOffer() {
+        withThrowAwayTrustStore { _ in
+            let host = "strict.example.org"
+            let port = 4871
+            let recorder = RecordingTrustPrompt()
+            recorder.answer = true
+            var suspended = 0
+            let trust = ServerTrustStore.askingHandlers(host: host, port: port,
+                                                        beforeAsking: { suspended += 1 },
+                                                        prompt: recorder.prompt)
+
+            // First use: remembered, nobody asked.
+            #expect(trust.postQuantum("pq-a"))
+            #expect(trust.identity("aaaa", false, true))
+            #expect(recorder.asked.isEmpty && recorder.refused.isEmpty)
+
+            // Changed, strict: refused, told, never asked, nothing stored.
+            #expect(trust.postQuantum("pq-a"))
+            #expect(!trust.identity("bbbb", false, true))
+            #expect(recorder.asked.isEmpty)
+            #expect(recorder.refused.count == 1)
+            #expect(recorder.refused.first?.stored == "aaaa")
+            #expect(recorder.refused.first?.received == "bbbb")
+            #expect(recorder.refused.first?.postQuantum == false)
+            #expect(suspended == 1)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "aaaa")
+
+            // A server that stops proving its identity is a change like any other.
+            #expect(trust.postQuantum("pq-a"))
+            #expect(!trust.identity("", false, true))
+            #expect(recorder.asked.isEmpty)
+            #expect(recorder.refused.count == 2)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "aaaa")
+
+            // The same identity still connects.
+            #expect(trust.postQuantum("pq-a"))
+            #expect(trust.identity("aaaa", false, true))
+        }
+    }
+
+    @Test
+    func lenientServerWithChangedIdentityIsPutToTheUser() {
+        withThrowAwayTrustStore { _ in
+            let host = "lenient.example.org"
+            let port = 4871
+            let recorder = RecordingTrustPrompt()
+            let trust = ServerTrustStore.askingHandlers(host: host, port: port, prompt: recorder.prompt)
+
+            #expect(trust.postQuantum(nil))
+            #expect(trust.identity("aaaa", false, false))
+
+            // The user declines: refused, nothing stored.
+            recorder.answer = false
+            #expect(trust.postQuantum(nil))
+            #expect(!trust.identity("bbbb", false, false))
+            #expect(recorder.asked.count == 1)
+            #expect(recorder.refused.isEmpty)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "aaaa")
+
+            // The user accepts: the new identity replaces the old one.
+            recorder.answer = true
+            #expect(trust.postQuantum(nil))
+            #expect(trust.identity("bbbb", false, false))
+            #expect(recorder.asked.count == 2)
+            #expect(recorder.refused.isEmpty)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "bbbb")
+        }
+    }
+
+    @Test
+    func changedPostQuantumIdentityFollowsTheStrictModeToo() {
+        withThrowAwayTrustStore { _ in
+            let host = "quantum.example.org"
+            let port = 4871
+            let recorder = RecordingTrustPrompt()
+            recorder.answer = true
+            let trust = ServerTrustStore.askingHandlers(host: host, port: port, prompt: recorder.prompt)
+
+            #expect(trust.postQuantum("pq-a"))
+            #expect(trust.identity("aaaa", false, true))
+
+            // Strict: a changed post-quantum identity is refused even with the classical one
+            // unchanged, and so is a server that no longer proves one.
+            #expect(trust.postQuantum("pq-b"))
+            #expect(!trust.identity("aaaa", false, true))
+            #expect(trust.postQuantum(nil))
+            #expect(!trust.identity("aaaa", false, true))
+            #expect(recorder.asked.isEmpty)
+            #expect(recorder.refused.count == 2)
+            #expect(recorder.refused.allSatisfy { $0.postQuantum && $0.stored == "pq-a" })
+            #expect(recorder.refused.first?.received == "pq-b")
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: host, port: port) == "pq-a")
+
+            // A refused change does not linger: the right identity connects afterwards.
+            #expect(trust.postQuantum("pq-a"))
+            #expect(trust.identity("aaaa", false, true))
+            #expect(recorder.refused.count == 2)
+
+            // Not strict: the user is asked; declining refuses and stores nothing.
+            recorder.answer = false
+            #expect(trust.postQuantum("pq-b"))
+            #expect(!trust.identity("aaaa", false, false))
+            #expect(recorder.asked.count == 1)
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: host, port: port) == "pq-a")
+
+            recorder.answer = true
+            #expect(trust.postQuantum("pq-b"))
+            #expect(trust.identity("aaaa", false, false))
+            #expect(recorder.asked.count == 2)
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: host, port: port) == "pq-b")
+        }
+    }
+
+    @Test
+    func forgettingAnIdentityRemovesBothFingerprints() {
+        withThrowAwayTrustStore { defaults in
+            let host = "forget.example.org:4872"
+            let bare = "forget.example.org"
+            let port = 4872
+
+            #expect(!ServerTrustStore.hasStoredIdentity(host: host, port: port))
+
+            ServerTrustStore.storeFingerprint("aaaa", host: host, port: port)
+            ServerTrustStore.storePostQuantumFingerprint("pq-a", host: host, port: port)
+            ServerTrustStore.storeFingerprint("other", host: bare, port: 4871)
+            // Entries of an earlier version, under the doubled port, go as well.
+            defaults.set("legacy", forKey: "serverIdentity.forget.example.org:4872:4872")
+            defaults.set("legacy", forKey: "serverPostQuantumIdentity.forget.example.org:4872:4872")
+            #expect(ServerTrustStore.hasStoredIdentity(host: bare, port: port))
+
+            ServerTrustStore.forgetIdentity(host: bare, port: port)
+
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: host, port: port) == nil)
+            #expect(!ServerTrustStore.hasStoredIdentity(host: host, port: port))
+            #expect(defaults.dictionaryRepresentation().keys.filter { $0.contains("forget.example.org:4872") }.isEmpty)
+            // Another server on the same host keeps its identity.
+            #expect(ServerTrustStore.storedFingerprint(host: bare, port: 4871) == "other")
+
+            // The next connection records whatever the server presents, strict or not.
+            let recorder = RecordingTrustPrompt()
+            let trust = ServerTrustStore.askingHandlers(host: host, port: port, prompt: recorder.prompt)
+            #expect(trust.postQuantum("pq-b"))
+            #expect(trust.identity("bbbb", false, true))
+            #expect(recorder.asked.isEmpty && recorder.refused.isEmpty)
+            #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "bbbb")
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: bare, port: port) == "pq-b")
+        }
+    }
+
     @Test
     func serverTrustStoreCreatesStorageKeysAndPersistsFingerprints() {
-        let host = "trust.example.org"
-        let port = 4871
-        let key = ServerTrustStore.storageKey(host: host, port: port)
-        let defaults = UserDefaults(suiteName: "fr.read-write.Wired3.TrustStore")
+        withThrowAwayTrustStore { defaults in
+            let host = "trust.example.org"
+            let port = 4871
+            let key = ServerTrustStore.storageKey(host: host, port: port)
 
-        defaults?.removeObject(forKey: key)
-        defer { defaults?.removeObject(forKey: key) }
+            defaults.removeObject(forKey: key)
+            defer { defaults.removeObject(forKey: key) }
 
-        #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
 
-        ServerTrustStore.storeFingerprint("abc123", host: host, port: port)
+            ServerTrustStore.storeFingerprint("abc123", host: host, port: port)
 
-        #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "abc123")
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == "abc123")
 
-        ServerTrustStore.removeFingerprint(host: host, port: port)
+            ServerTrustStore.removeFingerprint(host: host, port: port)
 
-        #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
+        }
     }
 
     @Test
     func serverTrustStoreUsesOneAddressWhetherOrNotTheHostCarriesItsPort() {
-        let bare = "unify.example.org"
-        let withPort = "unify.example.org:4871"
-        let port = 4871
-        let defaults = UserDefaults(suiteName: "fr.read-write.Wired3.TrustStore")
-        let legacyKey = "serverIdentity.unify.example.org:4871:4871"
-        defer {
+        withThrowAwayTrustStore { defaults in
+            let bare = "unify.example.org"
+            let withPort = "unify.example.org:4871"
+            let port = 4871
+            let legacyKey = "serverIdentity.unify.example.org:4871:4871"
+            defer {
+                ServerTrustStore.removeFingerprint(host: bare, port: port)
+                ServerTrustStore.storePostQuantumFingerprint(nil, host: bare, port: port)
+            }
+
+            #expect(ServerTrustStore.storageKey(host: bare, port: port)
+                    == ServerTrustStore.storageKey(host: withPort, port: port))
+
+            // What the main connection stores (host with port) is what a transfer finds (bare host).
+            ServerTrustStore.storeFingerprint("main", host: withPort, port: port)
+            #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "main")
+            #expect(ServerTrustStore.knownServerHandler(host: bare, port: port)("main", false, false))
+            #expect(!ServerTrustStore.knownServerHandler(host: bare, port: port)("other", false, false))
+
+            // An entry written by an earlier version under the doubled port is found and moved.
             ServerTrustStore.removeFingerprint(host: bare, port: port)
-            ServerTrustStore.storePostQuantumFingerprint(nil, host: bare, port: port)
+            defaults.set("stale", forKey: "serverIdentity.unify.example.org:4871")
+            defaults.set("legacy", forKey: legacyKey)
+            #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "legacy")
+            #expect(defaults.string(forKey: legacyKey) == nil)
+            #expect(ServerTrustStore.storedFingerprint(host: withPort, port: port) == "legacy")
+
+            ServerTrustStore.storePostQuantumFingerprint("pq", host: withPort, port: port)
+            #expect(ServerTrustStore.storedPostQuantumFingerprint(host: bare, port: port) == "pq")
         }
-
-        #expect(ServerTrustStore.storageKey(host: bare, port: port)
-                == ServerTrustStore.storageKey(host: withPort, port: port))
-
-        // What the main connection stores (host with port) is what a transfer finds (bare host).
-        ServerTrustStore.storeFingerprint("main", host: withPort, port: port)
-        #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "main")
-        #expect(ServerTrustStore.knownServerHandler(host: bare, port: port)("main", false, false))
-        #expect(!ServerTrustStore.knownServerHandler(host: bare, port: port)("other", false, false))
-
-        // An entry written by an earlier version under the doubled port is found and moved.
-        ServerTrustStore.removeFingerprint(host: bare, port: port)
-        defaults?.set("stale", forKey: "serverIdentity.unify.example.org:4871")
-        defaults?.set("legacy", forKey: legacyKey)
-        #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "legacy")
-        #expect(defaults?.string(forKey: legacyKey) == nil)
-        #expect(ServerTrustStore.storedFingerprint(host: withPort, port: port) == "legacy")
-
-        ServerTrustStore.storePostQuantumFingerprint("pq", host: withPort, port: port)
-        #expect(ServerTrustStore.storedPostQuantumFingerprint(host: bare, port: port) == "pq")
     }
 
     @Test
     func serverTrustStoreEvaluateHandlesNewKnownAndChangedFingerprints() {
-        let host = "identity.example.org"
-        let port = 2000
-        let key = ServerTrustStore.storageKey(host: host, port: port)
-        let defaults = UserDefaults(suiteName: "fr.read-write.Wired3.TrustStore")
+        withThrowAwayTrustStore { defaults in
+            let host = "identity.example.org"
+            let port = 2000
+            let key = ServerTrustStore.storageKey(host: host, port: port)
 
-        defaults?.removeObject(forKey: key)
-        defer { defaults?.removeObject(forKey: key) }
+            defaults.removeObject(forKey: key)
+            defer { defaults.removeObject(forKey: key) }
 
-        let firstDecision = ServerTrustStore.evaluate(
-            fingerprint: "aaaa",
-            host: host,
-            port: port,
-            strictIdentity: false
-        )
-        let secondDecision = ServerTrustStore.evaluate(
-            fingerprint: "aaaa",
-            host: host,
-            port: port,
-            strictIdentity: true
-        )
-        let changedDecision = ServerTrustStore.evaluate(
-            fingerprint: "bbbb",
-            host: host,
-            port: port,
-            strictIdentity: true
-        )
+            let firstDecision = ServerTrustStore.evaluate(
+                fingerprint: "aaaa",
+                host: host,
+                port: port,
+                strictIdentity: false
+            )
+            let secondDecision = ServerTrustStore.evaluate(
+                fingerprint: "aaaa",
+                host: host,
+                port: port,
+                strictIdentity: true
+            )
+            let changedDecision = ServerTrustStore.evaluate(
+                fingerprint: "bbbb",
+                host: host,
+                port: port,
+                strictIdentity: true
+            )
 
-        switch firstDecision {
-        case .newKey(let fingerprint):
-            #expect(fingerprint == "aaaa")
-        default:
-            Issue.record("Expected a new key decision on first use")
-        }
+            switch firstDecision {
+            case .newKey(let fingerprint):
+                #expect(fingerprint == "aaaa")
+            default:
+                Issue.record("Expected a new key decision on first use")
+            }
 
-        switch secondDecision {
-        case .allow:
-            break
-        default:
-            Issue.record("Expected allow for the stored fingerprint")
-        }
+            switch secondDecision {
+            case .allow:
+                break
+            default:
+                Issue.record("Expected allow for the stored fingerprint")
+            }
 
-        switch changedDecision {
-        case .changed(let stored, let received, let strict):
-            #expect(stored == "aaaa")
-            #expect(received == "bbbb")
-            #expect(strict)
-        default:
-            Issue.record("Expected changed decision for a mismatched fingerprint")
+            switch changedDecision {
+            case .changed(let stored, let received, let strict):
+                #expect(stored == "aaaa")
+                #expect(received == "bbbb")
+                #expect(strict)
+            default:
+                Issue.record("Expected changed decision for a mismatched fingerprint")
+            }
         }
     }
 

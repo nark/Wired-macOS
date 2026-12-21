@@ -811,3 +811,14 @@
 "Uptime: %@" = "Uptime: %@";
 "Files: %@ (%@)" = "Files: %@ (%@)";
 "Server statistics are not available yet." = "Server statistics are not available yet.";
+
+/* Server identity: forget, strict mode */
+"Forget Identity…" = "Forget Identity…";
+"Forget Identity" = "Forget Identity";
+"Forget the identity of %@?" = "Forget the identity of %@?";
+"The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server." = "The recorded identity of this server will be removed. The next connection will record whatever identity the server presents. Do this only if you know why the identity changed, for example because the operator reinstalled the server.";
+"Server Identity Changed" = "Server Identity Changed";
+"The identity of %@ has changed since the last connection, and this server asks clients to refuse the connection in that case. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@" = "The identity of %@ has changed since the last connection, and this server asks clients to refuse the connection in that case. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@";
+"%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@" = "%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@";
+"This concerns the server's post-quantum identity." = "This concerns the server's post-quantum identity.";
+"The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again." = "The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again.";
