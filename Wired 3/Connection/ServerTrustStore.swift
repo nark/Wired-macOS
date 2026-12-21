@@ -29,24 +29,56 @@ struct ServerTrustStore {
     // MARK: - Storage key
 
     static func storageKey(host: String, port: Int) -> String {
-        return keyPrefix + "\(host):\(port)"
+        return keyPrefix + address(host: host, port: port)
+    }
+
+    /// One address per server, whoever asks. A bookmark's host may carry its port
+    /// ("example.org:4871") while a transfer passes the bare host: both must name the
+    /// same entry, or a transfer would not find the identity the main connection accepted.
+    static func address(host: String, port: Int) -> String {
+        let suffix = ":\(port)"
+        let bare = host.hasSuffix(suffix) ? String(host.dropLast(suffix.count)) : host
+        return bare + suffix
+    }
+
+    /// Entries written before the address was made unique, when the host carried its port.
+    private static func legacyAddress(host: String, port: Int) -> String {
+        address(host: host, port: port) + ":\(port)"
+    }
+
+    /// Reads an entry, moving it to its unique address if it was stored under the old one.
+    private static func string(prefix: String, host: String, port: Int) -> String? {
+        let store = defaults
+        let key = prefix + address(host: host, port: port)
+        let legacyKey = prefix + legacyAddress(host: host, port: port)
+        guard let legacy = store.string(forKey: legacyKey) else { return store.string(forKey: key) }
+        // The old entry is the one the main connection kept up to date.
+        store.set(legacy, forKey: key)
+        store.removeObject(forKey: legacyKey)
+        return legacy
+    }
+
+    private static func remove(prefix: String, host: String, port: Int) {
+        defaults.removeObject(forKey: prefix + address(host: host, port: port))
+        defaults.removeObject(forKey: prefix + legacyAddress(host: host, port: port))
     }
 
     // MARK: - CRUD
 
     /// Returns the stored fingerprint for this host:port, or nil if unknown.
     static func storedFingerprint(host: String, port: Int) -> String? {
-        defaults.string(forKey: storageKey(host: host, port: port))
+        string(prefix: keyPrefix, host: host, port: port)
     }
 
     /// Stores (or updates) the fingerprint for this host:port.
     static func storeFingerprint(_ fingerprint: String, host: String, port: Int) {
+        remove(prefix: keyPrefix, host: host, port: port)
         defaults.set(fingerprint, forKey: storageKey(host: host, port: port))
     }
 
     /// Removes the stored fingerprint for this host:port (forces re-trust on next connect).
     static func removeFingerprint(host: String, port: Int) {
-        defaults.removeObject(forKey: storageKey(host: host, port: port))
+        remove(prefix: keyPrefix, host: host, port: port)
     }
 
     // MARK: - Trust decision
@@ -121,11 +153,12 @@ struct ServerTrustStore {
 
     /// The post-quantum identity this server proved before, or nil if it never proved one.
     static func storedPostQuantumFingerprint(host: String, port: Int) -> String? {
-        defaults.string(forKey: postQuantumKeyPrefix + "\(host):\(port)")
+        string(prefix: postQuantumKeyPrefix, host: host, port: port)
     }
 
     static func storePostQuantumFingerprint(_ fingerprint: String?, host: String, port: Int) {
-        let key = postQuantumKeyPrefix + "\(host):\(port)"
+        remove(prefix: postQuantumKeyPrefix, host: host, port: port)
+        let key = postQuantumKeyPrefix + address(host: host, port: port)
         if let fingerprint {
             defaults.set(fingerprint, forKey: key)
         } else {

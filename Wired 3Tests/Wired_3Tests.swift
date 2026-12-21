@@ -182,6 +182,39 @@ struct Wired_3Tests {
     }
 
     @Test
+    func serverTrustStoreUsesOneAddressWhetherOrNotTheHostCarriesItsPort() {
+        let bare = "unify.example.org"
+        let withPort = "unify.example.org:4871"
+        let port = 4871
+        let defaults = UserDefaults(suiteName: "fr.read-write.Wired3.TrustStore")
+        let legacyKey = "serverIdentity.unify.example.org:4871:4871"
+        defer {
+            ServerTrustStore.removeFingerprint(host: bare, port: port)
+            ServerTrustStore.storePostQuantumFingerprint(nil, host: bare, port: port)
+        }
+
+        #expect(ServerTrustStore.storageKey(host: bare, port: port)
+                == ServerTrustStore.storageKey(host: withPort, port: port))
+
+        // What the main connection stores (host with port) is what a transfer finds (bare host).
+        ServerTrustStore.storeFingerprint("main", host: withPort, port: port)
+        #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "main")
+        #expect(ServerTrustStore.knownServerHandler(host: bare, port: port)("main", false, false))
+        #expect(!ServerTrustStore.knownServerHandler(host: bare, port: port)("other", false, false))
+
+        // An entry written by an earlier version under the doubled port is found and moved.
+        ServerTrustStore.removeFingerprint(host: bare, port: port)
+        defaults?.set("stale", forKey: "serverIdentity.unify.example.org:4871")
+        defaults?.set("legacy", forKey: legacyKey)
+        #expect(ServerTrustStore.storedFingerprint(host: bare, port: port) == "legacy")
+        #expect(defaults?.string(forKey: legacyKey) == nil)
+        #expect(ServerTrustStore.storedFingerprint(host: withPort, port: port) == "legacy")
+
+        ServerTrustStore.storePostQuantumFingerprint("pq", host: withPort, port: port)
+        #expect(ServerTrustStore.storedPostQuantumFingerprint(host: bare, port: port) == "pq")
+    }
+
+    @Test
     func serverTrustStoreEvaluateHandlesNewKnownAndChangedFingerprints() {
         let host = "identity.example.org"
         let port = 2000
