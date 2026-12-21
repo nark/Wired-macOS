@@ -15,14 +15,6 @@ if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   reporter="github-actions-logging"
 fi
 
-lint_file() {
-  local file="$1"
-  swiftlint lint --force-exclude \
-    --config "$config_path" \
-    --reporter "$reporter" \
-    "$file"
-}
-
 lint_all() {
   (
     cd "$repo_root"
@@ -48,15 +40,14 @@ lint_changed() {
     return 0
   fi
 
-  local status=0
-  for file in "${files[@]}"; do
-    echo "Linting $file"
-    if ! lint_file "$repo_root/$file"; then
-      status=1
-    fi
-  done
-
-  return "$status"
+  # One run for all files: swiftlint fails when every file it is given is excluded, which a lone test file would be.
+  local output=""
+  if output="$(cd "$repo_root" && swiftlint lint --force-exclude --reporter "$reporter" "${files[@]}" 2>&1)"; then
+    printf '%s\n' "$output"
+    return 0
+  fi
+  printf '%s\n' "$output"
+  [[ "$output" == *"No lintable files found"* ]]
 }
 
 case "${1:-}" in
