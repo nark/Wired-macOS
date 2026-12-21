@@ -161,6 +161,51 @@ enum ChatCommand: String, CaseIterable {
         case .help:      return "Show available commands"
         }
     }
+
+    /// Commands answered on this Mac: nothing goes to the server, nobody else sees the answer.
+    var isLocal: Bool {
+        switch self {
+        case .clear, .help, .stats: return true
+        default: return false
+        }
+    }
+
+    /// The command a line of chat starts with, if any.
+    static func parse(_ text: String) -> ChatCommand? {
+        guard let first = text.split(separator: " ", maxSplits: 1).first else { return nil }
+        return ChatCommand(rawValue: String(first))
+    }
+
+    /// The answer to `/help`: one line per command.
+    static var helpText: String {
+        let lines = allCases.map { c -> String in
+            let h = c.hint.isEmpty ? "" : " \(c.hint)"
+            return "\(c.rawValue)\(h) — \(c.usage)"
+        }
+        return ([NSLocalizedString("Chat commands:", comment: "")] + lines).joined(separator: "\n")
+    }
+
+    /// The answer to `/stats`, from the server information the client already holds.
+    static func statsText<C: BinaryInteger, S: BinaryInteger>(
+        serverName: String,
+        serverVersion: String,
+        filesCount: C,
+        filesSize: S,
+        startTime: Date,
+        now: Date = Date()
+    ) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(clamping: filesSize), countStyle: .file)
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.unitsStyle = .full
+        formatter.maximumUnitCount = 2
+        let uptime = formatter.string(from: max(0, now.timeIntervalSince(startTime))) ?? ""
+        return [
+            "\(serverName) (\(serverVersion))",
+            String(format: NSLocalizedString("Uptime: %@", comment: ""), uptime),
+            String(format: NSLocalizedString("Files: %@ (%@)", comment: ""), "\(filesCount)", size)
+        ].joined(separator: "\n")
+    }
 }
 
 @Observable
@@ -2242,9 +2287,14 @@ final class ConnectionRuntime: Identifiable {
                 throw WiredError(withTitle: "Attachment", message: "Attachments are currently supported only for regular chat messages.")
             }
 
-            if text == ChatCommand.clear.rawValue {
+            if let local = ChatCommand.parse(text), local.isLocal {
                 await MainActor.run {
-                    self.clearChat(chatID)
+                    switch local {
+                    case .clear: self.clearChat(chatID)
+                    case .help: self.postLocalChatNotice(ChatCommand.helpText, chatID: chatID)
+                    case .stats: self.postLocalChatNotice(self.serverStatsText(), chatID: chatID)
+                    default: break
+                    }
                 }
                 return nil
             }
@@ -2547,6 +2597,28 @@ final class ConnectionRuntime: Identifiable {
         chat.clearAllTyping()
     }
 
+    /// A line only this window shows, in the style of the events: the answer to a local command.
+    @MainActor
+    private func postLocalChatNotice(_ text: String, chatID: UInt32) {
+        guard let chat = chat(withID: chatID) else { return }
+        let user = User(id: 0, nick: "Wired", icon: Data(), idle: false)
+        chat.messages.append(ChatEvent(chat: chat, user: user, type: .event, text: text))
+    }
+
+    @MainActor
+    private func serverStatsText() -> String {
+        guard let serverInfo else {
+            return NSLocalizedString("Server statistics are not available yet.", comment: "")
+        }
+        return ChatCommand.statsText(
+            serverName: serverInfo.serverName,
+            serverVersion: serverInfo.serverVersion,
+            filesCount: serverInfo.filesCount,
+            filesSize: serverInfo.filesSize,
+            startTime: serverInfo.startTime
+        )
+    }
+
     @MainActor
     private func generateDebugMessages(_ chatID: UInt32) {
         guard let chat = chat(withID: chatID) else { return }
@@ -2797,22 +2869,13 @@ final class ConnectionRuntime: Identifiable {
             message.addParameter(field: "wired.message.broadcast", value: value)
             return message
 
-        case .help:
-            let lines = ChatCommand.allCases.map { c -> String in
-                let h = c.hint.isEmpty ? "" : " \(c.hint)"
-                return "\(c.rawValue)\(h)\t\(c.usage)"
-            }.joined(separator: "\n")
-            let message = P7Message(withName: "wired.chat.send_say", spec: spec)
-            message.addParameter(field: "wired.chat.id", value: chatID)
-            message.addParameter(field: "wired.chat.say", value: "Chat commands:\n\n" + lines)
-            return message
-
         case .afk:
             let message = P7Message(withName: "wired.user.set_idle", spec: spec)
             message.addParameter(field: "wired.user.idle", value: true)
             return message
 
-        case .clear, .stats:
+        case .clear, .stats, .help:
+            // Answered locally, see sendChatMessage.
             return nil
         }
     }

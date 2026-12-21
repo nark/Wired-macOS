@@ -803,3 +803,9 @@
 "Verified (ML-DSA-65)" = "Vérifiée (ML-DSA-65)";
 "Not provided" = "Non fournie";
 "%lld completed, %@ transferred" = "%lld terminés, %@ transférés";
+
+/* Chat commands answered locally */
+"Chat commands:" = "Commandes du chat :";
+"Uptime: %@" = "En service depuis : %@";
+"Files: %@ (%@)" = "Fichiers : %1$@ (%2$@)";
+"Server statistics are not available yet." = "Les statistiques du serveur ne sont pas encore disponibles.";
