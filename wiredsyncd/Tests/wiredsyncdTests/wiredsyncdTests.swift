@@ -534,6 +534,28 @@ final class wiredsyncdTests: XCTestCase {
         XCTAssertFalse(state.isRunning())
     }
 
+    func testControlLoopLeavesTheMainThreadFree() {
+        let finished = expectation(description: "work ended")
+        let failed = expectation(description: "failure reported")
+        var ranOnMainThread: Bool?
+
+        runOffMainThread(name: "test.control", { ranOnMainThread = Thread.isMainThread }, completion: { error in
+            XCTAssertNil(error)
+            finished.fulfill()
+        })
+        runOffMainThread(name: "test.failing", { throw NSError(domain: "test", code: 7) }, completion: { error in
+            XCTAssertEqual((error as NSError?)?.code, 7)
+            failed.fulfill()
+        })
+
+        // What the library hands to the main queue runs meanwhile: it used to pile up for ever.
+        let mainQueueServed = expectation(description: "main queue served")
+        DispatchQueue.main.async { mainQueueServed.fulfill() }
+
+        wait(for: [finished, failed, mainQueueServed], timeout: 5)
+        XCTAssertEqual(ranOnMainThread, false)
+    }
+
     func testContentOfAFolderWhoseNameOnlyDiffersByCaseIsLeftAlone() {
         let remote = ["Dir", "dir", "Dir/x.txt", "dir/y.txt", "dir/deep/z.txt", "plain.txt", "Report.txt", "report.txt"]
         let clashing = Set(syncPathsOnlyDifferingByCase(remote))
