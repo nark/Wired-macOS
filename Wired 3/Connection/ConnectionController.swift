@@ -335,6 +335,8 @@ final class ConnectionController {
     var didPerformInitialLaunchFlow: Bool = false
     var connectionIssueRevision: UInt64 = 0
     var notificationsRevision: UInt64 = 0
+    @ObservationIgnored private var badgeRefreshScheduled = false
+    @ObservationIgnored private var lastBadgeCounts: [Int]?
     private var connectionIssueIDs: Set<UUID> = []
 
     // MARK: - Runtime
@@ -1700,15 +1702,22 @@ final class ConnectionController {
                         guard let user = chat.users.first(where: { $0.id == userID }) else { continue }
                         let previousNick = user.nick
                         let previousStatus = user.status
-                        user.nick = message.string(forField: "wired.user.nick") ?? user.nick
-                        user.status = message.string(forField: "wired.user.status")
-                        user.icon = message.data(forField: "wired.user.icon") ?? user.icon
-                        user.idle = message.bool(forField: "wired.user.idle") ?? user.idle
-                        user.color = message.enumeration(forField: "wired.account.color")
+                        // A server repeats the status of every session of an account when one
+                        // of them starts or ends a transfer: most of these messages change
+                        // nothing. Writing a value, even the same one, redraws every view that
+                        // reads it, so only what differs is written.
+                        let nick = message.string(forField: "wired.user.nick") ?? user.nick
+                        if user.nick != nick { user.nick = nick }
+                        if user.status != incomingStatus { user.status = incomingStatus }
+                        if let icon = message.data(forField: "wired.user.icon"), user.icon != icon { user.icon = icon }
+                        if let idle = message.bool(forField: "wired.user.idle"), user.idle != idle { user.idle = idle }
+                        let color = message.enumeration(forField: "wired.account.color")
                             ?? message.uint32(forField: "wired.account.color")
                             ?? user.color
-                        user.activeTransfer = parseActiveTransfer(from: message)
-                        runtime.refreshPrivateChatName(chat)
+                        if user.color != color { user.color = color }
+                        let activeTransfer = parseActiveTransfer(from: message)
+                        if user.activeTransfer != activeTransfer { user.activeTransfer = activeTransfer }
+                        if nick != previousNick { runtime.refreshPrivateChatName(chat) }
 
                         guard user.id != runtime.userID else { continue }
 
@@ -2806,10 +2815,26 @@ final class ConnectionController {
         }
     }
 
+    /// Asks for the badges to be brought up to date. Callers fire this for every message
+    /// received; under a busy chat that was a full recount, a redraw of the window and a
+    /// call to the system per message. Requests are grouped: one refresh shortly after the
+    /// first, and nothing is touched when no count has changed.
     @MainActor public func updateNotificationsBadge() {
-        let count = runtimeStores.reduce(0) {
-            $0 + $1.totalUnreadNotifications
+        guard !badgeRefreshScheduled else { return }
+        badgeRefreshScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self else { return }
+            self.badgeRefreshScheduled = false
+            self.applyNotificationsBadge()
         }
+    }
+
+    @MainActor private func applyNotificationsBadge() {
+        let counts = runtimeStores.map { $0.totalUnreadNotifications }
+        guard counts != lastBadgeCounts else { return }
+        lastBadgeCounts = counts
+        let count = counts.reduce(0, +)
         notificationsRevision &+= 1
 
         UNUserNotificationCenter.current().setBadgeCount(count)

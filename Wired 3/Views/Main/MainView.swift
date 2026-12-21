@@ -1658,57 +1658,49 @@ extension MainView {
                 }
             }
 
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 6) {
-                    ForEach(orderedBookmarks, id: \.id) { bookmark in
-                        lens(id: bookmark.id, name: bookmark.name)
-                            .scaleEffect(draggedRailID == bookmark.id ? 1.1 : 1)
-                            .zIndex(draggedRailID == bookmark.id ? 1 : 0)
-                            .gesture(railReorderGesture(for: bookmark.id))
-                    }
+            // Few servers: the list takes the room it needs and "+" sits right under it.
+            // A full rail: the list scrolls, and "+" stays in reach below it.
+            ViewThatFits(in: .vertical) {
+                railLenses
 
-                    if !connectionController.temporaryConnections.isEmpty {
-                        railSeparator
-
-                        ForEach(connectionController.temporaryConnections, id: \.id) { temporary in
-                            lens(id: temporary.id, name: temporary.name)
-                        }
-                    }
-
-                    railSeparator
-
-                    Menu {
-                        Button("New Connection") {
-                            connectionController.presentedNewConnectionWindowNumber = windowNumber
-                            connectionController.presentNewConnection()
-                        }
-
-                        Button("Trackers") {
-                            showingTrackers = true
-                        }
-
-                        Divider()
-
-                        Button("New Window") {
-                            openWindow(id: "main")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(width: 40, height: 40)
-                            .background(Circle().fill(Color.primary.opacity(0.08)))
-                            .contentShape(Circle())
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .help("New Connection")
-                    .accessibilityLabel(Text("New Connection"))
+                ScrollView(.vertical, showsIndicators: false) {
+                    railLenses
                 }
-                .padding(.vertical, 2)
+                // A badge and the name shown on hover reach beyond the rail, so the list is
+                // not clipped on its sides; but it must not spill over the buttons below it.
+                .scrollClipDisabled()
+                .mask(Rectangle().padding(.horizontal, -600))
             }
-            // A badge may hang over the edge of the rail.
-            .scrollClipDisabled()
+
+            railSeparator
+
+            Menu {
+                Button("New Connection") {
+                    connectionController.presentedNewConnectionWindowNumber = windowNumber
+                    connectionController.presentNewConnection()
+                }
+
+                Button("Trackers") {
+                    showingTrackers = true
+                }
+
+                Divider()
+
+                Button("New Window") {
+                    openWindow(id: "main")
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
+                    .contentShape(Circle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .help("New Connection")
+            .accessibilityLabel(Text("New Connection"))
 
             Spacer(minLength: 0)
 
@@ -1762,6 +1754,26 @@ extension MainView {
         .frame(width: 64)
         .wiredGlass(in: RoundedRectangle(cornerRadius: 32, style: .continuous))
         .padding(.init(top: 4, leading: 12, bottom: 12, trailing: 0))
+    }
+
+    private var railLenses: some View {
+        VStack(spacing: 6) {
+            ForEach(orderedBookmarks, id: \.id) { bookmark in
+                lens(id: bookmark.id, name: bookmark.name)
+                    .scaleEffect(draggedRailID == bookmark.id ? 1.1 : 1)
+                    .zIndex(draggedRailID == bookmark.id ? 1 : 0)
+                    .gesture(railReorderGesture(for: bookmark.id))
+            }
+
+            if !connectionController.temporaryConnections.isEmpty {
+                railSeparator
+
+                ForEach(connectionController.temporaryConnections, id: \.id) { temporary in
+                    lens(id: temporary.id, name: temporary.name)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private var railSeparator: some View {

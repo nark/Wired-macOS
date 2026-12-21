@@ -20,7 +20,7 @@ enum UserActiveTransferType: UInt32 {
     }
 }
 
-struct UserActiveTransfer {
+struct UserActiveTransfer: Equatable {
     let type: UserActiveTransferType
     let path: String
     let dataSize: UInt64
