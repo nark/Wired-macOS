@@ -97,4 +97,27 @@ final class ServerIdentityStoreTests: XCTestCase {
         // Going without is never taken from the app: its absence there says nothing.
         XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
     }
+
+    func testARefusalIsReportedToTheConnectionThatAsked() {
+        let store = ServerIdentityStore(fileURL: fileURL)
+        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+
+        let accepted = IdentityVerdict()
+        XCTAssertTrue(store.handler(host: "example.org", port: 4871, verdict: accepted)("aa11", false, true))
+        XCTAssertTrue(store.postQuantumHandler(host: "example.org", port: 4871, verdict: accepted)("pq11"))
+        XCTAssertFalse(accepted.wasRefused)
+
+        let changed = IdentityVerdict()
+        XCTAssertFalse(store.handler(host: "example.org", port: 4871, verdict: changed)("bb22", false, true))
+        XCTAssertTrue(changed.wasRefused)
+
+        let changedPostQuantum = IdentityVerdict()
+        XCTAssertFalse(store.postQuantumHandler(host: "example.org", port: 4871, verdict: changedPostQuantum)("pq22"))
+        XCTAssertTrue(changedPostQuantum.wasRefused)
+
+        let message = ServerIdentityStore.refusalDescription(host: "example.org", port: 4871)
+        XCTAssertTrue(message.contains("example.org:4871"))
+        XCTAssertTrue(message.contains("Wired Client"))
+    }
 }

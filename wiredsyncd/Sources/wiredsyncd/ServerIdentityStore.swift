@@ -5,6 +5,24 @@ import Foundation
 /// The first connection to a server records its identity. Afterwards a server that shows another
 /// identity, or none, is refused: nothing is sent to it, neither password nor files. The user
 /// reviews such a change in Wired Client; once accepted there, the daemon follows.
+/// Tells whether the identity a server showed during one connection attempt was refused.
+final class IdentityVerdict {
+    private let lock = NSLock()
+    private var refused = false
+
+    var wasRefused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return refused
+    }
+
+    func noteRefusal() {
+        lock.lock()
+        refused = true
+        lock.unlock()
+    }
+}
+
 final class ServerIdentityStore {
     /// Set once when the daemon starts; connections made before that are not checked.
     static var shared: ServerIdentityStore?
@@ -38,13 +56,27 @@ final class ServerIdentityStore {
     }
 
     /// The decision for one connection, in the form the connection expects.
-    func handler(host: String, port: Int) -> (String, Bool, Bool) -> Bool {
-        return { [self] fingerprint, _, _ in accepts(fingerprint: fingerprint, host: host, port: port) }
+    func handler(host: String, port: Int, verdict: IdentityVerdict? = nil) -> (String, Bool, Bool) -> Bool {
+        return { [self] fingerprint, _, _ in
+            let accepted = accepts(fingerprint: fingerprint, host: host, port: port)
+            if !accepted { verdict?.noteRefusal() }
+            return accepted
+        }
+    }
+
+    /// What the user reads when a connection was refused because of the server's identity.
+    static func refusalDescription(host: String, port: Int) -> String {
+        "The server \(host):\(port) no longer shows the identity recorded for it. Nothing was sent to it, "
+            + "neither password nor files. Connect to it with Wired Client to review the change."
     }
 
     /// For `Connection.postQuantumTrustHandler`.
-    func postQuantumHandler(host: String, port: Int) -> (String?) -> Bool {
-        return { [self] fingerprint in acceptsPostQuantum(fingerprint: fingerprint, host: host, port: port) }
+    func postQuantumHandler(host: String, port: Int, verdict: IdentityVerdict? = nil) -> (String?) -> Bool {
+        return { [self] fingerprint in
+            let accepted = acceptsPostQuantum(fingerprint: fingerprint, host: host, port: port)
+            if !accepted { verdict?.noteRefusal() }
+            return accepted
+        }
     }
 
     /// The post-quantum identity the user accepted for this server in Wired Client.

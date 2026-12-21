@@ -212,10 +212,16 @@ final class SyncPairWorker {
         log("sync.connect pair=\(pair.id) kind=control endpoint=\(pair.endpoint.serverURL)")
 
         let url = try makeURL(endpoint: resolvedEndpoint())
-        control.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
-        control.postQuantumTrustHandler = ServerIdentityStore.shared?.postQuantumHandler(host: url.hostname, port: url.port)
-        try await withTimeout(seconds: 10, label: "connect") {
-            try control.connect(withUrl: url, compression: .LZ4)
+        let verdict = IdentityVerdict()
+        control.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port, verdict: verdict)
+        control.postQuantumTrustHandler = ServerIdentityStore.shared?.postQuantumHandler(host: url.hostname, port: url.port, verdict: verdict)
+        do {
+            try await withTimeout(seconds: 10, label: "connect") {
+                try control.connect(withUrl: url, compression: .LZ4)
+            }
+        } catch _ where verdict.wasRefused {
+            // Otherwise the user only reads that the key exchange failed.
+            throw syncError(960, ServerIdentityStore.refusalDescription(host: url.hostname, port: url.port))
         }
         log("sync.connected pair=\(pair.id) kind=control")
         return url
