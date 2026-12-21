@@ -534,6 +534,20 @@ final class wiredsyncdTests: XCTestCase {
         XCTAssertFalse(state.isRunning())
     }
 
+    func testContentOfAFolderWhoseNameOnlyDiffersByCaseIsLeftAlone() {
+        let remote = ["Dir", "dir", "Dir/x.txt", "dir/y.txt", "dir/deep/z.txt", "plain.txt", "Report.txt", "report.txt"]
+        let clashing = Set(syncPathsOnlyDifferingByCase(remote))
+        XCTAssertEqual(clashing, ["dir", "report.txt"])
+
+        // On a disk that ignores case they would be written in "Dir", then deleted from "dir" on the server.
+        XCTAssertTrue(syncPath("dir/y.txt", liesBelowOneOf: clashing))
+        XCTAssertTrue(syncPath("dir/deep/z.txt", liesBelowOneOf: clashing))
+        XCTAssertFalse(syncPath("Dir/x.txt", liesBelowOneOf: clashing))
+        XCTAssertFalse(syncPath("dir", liesBelowOneOf: clashing))
+        XCTAssertFalse(syncPath("plain.txt", liesBelowOneOf: clashing))
+        XCTAssertFalse(syncPath("dir/y.txt", liesBelowOneOf: []))
+    }
+
     func testDownloadOfALongNameUsesAShortTemporaryName() {
         XCTAssertEqual(syncTemporaryDownloadName(for: "report.pdf"), "report.pdf.wiredsync.part")
         let fits = String(repeating: "a", count: 240)

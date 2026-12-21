@@ -804,6 +804,8 @@ private final class Reconciliation {
                 failures.append((path, "another item has the same name with a different case"))
                 continue
             }
+            // Here its content would land in the other folder, and then look deleted from this one.
+            if syncPath(path, liesBelowOneOf: sameNames) { continue }
             try await handle(path) {
                 try await self.reconcile(path, local: self.local.entries[path], remote: remoteEntries[path], synced: self.synced[path])
             }
@@ -975,7 +977,7 @@ private final class Reconciliation {
     private func namesOnlyDifferingByCase<Names: Sequence>(_ names: Names) -> [String] where Names.Element == String {
         let values = try? URL(fileURLWithPath: worker.pair.localPath).resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
         guard values?.volumeSupportsCaseSensitiveNames != true else { return [] }
-        return Dictionary(grouping: names) { $0.lowercased() }.values.filter { $0.count > 1 }.flatMap { $0.sorted().dropFirst() }
+        return syncPathsOnlyDifferingByCase(names)
     }
 
     private func remember(_ item: SyncedItem?, _ path: String) throws {

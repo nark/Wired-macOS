@@ -84,3 +84,19 @@ func syncConflictName(for fileName: String, username: String, timestamp: Int) ->
     }
     return base + tail
 }
+
+/// Among paths that only differ by case, all but the first: a disk that ignores case holds one of them.
+func syncPathsOnlyDifferingByCase<Paths: Sequence>(_ paths: Paths) -> [String] where Paths.Element == String {
+    Dictionary(grouping: paths) { $0.lowercased() }.values.filter { $0.count > 1 }.flatMap { $0.sorted().dropFirst() }
+}
+
+/// Tells whether `path` is inside one of `folders`, at any depth.
+func syncPath(_ path: String, liesBelowOneOf folders: Set<String>) -> Bool {
+    guard !folders.isEmpty else { return false }
+    var current = (path as NSString).deletingLastPathComponent
+    while !current.isEmpty {
+        if folders.contains(current) { return true }
+        current = (current as NSString).deletingLastPathComponent
+    }
+    return false
+}
