@@ -795,3 +795,4 @@
 "Elliptic curve (P-521)" = "Elliptische Kurve (P-521)";
 "Verified (ML-DSA-65)" = "Verifiziert (ML-DSA-65)";
 "Not provided" = "Nicht vorhanden";
+"%lld completed, %@ transferred" = "%lld abgeschlossen, %@ übertragen";

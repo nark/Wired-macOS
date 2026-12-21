@@ -31,7 +31,9 @@ struct MessageBubble: Shape {
         }
 
         let path = Path { path in
-            let tailHeight = cornerRadius
+            // The tail leaves the side low: starting at mid-height it pushed the whole edge of a
+            // one-line bubble outwards, out of line with the bubbles of the same sender above it.
+            let tailHeight = min(9.0, rect.height / 2)
             let bubbleWidth = rect.width - tailWidth
 
             // these required a little geometry to find the midpoint of an arc,
@@ -53,7 +55,7 @@ struct MessageBubble: Shape {
             )
 
             path.addLine(to: CGPoint(x: bubbleWidth, y: cornerRadius))
-            path.addLine(to: CGPoint(x: bubbleWidth, y: rect.height - cornerRadius))
+            path.addLine(to: CGPoint(x: bubbleWidth, y: rect.height - tailHeight))
 
             // Tail
             path.addQuadCurve(

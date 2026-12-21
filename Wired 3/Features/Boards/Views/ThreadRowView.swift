@@ -11,12 +11,23 @@ import SwiftUI
 struct ThreadRowView: View {
     let thread: BoardThread
 
-    private static let dateFormatter: DateFormatter = {
+    private static let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.dateStyle = .short
+        formatter.dateStyle = .none
         formatter.timeStyle = .short
         return formatter
     }()
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    static func compactDate(_ date: Date) -> String {
+        Calendar.current.isDateInToday(date) ? timeFormatter.string(from: date) : dayFormatter.string(from: date)
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 5) {
@@ -41,6 +52,7 @@ struct ThreadRowView: View {
                     Text(thread.nick)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
 
                     Spacer()
 
@@ -56,9 +68,12 @@ struct ThreadRowView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Text(Self.dateFormatter.string(from: thread.lastReplyDate ?? thread.postDate))
+                    // One line, whatever the width of the column: the time today, the date before.
+                    Text(Self.compactDate(thread.lastReplyDate ?? thread.postDate))
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
         }

@@ -292,7 +292,7 @@
 "OS" = "SE";
 "Architecture" = "Architecture";
 "Count" = "Nombre";
-"Uptime" = "Disponibilité";
+"Uptime" = "En service depuis";
 "Loading server information…" = "Chargement des informations du serveur…";
 "Verified Identity" = "Identité vérifiée";
 "Identity not verified" = "Identité non vérifiée";
@@ -796,3 +796,4 @@
 "Elliptic curve (P-521)" = "Courbe elliptique (P-521)";
 "Verified (ML-DSA-65)" = "Vérifiée (ML-DSA-65)";
 "Not provided" = "Non fournie";
+"%lld completed, %@ transferred" = "%lld terminés, %@ transférés";

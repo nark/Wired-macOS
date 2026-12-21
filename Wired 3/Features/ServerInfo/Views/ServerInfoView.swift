@@ -215,7 +215,8 @@ struct ServerInfoView: View {
                 .gridColumnAlignment(.leading)
                 .frame(minWidth: 110, alignment: .leading)
 
-            Text(date, style: .timer)
+            // A duration in words: the bare timer read like a time of day.
+            Text(date, style: .relative)
                 .font(.subheadline)
                 .gridColumnAlignment(.leading)
                 .textSelection(.enabled)

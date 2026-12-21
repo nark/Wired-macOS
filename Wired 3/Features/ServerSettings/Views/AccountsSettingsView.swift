@@ -1287,8 +1287,8 @@ private struct AccountEditorForm: View {
                         dateLine("Modified", value: editor.modificationTime)
                         dateLine("Last Login", value: editor.loginTime)
                         line("Modified By", value: editor.editedBy)
-                        line("Downloads", value: "\(editor.downloads) completed, \(formatBytes(editor.downloadTransferred)) transferred")
-                        line("Uploads", value: "\(editor.uploads) completed, \(formatBytes(editor.uploadTransferred)) transferred")
+                        line("Downloads", value: String(format: NSLocalizedString("%lld completed, %@ transferred", comment: ""), Int64(editor.downloads), formatBytes(editor.downloadTransferred)))
+                        line("Uploads", value: String(format: NSLocalizedString("%lld completed, %@ transferred", comment: ""), Int64(editor.uploads), formatBytes(editor.uploadTransferred)))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
@@ -1343,7 +1343,9 @@ private struct AccountEditorForm: View {
     }
 
     private func dateLine(_ label: String, value: Date?) -> some View {
-        line(label, value: value.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "-")
+        // A server that never recorded the date sends the start of 1970.
+        let known = value.flatMap { $0.timeIntervalSince1970 > 86_400 ? $0 : nil }
+        return line(label, value: known.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "-")
     }
 
     private func formatBytes(_ value: UInt64) -> String {
