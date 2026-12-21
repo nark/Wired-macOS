@@ -174,7 +174,27 @@ extension String {
         return result
     }
 
-    private static let chatCodeBackground = Color.black.opacity(0.14)
+    static let chatCodeBackground = Color.black.opacity(0.14)
+
+    /// A message cut at its fenced code blocks, in order. One `.text` piece when it has none.
+    enum ChatPiece: Equatable { case text(String), code(String) }
+
+    func chatPieces() -> [ChatPiece] {
+        guard contains("```") else { return [.text(self)] }
+        var pieces: [ChatPiece] = []
+        var cursor = startIndex
+        let whole = NSRange(startIndex..<endIndex, in: self)
+        for block in Self.fencedCodePattern?.matches(in: self, options: [], range: whole) ?? [] {
+            guard let range = Range(block.range, in: self), let inner = Range(block.range(at: 1), in: self) else { continue }
+            let before = String(self[cursor..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !before.isEmpty { pieces.append(.text(before)) }
+            pieces.append(.code(String(self[inner]).trimmingCharacters(in: .newlines)))
+            cursor = range.upperBound
+        }
+        let rest = String(self[cursor...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !rest.isEmpty { pieces.append(.text(rest)) }
+        return pieces.isEmpty ? [.text(self)] : pieces
+    }
 
     private func attributedInlineForChat(linkColor: Color?, underlineLinks: Bool) -> AttributedString {
         guard !isEmpty else { return AttributedString() }
@@ -303,6 +323,37 @@ private extension AttributedString {
                 return lhs.count > rhs.count
             }
             return lhs < rhs
+        }
+    }
+}
+
+/// The text of a chat or private message. A fenced code block gets a frame of its own, as wide
+/// as the message, instead of a background that follows the length of each line.
+struct ChatFormattedText: View {
+    let text: String
+    var linkColor: Color?
+
+    var body: some View {
+        let pieces = text.chatPieces()
+        if pieces.count == 1, case .text = pieces[0] {
+            Text(text.attributedForChat(linkColor: linkColor))
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case .text(let part):
+                        Text(part.attributedForChat(linkColor: linkColor))
+                    case .code(let code):
+                        Text(code)
+                            .font(.system(.callout, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(String.chatCodeBackground))
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -410,7 +410,7 @@ private struct MessageBubbleRow: View {
                     .font(.system(size: 52))
                     .padding(.horizontal, 4)
             } else if shouldShowTextBubble {
-                Text(message.text.attributedForChat(linkColor: linkColor))
+                ChatFormattedText(text: message.text, linkColor: linkColor)
                     .messageBubbleStyle(
                         isFromYou: isFromYou,
                         showsTail: primaryImageURL == nil && imageAttachments.isEmpty && fileAttachments.isEmpty && !isGroupedWithNext

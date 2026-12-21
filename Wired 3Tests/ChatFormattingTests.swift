@@ -51,4 +51,11 @@ final class ChatFormattingTests: XCTestCase {
         let attributed = "Voir **ici** : https://example.org/page".attributedForChat()
         XCTAssertTrue(attributed.runs.contains { $0.link?.host == "example.org" })
     }
+
+    func testAMessageIsCutAtItsCodeBlocks() {
+        XCTAssertEqual("bonjour".chatPieces(), [.text("bonjour")])
+        XCTAssertEqual("Voici :\n```perl\nprint 1;\n```\nEt voilà.".chatPieces(),
+                       [.text("Voici :"), .code("print 1;"), .text("Et voilà.")])
+        XCTAssertEqual("```ls -l```".chatPieces(), [.code("ls -l")])
+    }
 }

@@ -61,6 +61,8 @@ struct ChatUsersList: View {
         guard runtime.hasPrivilege("wired.account.user.list_offline_users") else {
             return []
         }
+        // Absent accounts belong to the server, not to a private chat between a few people.
+        guard !chat.isPrivate else { return [] }
         // Prefer matching by login (precise) but fall back to nick: user_join
         // broadcasts include the nick but not the login (the wired.user.info
         // collection deliberately omits login to avoid leaking auth credentials),

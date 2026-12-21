@@ -132,7 +132,7 @@ struct ArchiveMessageBubbleView: View {
                     .font(.system(size: 52))
                     .padding(.horizontal, 4)
             } else if shouldShowTextBubble {
-                Text(message.text.attributedForChat(linkColor: linkColor))
+                ChatFormattedText(text: message.text, linkColor: linkColor)
                     .messageBubbleStyle(
                         isFromYou: isFromYou,
                         customFillColor: bubbleFillColor,
