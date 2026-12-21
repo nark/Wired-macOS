@@ -846,6 +846,7 @@ struct EventsSettingsView: View {
                     Text("Event Configuration")
                         .font(.headline)
                         .foregroundStyle(.secondary)
+                        .padding(.horizontal, 20)
 
                     Table(tableRows) {
                         TableColumn("Event") { row in
