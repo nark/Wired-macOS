@@ -33,6 +33,11 @@ final class ChatFormattingTests: XCTestCase {
         XCTAssertTrue(attributed.runs.contains { $0.backgroundColor != nil })
     }
 
+    /// On one line there is no language name: the first word belongs to the code.
+    func testACodeBlockOnOneLineKeepsItsFirstWord() {
+        XCTAssertEqual(text("Un bloc : ```let reponse = 42``` fin".attributedForChat()), "Un bloc : let reponse = 42 fin")
+    }
+
     /// A link whose text hides its address is how people get tricked in a chat.
     func testAMarkdownLinkCannotHideItsAddress() {
         let attributed = "Va sur [ta banque](https://exemple-piege.test/x) **vite**".attributedForChat()

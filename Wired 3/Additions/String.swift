@@ -130,7 +130,7 @@ extension String {
     // MARK: - Chat formatting
 
     private static let fencedCodePattern = try? NSRegularExpression(
-        pattern: "```[A-Za-z0-9+#.-]*[ \\t]*\\n?(.*?)```",
+        pattern: "```(?:[A-Za-z0-9+#.-]*[ \\t]*\\n)?(.*?)```",
         options: [.dotMatchesLineSeparators]
     )
 
