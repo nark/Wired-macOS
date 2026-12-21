@@ -56,3 +56,31 @@ func shouldIgnoreSyncRelativePath(_ relativePath: String, excludePatterns: [Stri
         || syncPathIsTransientTransferArtifact(relativePath)
         || syncPathIsExcluded(relativePath, excludePatterns: excludePatterns)
 }
+
+/// Longest file name that the usual file systems accept, in UTF-8 bytes.
+let syncMaxFileNameBytes = 255
+
+/// Name of the file a download is written to, next to its destination.
+///
+/// With the suffix, a long name would exceed what the disk accepts: such a file gets a short
+/// hidden name instead, always the same one for a given file.
+func syncTemporaryDownloadName(for fileName: String) -> String {
+    let name = "\(fileName).wiredsync.part"
+    guard name.utf8.count > syncMaxFileNameBytes else { return name }
+    var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+    for byte in fileName.utf8 {
+        hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+    }
+    return ".\(String(hash, radix: 16)).wiredsync.part"
+}
+
+/// Name of the copy kept when two versions of a file exist, shortened if the disk would refuse it.
+func syncConflictName(for fileName: String, username: String, timestamp: Int) -> String {
+    var base = (fileName as NSString).deletingPathExtension
+    let ext = (fileName as NSString).pathExtension
+    let tail = ".conflict.\(username).\(timestamp)" + (ext.isEmpty ? "" : ".\(ext)")
+    while base.count > 1 && base.utf8.count + tail.utf8.count > syncMaxFileNameBytes {
+        base.removeLast()
+    }
+    return base + tail
+}

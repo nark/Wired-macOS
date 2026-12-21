@@ -533,6 +533,35 @@ final class wiredsyncdTests: XCTestCase {
         state.shutdown()
         XCTAssertFalse(state.isRunning())
     }
+
+    func testDownloadOfALongNameUsesAShortTemporaryName() {
+        XCTAssertEqual(syncTemporaryDownloadName(for: "report.pdf"), "report.pdf.wiredsync.part")
+        let fits = String(repeating: "a", count: 240)
+        XCTAssertEqual(syncTemporaryDownloadName(for: fits), fits + ".wiredsync.part")
+
+        for name in [String(repeating: "a", count: 241), String(repeating: "é", count: 120) + ".txt", String(repeating: "z", count: 255)] {
+            let temporary = syncTemporaryDownloadName(for: name)
+            XCTAssertLessThanOrEqual(temporary.utf8.count, syncMaxFileNameBytes)
+            XCTAssertEqual(temporary, syncTemporaryDownloadName(for: name))
+            // Neither sent to the server nor taken for a file of the user.
+            XCTAssertTrue(shouldIgnoreSyncRelativePath("folder/" + temporary, excludePatterns: []))
+        }
+        XCTAssertNotEqual(syncTemporaryDownloadName(for: String(repeating: "a", count: 241)),
+                          syncTemporaryDownloadName(for: String(repeating: "a", count: 242)))
+    }
+
+    func testConflictCopyOfALongNameIsShortened() {
+        XCTAssertEqual(syncConflictName(for: "report.txt", username: "alice", timestamp: 1234), "report.conflict.alice.1234.txt")
+        XCTAssertEqual(syncConflictName(for: "Makefile", username: "alice", timestamp: 1234), "Makefile.conflict.alice.1234")
+
+        for name in [String(repeating: "a", count: 251) + ".txt", String(repeating: "é", count: 125) + ".txt", String(repeating: "z", count: 255)] {
+            let copy = syncConflictName(for: name, username: "alice", timestamp: 1_797_890_172)
+            XCTAssertLessThanOrEqual(copy.utf8.count, syncMaxFileNameBytes)
+            XCTAssertTrue(syncPathIsConflictArtifact(copy))
+            XCTAssertTrue(copy.hasPrefix(String(name.prefix(1))))
+        }
+        XCTAssertTrue(syncConflictName(for: String(repeating: "a", count: 251) + ".txt", username: "alice", timestamp: 1).hasSuffix(".conflict.alice.1.txt"))
+    }
 }
 
 private enum TestData {

@@ -520,7 +520,8 @@ final class SyncPairWorker {
     /// Downloads to a temporary file next to the destination and returns its path.
     fileprivate func download(_ entry: RemoteEntry, spec: P7Spec, url: Url) throws -> String {
         let path = localAbsolute(relativePath: entry.relativePath)
-        let temporaryPath = "\(path).wiredsync.part"
+        let temporaryPath = ((path as NSString).deletingLastPathComponent as NSString)
+            .appendingPathComponent(syncTemporaryDownloadName(for: (path as NSString).lastPathComponent))
         try onDisk {
             try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         }
@@ -729,11 +730,10 @@ final class SyncPairWorker {
     private func conflictPath(for path: String) -> String {
         let timestamp = Int(Date().timeIntervalSince1970)
         let username = pair.endpoint.login.isEmpty ? "user" : pair.endpoint.login
-        let base = (path as NSString).deletingPathExtension
-        let ext = (path as NSString).pathExtension
-        let suffix = ext.isEmpty ? "" : ".\(ext)"
+        let folder = (path as NSString).deletingLastPathComponent as NSString
+        let name = (path as NSString).lastPathComponent
         return (0...).lazy
-            .map { "\(base).conflict.\(username).\(timestamp + $0)\(suffix)" }
+            .map { folder.appendingPathComponent(syncConflictName(for: name, username: username, timestamp: timestamp + $0)) }
             .first { !FileManager.default.fileExists(atPath: $0) }!
     }
 }
