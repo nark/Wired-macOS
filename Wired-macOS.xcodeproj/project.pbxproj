@@ -674,6 +674,7 @@
 				4C0C2DB12EF436FE00213277 /* Frameworks */,
 				4C90D0102FA1000100213277 /* Embed wiredsyncd */,
 				4C0C2DB22EF436FE00213277 /* Resources */,
+				4C90D0112FA1000100213277 /* Embed Help Book */,
 			);
 			buildRules = (
 			);
@@ -843,6 +844,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -euo pipefail\n\nDAEMON_SRC=\"${SRCROOT}/wiredsyncd\"\nif [ ! -f \"${DAEMON_SRC}/Package.swift\" ]; then\n  echo \"warning: wiredsyncd package not found at ${DAEMON_SRC}\"\n  exit 0\nfi\n\nxcrun --sdk macosx swift build --package-path \"${DAEMON_SRC}\" -c release\n\nDAEMON_BIN=\"${DAEMON_SRC}/.build/release/wiredsyncd\"\nif [ ! -x \"${DAEMON_BIN}\" ]; then\n  DAEMON_BIN=\"$(find \"${DAEMON_SRC}/.build\" -type f -name wiredsyncd -perm -111 | head -n 1)\"\nfi\n\nif [ -z \"${DAEMON_BIN:-}\" ] || [ ! -x \"${DAEMON_BIN}\" ]; then\n  echo \"error: unable to locate built wiredsyncd binary\"\n  exit 1\nfi\n\nDEST_DIR=\"${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/MacOS\"\nDEST_BIN=\"${DEST_DIR}/wiredsyncd\"\nmkdir -p \"${DEST_DIR}\"\ncp \"${DAEMON_BIN}\" \"${DEST_BIN}\"\nchmod 755 \"${DEST_BIN}\"\n\nif [ -n \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n  /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --timestamp --options runtime --generate-entitlement-der \"${DEST_BIN}\"\nfi\n";
+		};
+		4C90D0112FA1000100213277 /* Embed Help Book */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed Help Book";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n\n# The Help Book is built from the documentation of the website by Scripts/build-help-books.sh of\n# the Wired3 repository. WIRED_HELP_BOOKS_DIR is the folder that script wrote to; the release\n# build passes it to xcodebuild. Info.plist names the book (CFBundleHelpBookFolder).\nBOOK_NAME=\"Wired Client.help\"\nBOOKS_DIR=\"${WIRED_HELP_BOOKS_DIR:-}\"\n\nif [ -z \"${BOOKS_DIR}\" ] || [ ! -f \"${BOOKS_DIR}/${BOOK_NAME}/Contents/Info.plist\" ]; then\n  echo \"note: no Help Book (WIRED_HELP_BOOKS_DIR is not set, or holds no ${BOOK_NAME}): the application is built without it\"\n  exit 0\nfi\n\nDEST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmkdir -p \"${DEST_DIR}/${BOOK_NAME}\"\n/usr/bin/rsync -a --delete \"${BOOKS_DIR}/${BOOK_NAME}/\" \"${DEST_DIR}/${BOOK_NAME}/\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
