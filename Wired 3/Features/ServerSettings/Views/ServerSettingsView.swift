@@ -301,7 +301,7 @@ private struct ServerMonitorSettingsView: View {
     private var summaryView: some View {
         HStack(spacing: 12) {
             summaryCard(
-                title: "Utilisateurs",
+                title: "Users",
                 value: "\(users.count)",
                 systemImage: "person.3.fill"
             )
@@ -388,7 +388,7 @@ private struct ServerMonitorSettingsView: View {
     }
 
     @ViewBuilder
-    private func summaryCard(title: String, value: String, systemImage: String) -> some View {
+    private func summaryCard(title: LocalizedStringKey, value: String, systemImage: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: systemImage)
                 .font(.subheadline)

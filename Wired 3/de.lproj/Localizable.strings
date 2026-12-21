@@ -238,6 +238,12 @@
 "Sort threads" = "Threads sortieren";
 "Ascending" = "Aufsteigend";
 "Descending" = "Absteigend";
+"Sort by Unread" = "Nach Ungelesenen sortieren";
+"Sort by Subject" = "Nach Betreff sortieren";
+"Sort by Nickname" = "Nach Nickname sortieren";
+"Sort by Replies" = "Nach Antworten sortieren";
+"Sort by Thread Date" = "Nach Datum des Themas sortieren";
+"Sort by Last Reply Date" = "Nach Datum der letzten Antwort sortieren";
 
 /* ── User actions (kick/ban sheet) ── */
 "Expire" = "Ablaufen";

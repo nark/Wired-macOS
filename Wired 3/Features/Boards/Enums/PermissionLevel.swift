@@ -6,7 +6,7 @@
 //  Copyright © 2026 Read-Write. All rights reserved.
 //
 
-import Swift
+import Foundation
 
 public enum PermissionLevel: String, CaseIterable, Identifiable {
     case none
@@ -18,10 +18,10 @@ public enum PermissionLevel: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .none: return "Aucun acces"
-        case .readWrite: return "Lecture et ecriture"
-        case .readOnly: return "Lecture seulement"
-        case .writeOnly: return "Ecriture seulement"
+        case .none: return NSLocalizedString("No Access", comment: "")
+        case .readWrite: return NSLocalizedString("Read & Write", comment: "")
+        case .readOnly: return NSLocalizedString("Read Only", comment: "")
+        case .writeOnly: return NSLocalizedString("Write Only", comment: "")
         }
     }
 

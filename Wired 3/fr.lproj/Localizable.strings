@@ -239,6 +239,12 @@
 "Sort threads" = "Trier les threads";
 "Ascending" = "Tri ascendant";
 "Descending" = "Tri descendant";
+"Sort by Unread" = "Trier par non-lus";
+"Sort by Subject" = "Trier par sujet";
+"Sort by Nickname" = "Trier par pseudo";
+"Sort by Replies" = "Trier par réponses";
+"Sort by Thread Date" = "Trier par date du sujet";
+"Sort by Last Reply Date" = "Trier par date de la dernière réponse";
 
 /* ── User actions (kick/ban sheet) ── */
 "Expire" = "Expire";

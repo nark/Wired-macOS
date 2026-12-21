@@ -6,7 +6,7 @@
 //  Copyright © 2026 Read-Write. All rights reserved.
 //
 
-import Swift
+import Foundation
 
 public enum ThreadSortCriterion: String, CaseIterable, Identifiable {
     case unread
@@ -20,12 +20,12 @@ public enum ThreadSortCriterion: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .unread: return "Trier par non-lus"
-        case .subject: return "Trier par sujets"
-        case .nick: return "Trier par pseudo"
-        case .replies: return "Trier par reponses"
-        case .subjectDate: return "Trier par date du sujet"
-        case .lastReplyDate: return "Trier par date de la derniere reponse"
+        case .unread: return NSLocalizedString("Sort by Unread", comment: "")
+        case .subject: return NSLocalizedString("Sort by Subject", comment: "")
+        case .nick: return NSLocalizedString("Sort by Nickname", comment: "")
+        case .replies: return NSLocalizedString("Sort by Replies", comment: "")
+        case .subjectDate: return NSLocalizedString("Sort by Thread Date", comment: "")
+        case .lastReplyDate: return NSLocalizedString("Sort by Last Reply Date", comment: "")
         }
     }
 }

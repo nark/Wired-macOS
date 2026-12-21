@@ -241,6 +241,12 @@
 "Sort threads" = "Sort threads";
 "Ascending" = "Ascending";
 "Descending" = "Descending";
+"Sort by Unread" = "Sort by Unread";
+"Sort by Subject" = "Sort by Subject";
+"Sort by Nickname" = "Sort by Nickname";
+"Sort by Replies" = "Sort by Replies";
+"Sort by Thread Date" = "Sort by Thread Date";
+"Sort by Last Reply Date" = "Sort by Last Reply Date";
 
 /* ── User actions (kick/ban sheet) ── */
 "Expire" = "Expire";
