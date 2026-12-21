@@ -921,22 +921,8 @@ struct EventsSettingsView: View {
                         }
                         .width(78)
 
-                        TableColumn("Alert") { row in
-                            if let tag = row.tag {
-                                if supportsShowAlert(tag: tag) {
-                                    // TODO: Hook this toggle to a real in-app alert path once legacy WCEventsShowDialog behavior is restored.
-                                    Toggle("", isOn: boolBinding(for: tag, \.showAlert))
-                                        .labelsHidden()
-                                        .toggleStyle(.checkbox)
-                                } else {
-                                    Image(systemName: "minus")
-                                        .foregroundStyle(.tertiary)
-                                }
-                            } else {
-                                EmptyView()
-                            }
-                        }
-                        .width(56)
+                        // No "Alert" column: nothing shows an alert for an event yet (see
+                        // ConnectionController, `config.showAlert`). The stored value is kept.
 
                         TableColumn("Notification") { row in
                             if let tag = row.tag {
