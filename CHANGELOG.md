@@ -2,6 +2,38 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+
+## [Unreleased]
+
+Work in progress for beta 25.
+
+**Before updating:** servers up to beta 23 only accept clients of the very same
+version. If a server you use is still on an old version, ask its owner to
+upgrade it first. See [Upgrading](https://wired.read-write.fr/docs/server/upgrading/).
+
+### Interface
+
+- A rail of servers on the left and a column of sections for each server:
+  Chats, Messages, Boards, Files, Administration and Info.
+- Several windows on the same connections, each with its own section.
+- Transfers from the rail and in their own window; trackers have their own
+  button in the rail.
+- Light formatting in chat and private messages.
+
+### Security
+
+- Post-quantum hybrid key exchange, and the server's post-quantum identity
+  shown in Info.
+- Offline messages sealed with ML-KEM-768 as well, and delivered to every device.
+- A warning for older servers and for servers without identity; a question
+  before a link connects or downloads.
+
+### Transfers and sync
+
+- Transfers resume after a network loss; faster uploads.
+- Folder synchronization fixes; the sync daemon checks the identity of the
+  server and keeps its log within 8 MB.
+
 ## [3.0-beta.24+50] — 2026-05-05
 
 ### Bug Fixes

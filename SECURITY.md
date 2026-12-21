@@ -37,8 +37,11 @@ If you would like to remain uncredited in release notes or advisories, say so in
 
 Important security-sensitive areas in this repository include:
 
-- **Connection and authentication flows** in the macOS client (including the cross-version protocol diff exchange — see [`WiredSwift/COMPATIBILITY.md`](../WiredSwift/COMPATIBILITY.md))
+- **Connection and authentication flows** in the macOS client (including the cross-version protocol diff exchange — see [`WiredSwift/COMPATIBILITY.md`](https://github.com/nark/WiredSwift/blob/main/COMPATIBILITY.md))
 - **Server identity trust** and TOFU fingerprint handling
+- **Post-quantum identity** of servers, and its trust store
+- **Offline messages**: sealing on the device, private keys in the Keychain
+- **Links**: `wired://` links that ask to connect or to download
 - **Credential storage** in the macOS Keychain
 - **File transfers** and local file handling
 - **`wiredsyncd`** background synchronization and local IPC
@@ -55,3 +58,7 @@ The following are generally not considered security vulnerabilities for this pro
 - Reports that only affect unsupported or outdated releases
 - Purely theoretical concerns without a credible exploitation path
 - UI bugs without a security impact
+
+## For Users
+
+What Wired protects, and what it does not, is explained for users at https://wired.read-write.fr/security/ and https://wired.read-write.fr/docs/client/security/

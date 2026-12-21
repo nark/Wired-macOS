@@ -10,6 +10,12 @@
 
 The project is currently in **beta**. It is already usable, but it is still evolving quickly. If you want the latest macOS version, always download the newest beta build from the project's [GitHub Releases](https://github.com/nark/Wired-macOS/releases).
 
+Downloads, documentation and release notes: https://wired.read-write.fr
+
+User documentation: https://wired.read-write.fr/docs/client/
+
+> **Before updating:** servers up to beta 23 only accept clients of the very same version. If a server you use is still on an old version, ask its owner to upgrade it first. See [Upgrading](https://wired.read-write.fr/docs/server/upgrading/).
+
 ## Table of Contents
 
 - [What is Wired?](#what-is-wired)
@@ -33,16 +39,18 @@ The project is currently in **beta**. It is already usable, but it is still evol
 - share files
 - manage a community with fine-grained permissions
 
-In the Wired 3.0 ecosystem, communication between client and server is encrypted, and the server identity can also be verified on the client side.
+In the Wired 3.0 ecosystem, everything between client and server is encrypted, over a hybrid key exchange (elliptic curves and post-quantum ML-KEM-768), and the client remembers each server's identity and warns you if it changes.
 
 ## Why Wired Client?
 
 Wired Client aims to provide a native macOS experience that feels approachable while staying true to the spirit of Wired:
 
-- an interface built around conversations, files, and boards
+- a rail for your servers on the left, each with its unread count
+- for each server: Chats, Messages, Boards, Files, Administration and Info
+- several windows on the same connections
 - support for public chats, private messages, and broadcasts
 - file transfers and folder synchronization
-- saved server bookmarks for quick access
+- favorite servers kept in the rail for quick access
 - server information and identity verification
 - built-in administration tools when your account has the required privileges
 
@@ -79,7 +87,9 @@ The repository is named `Wired-macOS`, but the main application target and produ
 
 ## Download
 
-Wired Client is distributed through the project's **GitHub Releases**:
+Download Wired Client from the website: https://wired.read-write.fr/downloads/
+
+The builds are also on the project's **GitHub Releases**:
 
 1. Open the releases page: [github.com/nark/Wired-macOS/releases](https://github.com/nark/Wired-macOS/releases)
 2. Download the **latest beta** build of `Wired Client`
@@ -87,67 +97,51 @@ Wired Client is distributed through the project's **GitHub Releases**:
 4. Move the app to `/Applications`
 5. Launch **Wired Client**
 
+To update, download the new version and replace the application.
+
 ### Requirements
 
 - macOS **14.6** or newer
 
 ## Main Features
 
+Each feature is described in full in the [user documentation](https://wired.read-write.fr/docs/client/).
+
 ### Public chats
 
-Wired Client lets you join a Wired server's public chat rooms, follow conversations live, see connected users, and participate in a native macOS interface.
-
-In the Wired 3.0 ecosystem, multiple public chats can coexist, making it easier to organize discussions by topic or community.
+Join a server's public chat rooms, follow conversations live and see who is connected. A server can have several public chats. Reactions, attachments, light formatting and slash commands: see [Chats](https://wired.read-write.fr/docs/client/chats/).
 
 ### Private messages and broadcasts
 
-The client supports direct private conversations between users, as well as broadcast messages. This makes it easy to keep personal conversations separate from public chat rooms.
+Direct private conversations between users, and broadcast messages. You can also write to someone who is away: the message is sealed on your Mac for that person and waits on the server until they return. See [Messages](https://wired.read-write.fr/docs/client/messages/).
 
 ### Discussion boards
 
-Boards provide a more durable space for discussions than chat. Wired Client includes a dedicated boards interface for browsing topics, reading threads, replying, and keeping track of longer-lived conversations.
-
-Wired 3.0 also brings more modern capabilities here, including reactions and server-side board search.
+Boards are a more durable space than chat: browse topics, read threads and reply. Wired 3.0 adds reactions, server-side board search and smart boards. See [Boards](https://wired.read-write.fr/docs/client/boards/).
 
 ### File sharing
 
-Wired Client includes a file browser for exploring shared server folders, uploading files, downloading content, and tracking transfers.
-
-For many users, this is one of the core parts of the app: conversations on one side, shared files on the other.
+Browse shared folders, upload and download. Quick Look previews, resuming transfers and the transfers window: see [Files](https://wired.read-write.fr/docs/client/files/).
 
 ### Folder synchronization
 
-On macOS, Wired Client can pair a local folder with a remote folder to keep content in sync. This feature is powered by a separate component, `wiredsyncd`, documented later in this README.
+Pair a local folder with a remote folder to keep content in sync. This is done by a separate component, `wiredsyncd`, described later in this README. See [Folder sync](https://wired.read-write.fr/docs/client/sync/).
 
-### Bookmarks and quick access
+### Favorites
 
-The client can save connection bookmarks so you can reopen your usual servers quickly. That makes day-to-day access to a Wired community much more convenient.
+Keep a server in the rail with **Add to Favorites**. A favorite can connect at startup, reconnect by itself, and carry its own nickname.
+
+### Trackers
+
+Find public servers in a directory and add them to your favorites. See [Trackers](https://wired.read-write.fr/docs/client/trackers/).
 
 ### Server info and trust
 
-Wired Client can display the main information exposed by a server:
-
-- name and description
-- banner image
-- server version
-- system information
-- file count and size
-
-The client can also remember a server identity fingerprint to help detect unexpected key changes when reconnecting.
+The client remembers each server's identity at the first connection and stops with a warning if it ever changes. The **Info** section shows the server's name, description, banner, version and file count, and also the fingerprint, the key exchange in use and whether the server proved a post-quantum identity. See [Security](https://wired.read-write.fr/docs/client/security/).
 
 ### Administration tools
 
-If your account has the required privileges, Wired Client also gives you access to several administration views directly inside the app:
-
-- server settings
-- connected user monitoring
-- events
-- logs
-- accounts and groups
-- permissions
-- bans
-
-This part is mainly intended for administrators and moderators, but it is integrated into the same client.
+If your account has the required privileges: server settings, connected user monitoring, events, logs, accounts and groups, permissions and bans, inside the same client. See [Administration](https://wired.read-write.fr/docs/client/administration/).
 
 ## About the Wired Server
 
@@ -157,9 +151,14 @@ The [WiredSwift](https://github.com/nark/WiredSwift) repository includes:
 
 - **WiredSwift**: the Swift library used to build Wired clients
 - **wired3**: the server daemon
-- **WiredServerApp**: the macOS GUI app for local server administration
+- **Wired Server**: the macOS application for local server administration
 
-Wired Client interoperates with any Wired 3 server sharing the same protocol *major* version. Minor-version differences are negotiated transparently — see [`WiredSwift/COMPATIBILITY.md`](https://github.com/nark/WiredSwift/blob/master/COMPATIBILITY.md) for the policy.
+The suite also has:
+
+- **Wired Bot**: a bot for your server — https://github.com/nark/WiredBot
+- **wire**: terminal client for Linux, the BSDs and macOS — https://github.com/nark/wire3
+
+Wired Client interoperates with any Wired 3 server sharing the same protocol *major* version. Minor-version differences are negotiated transparently — see [`WiredSwift/COMPATIBILITY.md`](https://github.com/nark/WiredSwift/blob/main/COMPATIBILITY.md) for the policy. This holds with servers on beta 24 or later; older servers only accept clients of their own version.
 
 In practice, a Wired server can host a private community with:
 
@@ -170,7 +169,7 @@ In practice, a Wired server can host a private community with:
 - server-side search
 - accounts, groups, and fine-grained permissions
 
-If you want to install or administer a Wired server, the `WiredSwift` README is the right place to start for the server side.
+If you want to install or administer a Wired server, start with https://wired.read-write.fr/docs/server/
 
 ## Building from Source
 
@@ -221,7 +220,7 @@ The generated app product is **Wired Client**.
 
 `wiredsyncd` is the background synchronization daemon used by Wired Client for folder sync. It is intentionally separate from the GUI so sync pairs can continue running in the background.
 
-In normal use, **Wired Client installs and manages the daemon for you automatically**, so you usually do not need to interact with it directly.
+In normal use, **Wired Client installs and manages the daemon for you automatically**, so you usually do not need to interact with it directly. Using folder sync from the application is described in [Folder sync](https://wired.read-write.fr/docs/client/sync/); what follows is for developers and for troubleshooting.
 
 ### What `wiredsyncd` does
 
@@ -302,8 +301,14 @@ If sync stops working, the first things worth checking are:
 Useful commands:
 
 ```bash
+tail -n 200 "$HOME/Library/Logs/WiredSync/wiredsyncd.log"
+```
+
+```bash
 ls -l "$HOME/Library/Application Support/WiredSync/run"
 ```
+
+What launchd captured from the daemon's standard output and error:
 
 ```bash
 tail -n 200 "$HOME/Library/Logs/WiredSync/wiredsyncd.out.log"

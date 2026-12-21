@@ -26,7 +26,7 @@ This document covers local setup, project conventions, and the pull request work
 | SwiftLint | 0.63+ recommended | `brew install swiftlint` |
 | Git | any | system |
 
-CI currently runs on `macos-14`.
+CI currently runs on `macos-26`.
 
 ## Getting Started
 
@@ -107,6 +107,8 @@ xcodebuild test \
   CODE_SIGNING_REQUIRED=NO
 ```
 
+The unit tests are hosted by the app, and the app opens your real local data at launch. Run them with an isolated home folder: set `TEST_RUNNER_CFFIXED_USER_HOME` to an empty temporary folder before `xcodebuild test`.
+
 ### `wiredsyncd` package tests
 
 ```bash
@@ -156,6 +158,8 @@ docs(readme): rewrite project overview for Wired Client
 
 Please avoid unrelated cleanup in feature PRs unless it is directly needed for the change.
 
+If your change is visible to users, update the user documentation of the website (https://wired.read-write.fr/docs/client/) in the same release.
+
 ## Project Overview
 
 | Path / Target | Role |
@@ -168,13 +172,13 @@ Please avoid unrelated cleanup in feature PRs unless it is directly needed for t
 
 At a high level:
 
-- the app provides the native macOS UI for chats, boards, files, bookmarks, and administration
+- the app provides the native macOS UI for chats, messages, boards, files, trackers and administration, around a rail of servers
 - `wiredsyncd` handles folder synchronization in the background
 - `WiredSwift` provides the underlying protocol and connection layer
 
 If your change touches the Wired protocol itself (new fields, new messages,
 new behaviour gated on the peer's version), follow the rules documented in
-[`WiredSwift/COMPATIBILITY.md`](../WiredSwift/COMPATIBILITY.md) — the same
+[`WiredSwift/COMPATIBILITY.md`](https://github.com/nark/WiredSwift/blob/main/COMPATIBILITY.md) — the same
 policy applies on both sides of the wire.
 
 If you are changing behavior in the client UI, please keep the public product name as **Wired Client** in user-facing text unless there is a strong reason not to.
