@@ -59,15 +59,24 @@ struct UnreadCountBadge: View {
     var body: some View {
         if count > 0 {
             Text(count > 99 ? "99+" : "\(count)")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(
+                .unreadBadge(
                     Capsule()
                         .fill(Color.accentColor.opacity(0.35))
                         .stroke(Color.accentColor.opacity(0.75), lineWidth: 0.8)
                 )
         }
+    }
+}
+
+extension View {
+    /// A count in a capsule. The capsule spreads above and below its line without taking room for
+    /// it, so that a row keeps its height when the count comes and goes.
+    func unreadBadge(_ capsule: some View) -> some View {
+        font(.caption2.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(capsule)
+            .padding(.vertical, -3)
     }
 }

@@ -32,7 +32,7 @@ struct MessageConversationRow: View {
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 2) {
                 if let lastMessageDate = conversation.lastMessageDate {
                     RelativeDateText(date: lastMessageDate)
                         .font(.caption2)
@@ -40,16 +40,18 @@ struct MessageConversationRow: View {
                         .lineLimit(1)
                 }
 
-                if conversation.unreadMessagesCount > 0 {
-                    Text("\(conversation.unreadMessagesCount)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(Color.accentColor))
-                }
+                // Keeps its place when nothing is unread: neither the row nor the date moves.
+                Text("\(conversation.unreadMessagesCount)")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.accentColor))
+                    .opacity(conversation.unreadMessagesCount > 0 ? 1 : 0)
+                    .accessibilityHidden(conversation.unreadMessagesCount == 0)
             }
         }
+        .padding(.vertical, 2)
     }
 
     @ViewBuilder

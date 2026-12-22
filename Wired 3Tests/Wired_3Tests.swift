@@ -354,6 +354,30 @@ struct Wired_3Tests {
         }
     }
 
+    /// Reading a message must not make the list jump.
+    @Test @MainActor
+    func rowsKeepTheirHeightWhenTheUnreadCountGoes() {
+        let runtime = TestData.makeRuntime()
+        func height(_ view: some View) -> CGFloat {
+            NSHostingView(rootView: view.environment(runtime).frame(width: 260)).fittingSize.height
+        }
+
+        for text in ["", "See you on Saturday."] {
+            let conversation = MessageConversation(kind: .direct, title: "Léa")
+            conversation.messages = [MessageEvent(senderNick: "Léa", senderUserID: 1, senderIcon: nil, text: text, isFromCurrentUser: false)]
+            let read = height(MessageConversationRow(conversation: conversation))
+            conversation.unreadMessagesCount = 12
+            #expect(height(MessageConversationRow(conversation: conversation)) == read)
+        }
+
+        // The other lists: a line of text and the badge.
+        func line(_ count: Int) -> CGFloat {
+            height(HStack { Text("Public Chat"); UnreadCountBadge(count: count) })
+        }
+        #expect(line(0) == line(3))
+        #expect(line(0) == line(150))
+    }
+
     @Test
     func forgettingAnIdentityRemovesBothFingerprints() {
         withThrowAwayTrustStore { defaults in
