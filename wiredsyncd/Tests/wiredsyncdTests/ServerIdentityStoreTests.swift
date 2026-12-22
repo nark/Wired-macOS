@@ -15,6 +15,23 @@ final class ServerIdentityStoreTests: XCTestCase {
         try FileManager.default.removeItem(at: folder)
     }
 
+    /// A damaged file must not turn into "never met anyone": whoever answers would get the password.
+    func testAnUnreadableFileOnlyLeavesTheServersAcceptedInTheApp() throws {
+        try Data("{\"example.org".utf8).write(to: fileURL)
+        var lines: [String] = []
+        let store = ServerIdentityStore(fileURL: fileURL, acceptedInApp: { host, _ in host == "example.org" ? "aa11" : nil },
+                                        postQuantumAcceptedInApp: { host, _ in host == "example.org" ? "pq11" : nil },
+                                        log: { lines.append($0) })
+        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
+        XCTAssertFalse(store.accepts(fingerprint: "bb22", host: "example.org", port: 4871))
+        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+        XCTAssertFalse(store.accepts(fingerprint: "aa11", host: "other.example.org", port: 4871))
+        XCTAssertFalse(store.accepts(fingerprint: "", host: "other.example.org", port: 4871))
+        XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), "{\"example.org")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("identity.store_unreadable") })
+    }
+
     func testFirstIdentityIsRememberedAcrossRestarts() throws {
         XCTAssertTrue(ServerIdentityStore(fileURL: fileURL).accepts(fingerprint: "aa11", host: "example.org", port: 4871))
 

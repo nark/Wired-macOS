@@ -33,6 +33,10 @@ final class ServerIdentityStore {
     private let log: (String) -> Void
     private let lock = NSLock()
     private var known: [String: String]
+    /// The file exists but cannot be understood. Starting again from nothing would accept whoever
+    /// answers: only the identities the user accepted in Wired Client still are, and nothing is
+    /// written over the file.
+    private(set) var isUnreadable = false
 
     /// - Parameter acceptedInApp: the identity Wired Client holds for a server, if any.
     init(fileURL: URL, acceptedInApp: @escaping (String, Int) -> String? = { _, _ in nil },
@@ -42,11 +46,13 @@ final class ServerIdentityStore {
         self.acceptedInApp = acceptedInApp
         self.postQuantumAcceptedInApp = postQuantumAcceptedInApp
         self.log = log
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([String: String].self, from: data) {
-            self.known = decoded
-        } else {
-            self.known = [:]
+        self.known = [:]
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        do {
+            self.known = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: fileURL))
+        } catch {
+            self.isUnreadable = true
+            log("identity.store_unreadable path=\(fileURL.path) hint=only the servers accepted in Wired Client are; repair or remove the file")
         }
     }
 
@@ -92,6 +98,9 @@ final class ServerIdentityStore {
         lock.lock()
         defer { lock.unlock() }
 
+        guard !isUnreadable else {
+            return postQuantumAcceptedInApp(host, port) == fingerprint
+        }
         guard let stored = known[key] else {
             if let fingerprint, !fingerprint.isEmpty {
                 known[key] = fingerprint
@@ -118,6 +127,11 @@ final class ServerIdentityStore {
         lock.lock()
         defer { lock.unlock() }
 
+        guard !isUnreadable else {
+            let accepted = !fingerprint.isEmpty && acceptedInApp(host, port) == fingerprint
+            if !accepted { log("identity.refused server=\(key) reason=store_unreadable path=\(fileURL.path)") }
+            return accepted
+        }
         guard let stored = known[key] else {
             // A server without identity cannot be remembered: there is nothing to compare later.
             if !fingerprint.isEmpty {
@@ -141,8 +155,11 @@ final class ServerIdentityStore {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(known) else { return }
-        try? data.write(to: fileURL, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        do {
+            try JSONEncoder().encode(known).write(to: fileURL, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+        } catch {
+            log("identity.save_failed path=\(fileURL.path) error=\(error.localizedDescription)")
+        }
     }
 }
