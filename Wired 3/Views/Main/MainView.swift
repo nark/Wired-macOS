@@ -1565,11 +1565,6 @@ extension MainView {
         return BannerCache.banner(for: id)
     }
 
-    private var windowTint: ServerTint {
-        guard let id = windowConnectionID else { return .neutral }
-        return ServerTint.from(banner: banner(for: id))
-    }
-
     /// Below this width the column of sections gives its room to the content.
     private static let widthForSectionColumn: CGFloat = 1100
 
@@ -1605,7 +1600,7 @@ extension MainView {
                     }
             }
         )
-        .background(WindowGround(tint: windowTint).ignoresSafeArea())
+        .background(WindowGround().ignoresSafeArea())
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(
             // Servers no window shows: their errors and notices must still reach the user.

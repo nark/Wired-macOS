@@ -27,62 +27,54 @@ extension View {
     }
 }
 
-// MARK: - Tint taken from the server banner
+// MARK: - Banner
 
-/// Three colours read across the banner of a server, left to right.
-struct ServerTint: Equatable {
-    var colors: [Color]
+/// How a banner reads on the ground of the window.
+struct BannerInk: Equatable {
+    /// Some of it is see-through: what is behind shows between its letters.
+    var isTransparent: Bool
+    /// The mean lightness of what is drawn, from 0 to 1.
+    var lightness: Double
 
-    static let neutral = ServerTint(colors: [
-        Color(red: 0.50, green: 0.61, blue: 0.82),
-        Color(red: 0.89, green: 0.65, blue: 0.49),
-        Color(red: 0.66, green: 0.78, blue: 0.73)
-    ])
-
-    private static var cache: [Int: ServerTint] = [:]
+    private static var cache: [Data: BannerInk] = [:]
 
     @MainActor
-    static func from(banner data: Data?) -> ServerTint {
-        guard let data, !data.isEmpty else { return .neutral }
-
-        // Hashing Data alone only reads its first bytes: two banners could share a tint.
-        let key = data.base64EncodedString().hashValue
-        if let cached = cache[key] { return cached }
-
-        let tint = read(data) ?? .neutral
+    static func of(_ data: Data) -> BannerInk {
+        if let cached = cache[data] { return cached }
+        let ink = read(data) ?? BannerInk(isTransparent: false, lightness: 0.5)
         if cache.count > 64 { cache.removeAll() }
-        cache[key] = tint
-        return tint
+        cache[data] = ink
+        return ink
     }
 
-    private static func read(_ data: Data) -> ServerTint? {
+    /// The ground to give the banner, when its letters would be lost on that of the window.
+    func plaque(on colorScheme: ColorScheme) -> Color? {
+        guard isTransparent else { return nil }
+        if colorScheme == .dark { return lightness < 0.45 ? Color(white: 0.92) : nil }
+        return lightness > 0.8 ? Color(white: 0.2) : nil
+    }
+
+    private static func read(_ data: Data) -> BannerInk? {
         guard let image = NSImage(data: data),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
 
-        let samples = 3
-        var pixels = [UInt8](repeating: 0, count: samples * 4)
+        let width = 100, height = 16
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
         guard let context = CGContext(
-            data: &pixels,
-            width: samples,
-            height: 1,
-            bitsPerComponent: 8,
-            bytesPerRow: samples * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ) else { return nil }
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        context.interpolationQuality = .medium
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: samples, height: 1))
-
-        let colors = (0..<samples).map { index -> Color in
-            let offset = index * 4
-            return Color(
-                red: Double(pixels[offset]) / 255,
-                green: Double(pixels[offset + 1]) / 255,
-                blue: Double(pixels[offset + 2]) / 255
-            )
+        var light = 0.0, coverage = 0.0
+        for offset in stride(from: 0, to: pixels.count, by: 4) {
+            // Premultiplied: what is see-through already counts for less.
+            light += 0.2126 * Double(pixels[offset]) + 0.7152 * Double(pixels[offset + 1]) + 0.0722 * Double(pixels[offset + 2])
+            coverage += Double(pixels[offset + 3])
         }
-        return ServerTint(colors: colors)
+        guard coverage > 0 else { return nil }
+        // Rounded corners alone do not make a banner transparent.
+        return BannerInk(isTransparent: coverage / Double(width * height * 255) < 0.95, lightness: light / coverage)
     }
 }
 
@@ -107,36 +99,19 @@ enum BannerCache {
 
 // MARK: - Ground
 
-/// The ground of the window: soft patches in the colours of the selected server.
-struct WindowGround: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let tint: ServerTint
-
-    var body: some View {
-        let dark = colorScheme == .dark
-        GeometryReader { geometry in
-            ZStack {
-                (dark ? Color(red: 0.10, green: 0.11, blue: 0.14) : Color(red: 0.89, green: 0.91, blue: 0.94))
-
-                patch(tint.colors[0], size: 320)
-                    .position(x: 70, y: 90)
-                patch(tint.colors[1], size: 300)
-                    .position(x: 90, y: geometry.size.height - 60)
-                patch(tint.colors[2], size: 240)
-                    .position(x: 250, y: geometry.size.height * 0.5)
-            }
-        }
-        .animation(.easeInOut(duration: 0.45), value: tint)
+/// The ground of the window: what is behind it, seen through the material of system sidebars.
+/// The system makes it opaque when the user reduces transparency, and dims it when the window
+/// is not the active one.
+struct WindowGround: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .sidebar
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
     }
 
-    private func patch(_ color: Color, size: CGFloat) -> some View {
-        Circle()
-            .fill(color)
-            .frame(width: size, height: size)
-            .saturation(0.55)
-            .blur(radius: 70)
-            .opacity(colorScheme == .dark ? 0.34 : 0.5)
-    }
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 // MARK: - Lens
@@ -458,8 +433,9 @@ struct SectionRow: View {
     }
 }
 
-/// The banner of the server, whole and at its real size, on a small plaque.
+/// The banner of the server, whole and at its real size, laid straight on the window.
 struct BannerPlaque: View {
+    @Environment(\.colorScheme) private var colorScheme
     let banner: Data
 
     var body: some View {
@@ -469,9 +445,12 @@ struct BannerPlaque: View {
                 .interpolation(.high)
                 .frame(width: 200, height: 32)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(.black.opacity(0.18), lineWidth: 1))
                 .padding(5)
-                .wiredGlass(in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .background {
+                    if let plaque = BannerInk.of(banner).plaque(on: colorScheme) {
+                        RoundedRectangle(cornerRadius: 11, style: .continuous).fill(plaque)
+                    }
+                }
                 .accessibilityLabel(Text("Server banner"))
         }
     }
