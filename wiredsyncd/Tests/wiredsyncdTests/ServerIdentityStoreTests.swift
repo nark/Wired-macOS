@@ -1,140 +1,107 @@
 import XCTest
 @testable import wiredsyncd
 
-/// The daemon holds passwords and files: it must only talk to the servers it knows.
+/// The daemon holds passwords and files: it must only talk to the servers it knows. The decisions
+/// themselves are tested with `KnownServerIdentities`, in WiredSwift.
 final class ServerIdentityStoreTests: XCTestCase {
     private var folder: URL!
     private var fileURL: URL { folder.appendingPathComponent("known-servers.json") }
+    private var lines: [String] = []
 
     override func setUpWithError() throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("identity-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        lines = []
     }
 
     override func tearDownWithError() throws {
         try FileManager.default.removeItem(at: folder)
     }
 
-    /// A damaged file must not turn into "never met anyone": whoever answers would get the password.
-    func testAnUnreadableFileOnlyLeavesTheServersAcceptedInTheApp() throws {
-        try Data("{\"example.org".utf8).write(to: fileURL)
-        var lines: [String] = []
-        let store = ServerIdentityStore(fileURL: fileURL, acceptedInApp: { host, _ in host == "example.org" ? "aa11" : nil },
-                                        postQuantumAcceptedInApp: { host, _ in host == "example.org" ? "pq11" : nil },
-                                        log: { lines.append($0) })
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-        XCTAssertFalse(store.accepts(fingerprint: "bb22", host: "example.org", port: 4871))
-        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
-        XCTAssertFalse(store.accepts(fingerprint: "aa11", host: "other.example.org", port: 4871))
-        XCTAssertFalse(store.accepts(fingerprint: "", host: "other.example.org", port: 4871))
-        XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), "{\"example.org")
-        XCTAssertTrue(lines.contains { $0.hasPrefix("identity.store_unreadable") })
+    private func store(acceptedInApp: @escaping (String, Int) -> ServerIdentityStore.AcceptedIdentities? = { _, _ in nil }) -> ServerIdentityStore {
+        ServerIdentityStore(fileURL: fileURL, acceptedInApp: acceptedInApp, log: { self.lines.append($0) })
     }
 
-    func testFirstIdentityIsRememberedAcrossRestarts() throws {
-        XCTAssertTrue(ServerIdentityStore(fileURL: fileURL).accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-
-        let restarted = ServerIdentityStore(fileURL: fileURL)
-        XCTAssertTrue(restarted.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-        XCTAssertFalse(restarted.accepts(fingerprint: "bb22", host: "example.org", port: 4871))
-        // Another server, even on the same host, has its own identity.
-        XCTAssertTrue(restarted.accepts(fingerprint: "bb22", host: "example.org", port: 4872))
-
-        let mode = try FileManager.default.attributesOfItem(atPath: fileURL.path)[.posixPermissions] as? Int
-        XCTAssertEqual(mode, 0o600)
+    /// One connection, as the socket makes it: the post-quantum identity first, then the other.
+    private func connects(_ store: ServerIdentityStore, _ classical: String, _ postQuantum: String?,
+                          verdict: IdentityVerdict? = nil) -> Bool {
+        let trust = store.handlers(host: "example.org", port: 4871, verdict: verdict)
+        return trust.postQuantum(postQuantum) && trust.identity(classical, false, true)
     }
 
-    func testKnownServerThatShowsNoIdentityIsRefused() {
-        let store = ServerIdentityStore(fileURL: fileURL)
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+    func testIdentitiesAreRememberedAcrossRestarts() throws {
+        XCTAssertTrue(connects(store(), "aa11", "pq11"))
+        XCTAssertEqual(lines.filter { $0.hasPrefix("identity.recorded") }.count, 2)
 
-        XCTAssertFalse(store.accepts(fingerprint: "", host: "example.org", port: 4871))
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+        let restarted = store()
+        XCTAssertTrue(connects(restarted, "aa11", "pq11"))
+        XCTAssertFalse(connects(restarted, "bb22", "pq11"))
+        XCTAssertTrue(lines.last?.contains("kind=classical reason=changed") == true)
+        XCTAssertFalse(connects(restarted, "aa11", nil))
+        XCTAssertTrue(lines.last?.contains("kind=post_quantum reason=no_identity") == true)
     }
 
-    func testServerWithoutIdentityIsServedButNotRemembered() {
-        let store = ServerIdentityStore(fileURL: fileURL)
+    /// The file written by the previous versions of the daemon is read as it is.
+    func testTheFileOfEarlierVersionsIsUnderstood() throws {
+        try Data(#"{"example.org:4871":"aa11","example.org:4871#pq":"pq11"}"#.utf8).write(to: fileURL)
+        XCTAssertTrue(connects(store(), "aa11", "pq11"))
+        XCTAssertFalse(connects(store(), "bb22", "pq11"))
+    }
 
-        XCTAssertTrue(store.accepts(fingerprint: "", host: "old.example.org", port: 4871))
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "old.example.org", port: 4871))
-        XCTAssertFalse(store.accepts(fingerprint: "", host: "old.example.org", port: 4871))
+    func testARefusedConnectionRecordsNothing() throws {
+        XCTAssertTrue(connects(store(), "aa11", nil))
+        XCTAssertFalse(connects(store(), "bb22", "pq22"))
+        XCTAssertTrue(connects(store(), "aa11", "pq11"))
     }
 
     func testChangeAcceptedInWiredClientIsFollowed() {
-        var acceptedInApp: String?
-        var lines: [String] = []
-        let store = ServerIdentityStore(fileURL: fileURL, acceptedInApp: { _, _ in acceptedInApp }, log: { lines.append($0) })
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
+        var accepted: ServerIdentityStore.AcceptedIdentities?
+        let store = store(acceptedInApp: { _, _ in accepted })
+        XCTAssertTrue(connects(store, "aa11", "pq11"))
+        XCTAssertFalse(connects(store, "bb22", "pq22"))
 
-        XCTAssertFalse(store.accepts(fingerprint: "bb22", host: "example.org", port: 4871))
-        XCTAssertTrue(lines.last?.contains("identity.refused") == true)
-
-        acceptedInApp = "bb22"
-        XCTAssertTrue(store.accepts(fingerprint: "bb22", host: "example.org", port: 4871))
-        XCTAssertFalse(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-        // What the app accepted says nothing about a server that shows no identity at all.
-        acceptedInApp = ""
-        XCTAssertFalse(store.accepts(fingerprint: "", host: "example.org", port: 4871))
+        accepted = .init(classical: "bb22", postQuantum: "pq22")
+        XCTAssertTrue(connects(store, "bb22", "pq22"))
+        XCTAssertTrue(lines.last?.contains("identity.updated") == true)
+        XCTAssertFalse(connects(store, "aa11", "pq11"))
     }
 
-    // MARK: - Post-quantum identity
+    /// A damaged file must not turn into "never met anyone": whoever answers would get the password.
+    func testAnUnreadableFileOnlyLeavesTheServersAcceptedInTheApp() throws {
+        try Data("{\"example.org".utf8).write(to: fileURL)
+        XCTAssertFalse(connects(store(), "aa11", "pq11"))
+        XCTAssertTrue(lines.first?.hasPrefix("identity.store_unreadable") == true)
+        XCTAssertTrue(lines.last?.contains("reason=store_unreadable") == true)
 
-    func testPostQuantumIdentityIsExpectedOnceSeen() {
-        var lines: [String] = []
-        let store = ServerIdentityStore(fileURL: fileURL, log: { lines.append($0) })
-
-        // A server that never showed one may keep coming without.
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-        // Once seen, neither its absence nor another one is accepted.
-        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
-        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
-        XCTAssertTrue(lines.contains { $0.contains("identity.refused") && $0.contains("no_identity") })
-        XCTAssertTrue(lines.contains { $0.contains("identity.refused") && $0.contains("changed") })
-
-        // The classical identity of the same server is a separate entry.
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-        XCTAssertTrue(ServerIdentityStore(fileURL: fileURL).acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-        XCTAssertFalse(ServerIdentityStore(fileURL: fileURL).acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
-    }
-
-    func testPostQuantumIdentityAcceptedInTheAppIsFollowed() {
-        var acceptedInApp: String?
-        let store = ServerIdentityStore(fileURL: fileURL, postQuantumAcceptedInApp: { _, _ in acceptedInApp })
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-
-        acceptedInApp = "pq33"
-        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
-        acceptedInApp = "pq22"
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
-        acceptedInApp = nil
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq22", host: "example.org", port: 4871))
-        // Going without is never taken from the app: its absence there says nothing.
-        XCTAssertFalse(store.acceptsPostQuantum(fingerprint: nil, host: "example.org", port: 4871))
+        XCTAssertTrue(connects(store(acceptedInApp: { _, _ in .init(classical: "aa11", postQuantum: "pq11") }), "aa11", "pq11"))
+        XCTAssertEqual(try String(contentsOf: fileURL, encoding: .utf8), "{\"example.org")
     }
 
     func testARefusalIsReportedToTheConnectionThatAsked() {
-        let store = ServerIdentityStore(fileURL: fileURL)
-        XCTAssertTrue(store.accepts(fingerprint: "aa11", host: "example.org", port: 4871))
-        XCTAssertTrue(store.acceptsPostQuantum(fingerprint: "pq11", host: "example.org", port: 4871))
-
+        let store = store()
         let accepted = IdentityVerdict()
-        XCTAssertTrue(store.handler(host: "example.org", port: 4871, verdict: accepted)("aa11", false, true))
-        XCTAssertTrue(store.postQuantumHandler(host: "example.org", port: 4871, verdict: accepted)("pq11"))
+        XCTAssertTrue(connects(store, "aa11", "pq11", verdict: accepted))
         XCTAssertFalse(accepted.wasRefused)
 
-        let changed = IdentityVerdict()
-        XCTAssertFalse(store.handler(host: "example.org", port: 4871, verdict: changed)("bb22", false, true))
-        XCTAssertTrue(changed.wasRefused)
-
-        let changedPostQuantum = IdentityVerdict()
-        XCTAssertFalse(store.postQuantumHandler(host: "example.org", port: 4871, verdict: changedPostQuantum)("pq22"))
-        XCTAssertTrue(changedPostQuantum.wasRefused)
+        for (classical, postQuantum) in [("bb22", "pq11"), ("aa11", "pq22")] {
+            let refused = IdentityVerdict()
+            XCTAssertFalse(connects(store, classical, postQuantum, verdict: refused))
+            XCTAssertTrue(refused.wasRefused)
+        }
 
         let message = ServerIdentityStore.refusalDescription(host: "example.org", port: 4871)
         XCTAssertTrue(message.contains("example.org:4871"))
         XCTAssertTrue(message.contains("Wired Client"))
+    }
+}
+
+final class DaemonVersionTests: XCTestCase {
+    /// Wired Client replaces the installed daemon when its version is not the one it expects. If
+    /// the two numbers differed, it would replace it at every launch.
+    func testTheAppExpectsThisVersionOfTheDaemon() throws {
+        let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: repository.appendingPathComponent("Wired 3/Features/Files/FileSyncSupport.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("expectedDaemonVersion = \"\(kDaemonVersion)\""))
     }
 }

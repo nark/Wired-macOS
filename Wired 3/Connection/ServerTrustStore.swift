@@ -100,7 +100,8 @@ struct ServerTrustStore {
 
     // MARK: - Trust decision
 
-    /// Evaluate whether to trust the server with the given fingerprint.
+    /// Evaluate whether to trust the server with the given fingerprint. Changes nothing: a new
+    /// identity is stored once the whole connection is accepted.
     ///
     /// - Parameters:
     ///   - fingerprint: hex SHA-256 of the server's identity public key
@@ -129,8 +130,6 @@ struct ServerTrustStore {
             // A server without identity cannot be remembered; there is nothing to compare later.
             return .allow
         } else {
-            // First time — store and allow
-            storeFingerprint(fingerprint, host: host, port: port)
             return .newKey(fingerprint: fingerprint)
         }
     }
@@ -167,17 +166,19 @@ struct ServerTrustStore {
             })
     }
 
-    /// A changed post-quantum identity, kept until the server's strict mode is known.
+    /// A new or changed post-quantum identity, kept until the classical one is judged.
     private final class PendingPostQuantumChange: @unchecked Sendable {
+        /// `stored` is nil at the first contact, `received` when the server shows none any more.
+        typealias Change = (stored: String?, received: String?)
         private let lock = NSLock()
-        private var change: (stored: String, received: String?)?
+        private var change: Change?
 
-        func set(_ change: (stored: String, received: String?)?) {
+        func set(_ change: Change?) {
             lock.lock(); defer { lock.unlock() }
             self.change = change
         }
 
-        func take() -> (stored: String, received: String?)? {
+        func take() -> Change? {
             lock.lock(); defer { lock.unlock() }
             defer { change = nil }
             return change
@@ -189,9 +190,10 @@ struct ServerTrustStore {
     /// server is in strict mode: the connection is then refused and the user told why.
     ///
     /// The socket calls `postQuantum` first and `identity` right after, and only `identity`
-    /// receives the strict mode. A changed post-quantum identity is therefore only noted by
-    /// `postQuantum`, and decided at the start of `identity`, before anything else; nothing is
-    /// stored in between. Both handlers must be set on the connection.
+    /// receives the strict mode. A new or changed post-quantum identity is therefore only noted
+    /// by `postQuantum`, and decided at the start of `identity`, before anything else. Both are
+    /// stored together, at the end: a connection refused for either leaves the records as they
+    /// were. Both handlers must be set on the connection.
     ///
     /// - Parameter beforeAsking: called before the user is asked or told, to suspend a timeout.
     static func askingHandlers(host: String, port: Int,
@@ -201,43 +203,50 @@ struct ServerTrustStore {
         let pending = PendingPostQuantumChange()
 
         let postQuantum: (String?) -> Bool = { fingerprint in
-            pending.set(nil)
             let stored = storedPostQuantumFingerprint(host: host, port: port)
-            if stored == fingerprint { return true }
-            guard let stored else {
-                storePostQuantumFingerprint(fingerprint, host: host, port: port)
-                return true
-            }
             // Coming without it, as an older version of the server would, is a change too.
-            pending.set((stored: stored, received: fingerprint))
+            pending.set(stored == fingerprint ? nil : (stored: stored, received: fingerprint))
             return true
         }
 
         let identity: (String, Bool, Bool) -> Bool = { fingerprint, _, strictIdentity in
-            if let change = pending.take() {
+            let postQuantumChange = pending.take()
+            /// Everything is accepted: what was learnt is stored, all at once.
+            func accept(storing newFingerprint: String? = nil) -> Bool {
+                if let postQuantumChange {
+                    storePostQuantumFingerprint(postQuantumChange.received, host: host, port: port)
+                }
+                if let newFingerprint, newFingerprint.isEmpty {
+                    removeFingerprint(host: host, port: port)
+                } else if let newFingerprint {
+                    storeFingerprint(newFingerprint, host: host, port: port)
+                }
+                return true
+            }
+
+            if let change = postQuantumChange, let stored = change.stored {
                 Logger.warning("TOFU: server post-quantum identity changed for \(host)!")
                 beforeAsking?()
                 switch actionForChangedIdentity(strict: strictIdentity) {
                 case .refuse:
                     Logger.warning("TOFU: \(host) is in strict mode, connection refused.")
-                    prompt.refuse(host, port, change.stored, change.received ?? "", true)
+                    prompt.refuse(host, port, stored, change.received ?? "", true)
                     return false
                 case .ask:
-                    guard prompt.ask(host, port, change.stored, change.received ?? "", true) else {
+                    guard prompt.ask(host, port, stored, change.received ?? "", true) else {
                         Logger.warning("TOFU: user rejected new post-quantum identity for \(host).")
                         return false
                     }
-                    storePostQuantumFingerprint(change.received, host: host, port: port)
                 }
             }
 
             switch evaluate(fingerprint: fingerprint, host: host, port: port, strictIdentity: strictIdentity) {
             case .allow:
-                return true
+                return accept()
 
             case .newKey(let fingerprint):
                 Logger.info("TOFU: stored new server identity for \(host) — \(fingerprint)")
-                return true
+                return accept(storing: fingerprint)
 
             case .changed(let stored, let received, let strict):
                 Logger.warning("TOFU: server identity changed for \(host)!")
@@ -251,17 +260,12 @@ struct ServerTrustStore {
                     prompt.refuse(host, port, stored, received, false)
                     return false
                 case .ask:
-                    let accepted = prompt.ask(host, port, stored, received, false)
-                    if accepted && received.isEmpty {
-                        removeFingerprint(host: host, port: port)
-                        Logger.info("TOFU: user accepted \(host) without identity.")
-                    } else if accepted {
-                        storeFingerprint(received, host: host, port: port)
-                        Logger.info("TOFU: user accepted new identity for \(host).")
-                    } else {
+                    guard prompt.ask(host, port, stored, received, false) else {
                         Logger.warning("TOFU: user rejected new identity for \(host).")
+                        return false
                     }
-                    return accepted
+                    Logger.info("TOFU: user accepted \(host) \(received.isEmpty ? "without" : "with a new") identity.")
+                    return accept(storing: received)
                 }
             }
         }

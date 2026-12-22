@@ -213,8 +213,9 @@ final class SyncPairWorker {
 
         let url = try makeURL(endpoint: resolvedEndpoint())
         let verdict = IdentityVerdict()
-        control.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port, verdict: verdict)
-        control.postQuantumTrustHandler = ServerIdentityStore.shared?.postQuantumHandler(host: url.hostname, port: url.port, verdict: verdict)
+        let trust = ServerIdentityStore.shared?.handlers(host: url.hostname, port: url.port, verdict: verdict)
+        control.serverTrustHandler = trust?.identity
+        control.postQuantumTrustHandler = trust?.postQuantum
         do {
             try await withTimeout(seconds: 10, label: "connect") {
                 try control.connect(withUrl: url, compression: .LZ4)
@@ -255,8 +256,9 @@ final class SyncPairWorker {
         connection.nick = DaemonIdentity.nick(forRemotePath: pair.remotePath)
         connection.icon = DaemonIdentity.folderIconBase64()
         connection.interactive = false
-        connection.serverTrustHandler = ServerIdentityStore.shared?.handler(host: url.hostname, port: url.port)
-        connection.postQuantumTrustHandler = ServerIdentityStore.shared?.postQuantumHandler(host: url.hostname, port: url.port)
+        let trust = ServerIdentityStore.shared?.handlers(host: url.hostname, port: url.port)
+        connection.serverTrustHandler = trust?.identity
+        connection.postQuantumTrustHandler = trust?.postQuantum
         // LZ4 costs almost nothing on data that does not compress, unlike DEFLATE, the default,
         // which held transfers to a fraction of what the link allows.
         try connection.connect(withUrl: url, compression: .LZ4)

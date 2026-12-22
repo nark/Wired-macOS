@@ -1,7 +1,9 @@
 import Foundation
 import SQLite3
 import WiredSwift
-let kDaemonVersion = "30"
+/// Raised with every change of the daemon that is given to anybody: Wired Client replaces the installed
+/// daemon only when this differs from its own `WiredSyncDaemonIPC.expectedDaemonVersion`.
+let kDaemonVersion = "31"
 let kDaemonNick = "wiredsyncd"
 
 enum SQLiteBindings {

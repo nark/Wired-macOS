@@ -309,6 +309,51 @@ struct Wired_3Tests {
         }
     }
 
+    /// Whoever is refused for one identity must not leave the other behind: the real server
+    /// would be refused in turn when it shows its own.
+    @Test
+    func refusedConnectionStoresNothing() {
+        withThrowAwayTrustStore { _ in
+            let host = "atomic.example.org"
+            let port = 4871
+            let recorder = RecordingTrustPrompt()
+            let trust = ServerTrustStore.askingHandlers(host: host, port: port, prompt: recorder.prompt)
+            func stored() -> [String?] {
+                [ServerTrustStore.storedFingerprint(host: host, port: port),
+                 ServerTrustStore.storedPostQuantumFingerprint(host: host, port: port)]
+            }
+            #expect(trust.postQuantum(nil))
+            #expect(trust.identity("aaaa", false, true))
+
+            // A first post-quantum identity shown with a wrong classical one, strict then declined.
+            #expect(trust.postQuantum("impostor"))
+            #expect(!trust.identity("bbbb", false, true))
+            #expect(stored() == ["aaaa", nil])
+            recorder.answer = false
+            #expect(trust.postQuantum("impostor"))
+            #expect(!trust.identity("bbbb", false, false))
+            #expect(stored() == ["aaaa", nil])
+
+            // A connection that stops between the two handlers.
+            #expect(trust.postQuantum("impostor"))
+            #expect(stored() == ["aaaa", nil])
+
+            // The real server, updated since: nobody is asked.
+            let asked = recorder.asked.count
+            #expect(trust.postQuantum("pq-a"))
+            #expect(trust.identity("aaaa", false, true))
+            #expect(stored() == ["aaaa", "pq-a"])
+            #expect(recorder.asked.count == asked)
+
+            // The user accepts the first change and declines the second: neither is stored.
+            let both = ServerTrustStore.askingHandlers(host: host, port: port, prompt: .init(
+                ask: { _, _, _, _, postQuantum in postQuantum }, refuse: { _, _, _, _, _ in }))
+            #expect(both.postQuantum("pq-b"))
+            #expect(!both.identity("bbbb", false, false))
+            #expect(stored() == ["aaaa", "pq-a"])
+        }
+    }
+
     @Test
     func forgettingAnIdentityRemovesBothFingerprints() {
         withThrowAwayTrustStore { defaults in
@@ -418,6 +463,9 @@ struct Wired_3Tests {
                 port: port,
                 strictIdentity: false
             )
+            // Looking is not storing: that waits for the whole connection to be accepted.
+            #expect(ServerTrustStore.storedFingerprint(host: host, port: port) == nil)
+            ServerTrustStore.storeFingerprint("aaaa", host: host, port: port)
             let secondDecision = ServerTrustStore.evaluate(
                 fingerprint: "aaaa",
                 host: host,

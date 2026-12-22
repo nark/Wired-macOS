@@ -397,8 +397,7 @@ func runServer() throws {
     let usesPrivateFolder = ProcessInfo.processInfo.environment[PathLayout.appSupportDirEnv] != nil
     ServerIdentityStore.shared = ServerIdentityStore(
         fileURL: paths.baseDir.appendingPathComponent("known-servers.json", isDirectory: false),
-        acceptedInApp: usesPrivateFolder ? { _, _ in nil } : ServerIdentityStore.identityAcceptedInWiredClient,
-        postQuantumAcceptedInApp: usesPrivateFolder ? { _, _ in nil } : ServerIdentityStore.postQuantumIdentityAcceptedInWiredClient,
+        acceptedInApp: usesPrivateFolder ? { _, _ in nil } : ServerIdentityStore.identitiesAcceptedInWiredClient,
         log: { DaemonLog.write($0) }
     )
     unlink(paths.socketPath.path)
