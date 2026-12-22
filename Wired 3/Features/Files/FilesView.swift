@@ -1234,10 +1234,7 @@ struct FilesView: View {
             guard request.connectionID == connectionID else { return }
 
             Task { @MainActor in
-                let didReveal = await filesViewModel.revealRemotePath(request.path)
-                if didReveal {
-                    registerNavigation(fromPrimarySelectionPath: request.path)
-                }
+                await openRemoteLocation(request.path)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .wiredFileDirectoryChanged)) { notification in

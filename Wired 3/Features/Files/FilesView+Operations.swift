@@ -413,14 +413,27 @@ extension FilesView {
         }
     }
 
+    /// Goes back to browsing, as a place cannot be shown among the results of a search.
+    @MainActor
+    private func leaveSearch() async {
+        guard filesViewModel.isSearchMode else { return }
+        currentSearchTask?.cancel()
+        currentSearchTask = nil
+        filesViewModel.searchText = ""
+        await filesViewModel.clearSearch()
+    }
+
+    /// Shows a file or a folder asked for from elsewhere, such as the transfers, as if the user
+    /// had clicked it: a folder is opened, and its preview shown.
+    @MainActor
+    func openRemoteLocation(_ path: String) async {
+        await leaveSearch()
+        await navigateToBreadcrumbPath(path)
+    }
+
     @MainActor
     func navigateHistory(backward: Bool) async {
-        if filesViewModel.isSearchMode {
-            currentSearchTask?.cancel()
-            currentSearchTask = nil
-            filesViewModel.searchText = ""
-            await filesViewModel.clearSearch()
-        }
+        await leaveSearch()
 
         if backward {
             guard let previous = backDirectoryHistory.popLast() else { return }
