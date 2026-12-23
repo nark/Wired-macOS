@@ -117,6 +117,7 @@ struct GeneralSettingsView: View {
     #if os(macOS)
     @AppStorage("CheckActiveConnectionsBeforeClosingWindowTab")
     var checkActiveConnectionsBeforeClosingWindowTab: Bool = true
+    @EnvironmentObject private var updater: AppUpdater
     #endif
 
     @State private var debouncer = Debouncer()
@@ -210,6 +211,23 @@ struct GeneralSettingsView: View {
             Section("Behavior") {
                 Toggle("Check for active connections before quitting",
                        isOn: $checkActiveConnectionsBeforeClosingWindowTab)
+            }
+
+            Section {
+                if updater.isAvailable {
+                    Toggle("Check for updates automatically", isOn: $updater.checksAutomatically)
+                    Toggle("Include beta versions", isOn: $updater.receivesBetas)
+                    Button("Check for Updates…") {
+                        updater.checkForUpdates()
+                    }
+                    .disabled(!updater.canCheckForUpdates)
+                }
+            } header: {
+                Text("Updates")
+            } footer: {
+                Text(updater.isAvailable
+                    ? "Betas come out more often and may have defects. Without them, only final versions are offered."
+                    : "This copy was not built for updates: download new versions from the website.")
             }
             #endif
         }

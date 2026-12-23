@@ -24,6 +24,7 @@ let byteCountFormatter = ByteCountFormatter()
 final class AppTerminationDelegate: NSObject, NSApplicationDelegate {
     weak var transferManager: TransferManager?
     weak var connectionController: ConnectionController?
+    weak var updater: AppUpdater?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let fileMenu = NSApp.mainMenu?.item(withTitle: "File") {
@@ -97,7 +98,8 @@ final class AppTerminationDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     private func daemonAwareTerminate() -> NSApplication.TerminateReply {
-        guard WiredSyncDaemonIPC.isDaemonRunning() else {
+        // For an update the application opens again at once, and brings the daemon up to date itself.
+        guard WiredSyncDaemonIPC.isDaemonRunning(), updater?.isRelaunching != true else {
             return .terminateNow
         }
 
@@ -128,6 +130,7 @@ private struct MainAppCommands: Commands {
     @FocusedBinding(\.wiredSearchFieldFocused) private var isSearchFieldFocused: Bool?
 
     let controller: ConnectionController
+    @ObservedObject var updater: AppUpdater
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -141,6 +144,11 @@ private struct MainAppCommands: Commands {
                     NSApp.activate(ignoringOtherApps: true)
                 }
             }
+
+            Button("Check for Updates…") {
+                updater.checkForUpdates()
+            }
+            .disabled(!updater.canCheckForUpdates)
         }
 
         CommandGroup(replacing: .appSettings) {
@@ -902,6 +910,7 @@ struct Wired3App: App {
     @State private var errorToastCenter = ErrorToastCenter()
 #if os(macOS)
     @NSApplicationDelegateAdaptor(AppTerminationDelegate.self) private var appTerminationDelegate
+    @StateObject private var updater = AppUpdater()
 #endif
 
     init() {
@@ -1018,11 +1027,15 @@ struct Wired3App: App {
                 .environment(errorLogStore)
                 .environment(errorToastCenter)
                 .environmentObject(transfers)
+                .onAppear {
+                    appTerminationDelegate.updater = updater
+                    updater.start()
+                }
         }
         .wiredDisableRestorationBehaviorIfAvailable()
         .modelContainer(sharedModelContainer)
         .commands {
-            MainAppCommands(controller: controller)
+            MainAppCommands(controller: controller, updater: updater)
         }
 
         Window("Error Log", id: "error-log") {
@@ -1047,6 +1060,7 @@ struct Wired3App: App {
 
         Window("Settings", id: "settings") {
             SettingsView()
+                .environmentObject(updater)
         }
         .defaultSize(width: 980, height: 640)
         .windowResizability(.contentSize)

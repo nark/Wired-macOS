@@ -819,3 +819,11 @@
 "%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@" = "%1$@ weist seine Identität nicht mehr nach, und die Verbindung muss in diesem Fall abgelehnt werden. Möglicherweise wurde der Server mit einer älteren Version neu installiert, oder es handelt sich um einen Man-in-the-Middle-Angriff.\n\nBisheriger Fingerabdruck:\n%2$@";
 "This concerns the server's post-quantum identity." = "Dies betrifft die Post-Quanten-Identität des Servers.";
 "The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again." = "Die Verbindung wurde abgelehnt. Wenn die Änderung erwartet wird und der Betreiber des Servers sie bestätigt hat, wählen Sie „Identität vergessen …“ im Kontextmenü des Servers und verbinden Sie sich erneut.";
+
+/* ── Updates of the application ── */
+"Check for Updates…" = "Nach Updates suchen …";
+"Updates" = "Updates";
+"Check for updates automatically" = "Automatisch nach Updates suchen";
+"Include beta versions" = "Beta-Versionen einbeziehen";
+"Betas come out more often and may have defects. Without them, only final versions are offered." = "Betas erscheinen häufiger und können Fehler enthalten. Ohne sie werden nur endgültige Versionen angeboten.";
+"This copy was not built for updates: download new versions from the website." = "Diese Kopie wurde nicht für Updates gebaut: Laden Sie neue Versionen von der Website.";

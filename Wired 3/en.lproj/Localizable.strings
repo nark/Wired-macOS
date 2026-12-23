@@ -822,3 +822,11 @@
 "%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@" = "%@ no longer proves its identity, and the connection must be refused in that case. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@";
 "This concerns the server's post-quantum identity." = "This concerns the server's post-quantum identity.";
 "The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again." = "The connection was refused. If the change is expected and the operator of the server confirmed it, choose “Forget Identity…” in the server's context menu, then connect again.";
+
+/* ── Updates of the application ── */
+"Check for Updates…" = "Check for Updates…";
+"Updates" = "Updates";
+"Check for updates automatically" = "Check for updates automatically";
+"Include beta versions" = "Include beta versions";
+"Betas come out more often and may have defects. Without them, only final versions are offered." = "Betas come out more often and may have defects. Without them, only final versions are offered.";
+"This copy was not built for updates: download new versions from the website." = "This copy was not built for updates: download new versions from the website.";

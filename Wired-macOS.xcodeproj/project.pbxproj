@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4C5A2602300000A100213277 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 4C5A2601300000A100213277 /* Sparkle */; };
+		4C5A2604300000A100213277 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5A2603300000A100213277 /* AppUpdater.swift */; };
 		09384B2E75CDFD4041BA5425 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D313D2D267BF39158BC11A99 /* Localizable.strings */; };
 		4C0C2DDF2EF4372200213277 /* WiredSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 4C0C2DDE2EF4372200213277 /* WiredSwift */; };
 		4C0C2DE62EF437DE00213277 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4C0C2DE02EF437DE00213277 /* Assets.xcassets */; };
@@ -191,6 +193,7 @@
 		4C0C2E2E2EFDB95000213277 /* User.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = User.swift; sourceTree = "<group>"; };
 		4C0C2E302EFDB97200213277 /* ChatEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatEvent.swift; sourceTree = "<group>"; };
 		4C0C2E322EFDBA9E00213277 /* ChatMeMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMeMessageView.swift; sourceTree = "<group>"; };
+		4C5A2603300000A100213277 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
 		4C0C2E342EFDBD4000213277 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4C0C2E392F00421F00213277 /* ChatUsersList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatUsersList.swift; sourceTree = "<group>"; };
 		4C0C2E3B2F0042FA00213277 /* ChatMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessagesView.swift; sourceTree = "<group>"; };
@@ -314,6 +317,7 @@
 				4C0C2DEF2EF458E000213277 /* KeychainSwift in Frameworks */,
 				4C0C2E382EFF06BF00213277 /* DebouncedOnChange in Frameworks */,
 				4C0C2DDF2EF4372200213277 /* WiredSwift in Frameworks */,
+				4C5A2602300000A100213277 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -434,6 +438,7 @@
 			isa = PBXGroup;
 			children = (
 				4C0C2DE42EF437DE00213277 /* Wired3App.swift */,
+				4C5A2603300000A100213277 /* AppUpdater.swift */,
 				4C0C2E342EFDBD4000213277 /* SettingsView.swift */,
 			);
 			path = App;
@@ -675,6 +680,7 @@
 				4C90D0102FA1000100213277 /* Embed wiredsyncd */,
 				4C0C2DB22EF436FE00213277 /* Resources */,
 				4C90D0112FA1000100213277 /* Embed Help Book */,
+				4C5A2605300000A100213277 /* Sign Sparkle */,
 			);
 			buildRules = (
 			);
@@ -685,6 +691,7 @@
 				4C0C2DDE2EF4372200213277 /* WiredSwift */,
 				4C0C2DEE2EF458E000213277 /* KeychainSwift */,
 				4C0C2E372EFF06BF00213277 /* DebouncedOnChange */,
+				4C5A2601300000A100213277 /* Sparkle */,
 			);
 			productName = "Wired Client";
 			productReference = 4C0C2DB42EF436FE00213277 /* Wired Client.app */;
@@ -864,6 +871,26 @@
 			shellPath = /bin/sh;
 			shellScript = "set -eu\n\n# The Help Book is built from the documentation of the website by Scripts/build-help-books.sh of\n# the Wired3 repository. WIRED_HELP_BOOKS_DIR is the folder that script wrote to; the release\n# build passes it to xcodebuild. Info.plist names the book (CFBundleHelpBookFolder).\nBOOK_NAME=\"Wired Client.help\"\nBOOKS_DIR=\"${WIRED_HELP_BOOKS_DIR:-}\"\n\nif [ -z \"${BOOKS_DIR}\" ] || [ ! -f \"${BOOKS_DIR}/${BOOK_NAME}/Contents/Info.plist\" ]; then\n  echo \"note: no Help Book (WIRED_HELP_BOOKS_DIR is not set, or holds no ${BOOK_NAME}): the application is built without it\"\n  exit 0\nfi\n\nDEST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nmkdir -p \"${DEST_DIR}/${BOOK_NAME}\"\n/usr/bin/rsync -a --delete \"${BOOKS_DIR}/${BOOK_NAME}/\" \"${DEST_DIR}/${BOOK_NAME}/\"\n";
 		};
+		4C5A2605300000A100213277 /* Sign Sparkle */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/Sparkle.framework",
+			);
+			name = "Sign Sparkle";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\n\n# Sparkle.framework comes with the signature of its authors. Xcode signs the framework again,\n# not the two programs inside it, and Apple refuses an application whose programs are signed by\n# someone else. From the inside out, as Sparkle documents it.\n# The application is not sandboxed: the XPC services, made for sandboxed ones, are left out.\nFRAMEWORK=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/Sparkle.framework\"\n\nif [ \"${PLATFORM_NAME}\" != \"macosx\" ] || [ -z \"${EXPANDED_CODE_SIGN_IDENTITY:-}\" ]; then\n  exit 0\nfi\nif [ ! -d \"${FRAMEWORK}/Versions/B\" ]; then\n  echo \"error: Sparkle.framework is not where it is expected: ${FRAMEWORK}\"\n  exit 1\nfi\n\nrm -rf \"${FRAMEWORK:?}/XPCServices\" \"${FRAMEWORK:?}/Versions/B/XPCServices\"\nfor component in \"${FRAMEWORK}/Versions/B/Autoupdate\" \"${FRAMEWORK}/Versions/B/Updater.app\" \"${FRAMEWORK}\"; do\n  /usr/bin/codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY}\" --timestamp --options runtime \"${component}\"\ndone\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -928,6 +955,7 @@
 				4C62A70E2F62C8F100FB42E3 /* ToolbarContent.swift in Sources */,
 				4C0C2E152EFC833D00213277 /* ChatView.swift in Sources */,
 				4C0C2DE72EF437DE00213277 /* MainView.swift in Sources */,
+				4C5A2604300000A100213277 /* AppUpdater.swift in Sources */,
 				4C0C2E352EFDBD4000213277 /* SettingsView.swift in Sources */,
 				4CBF0A292F8CD448004196FD /* FilesServerInfos.swift in Sources */,
 				4C0C2E3A2F00421F00213277 /* ChatUsersList.swift in Sources */,
@@ -1477,8 +1505,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 2.0.0;
+				kind = exactVersion;
+				version = 2.11.1;
 			};
 		};
 		4C0C2DED2EF458E000213277 /* XCRemoteSwiftPackageReference "keychain-swift" */ = {
@@ -1538,6 +1566,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 4C0C2E362EFF06BF00213277 /* XCRemoteSwiftPackageReference "DebouncedOnChange" */;
 			productName = DebouncedOnChange;
+		};
+		4C5A2601300000A100213277 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4C0754D52936AF85006473F0 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

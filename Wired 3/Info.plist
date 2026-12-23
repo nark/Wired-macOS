@@ -34,6 +34,31 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Automatic updates (Sparkle). The release build gives the address, the public key, the
+	     channel and the name; without a key the application never looks for updates.
+	     See RELEASE_GUARDRAILS.md in the Wired3 repository before changing one of these. -->
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUAllowsKeyRotationBeforeExtraction</key>
+	<false/>
+	<key>SUAllowsPackageUpdates</key>
+	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>$(WIRED_SPARKLE_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(WIRED_SPARKLE_PUBLIC_KEY)</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UTExportedTypeDeclarations</key>
@@ -103,5 +128,9 @@
 	<string>$(MARKETING_VERSION) ($(CURRENT_PROJECT_VERSION)+$(WIRED_GIT_COMMIT))</string>
 	<key>WiredGitCommit</key>
 	<string>$(WIRED_GIT_COMMIT)</string>
+	<key>WiredReleaseChannel</key>
+	<string>$(WIRED_RELEASE_CHANNEL)</string>
+	<key>WiredReleaseName</key>
+	<string>$(WIRED_RELEASE_NAME)</string>
 </dict>
 </plist>
