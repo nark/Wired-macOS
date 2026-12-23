@@ -392,6 +392,8 @@ func resolveEmbeddedSpecURL(paths: PathLayout) throws -> URL {
 func runServer() throws {
     let paths = PathLayout()
     try paths.ensureDirectories()
+    let instance = try SingleInstance(paths: paths)
+    defer { withExtendedLifetime(instance) {} }
     DaemonLog.start(paths: paths)
     // With a private data folder (tests), Wired Client's own records are left alone.
     let usesPrivateFolder = ProcessInfo.processInfo.environment[PathLayout.appSupportDirEnv] != nil
