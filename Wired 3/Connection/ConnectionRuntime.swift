@@ -449,6 +449,9 @@ final class ConnectionRuntime: Identifiable {
     /// about twice, and that a message written meanwhile waits for the answer.
     @ObservationIgnored
     private var accountQuestions: [UInt32: Task<Void, Never>] = [:]
+    /// The public chats the user was in when the connection went, and is not back in yet. It is
+    /// the state of this session, not the preference.
+    @ObservationIgnored private(set) var chatsToJoinAgain: Set<UInt32> = []
     private var modelContext: ModelContext?
 
     var serverInfo: ServerInfo?
@@ -618,6 +621,8 @@ final class ConnectionRuntime: Identifiable {
             hasConnectionIssue = false
         }
 
+        // Added to those of a return that was itself cut before its end.
+        for chat in chats where chat.joined && chat.id != 1 { chatsToJoinAgain.insert(chat.id) }
         resetChats()
         resetBoards()
         offlineUsers = []
@@ -1105,6 +1110,7 @@ final class ConnectionRuntime: Identifiable {
         chats.first(where: { $0.id == chatID })?.clearAllTyping()
         chats.removeAll { $0.id == chatID }
         _ = removeAutoJoinPublicChat(chatID)
+        forgetReturn(to: chatID)
 
         if selectedChatID == chatID {
             selectedChatID = 1
@@ -1842,8 +1848,14 @@ final class ConnectionRuntime: Identifiable {
             return true
         }
 
-        return loadAutoJoinPublicChatIDs().contains(chatID)
+        return chatsToJoinAgain.contains(chatID) || loadAutoJoinPublicChatIDs().contains(chatID)
     }
+
+    /// Back in a chat, or out of it by choice: it is not to be joined again.
+    func forgetReturn(to chatID: UInt32) { chatsToJoinAgain.remove(chatID) }
+
+    /// The user disconnected: the next session starts from the preferences alone.
+    func forgetReturns() { chatsToJoinAgain = [] }
 
     func isAutoJoinEnabled(forPublicChatID chatID: UInt32) -> Bool {
         guard chatID > 1 else { return false }
@@ -2126,12 +2138,18 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
+    /// The server gives the end of a ban back to the second, and lifts a ban only for the very
+    /// date it kept: one with a fraction of a second could not be lifted any more.
+    static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+
     func banUser(userID: UInt32, reason: String, expirationDate: Date?) async throws {
         let message = P7Message(withName: "wired.user.ban_user", spec: spec)
         message.addParameter(field: "wired.user.id", value: userID)
         message.addParameter(field: "wired.user.disconnect_message", value: reason)
         if let expirationDate {
-            message.addParameter(field: "wired.banlist.expiration_date", value: expirationDate)
+            message.addParameter(field: "wired.banlist.expiration_date", value: Self.wholeSeconds(expirationDate))
         }
         _ = try await send(message)
     }
@@ -2229,7 +2247,7 @@ final class ConnectionRuntime: Identifiable {
         let message = P7Message(withName: "wired.banlist.add_ban", spec: spec)
         message.addParameter(field: "wired.banlist.ip", value: ipPattern)
         if let expirationDate {
-            message.addParameter(field: "wired.banlist.expiration_date", value: expirationDate)
+            message.addParameter(field: "wired.banlist.expiration_date", value: Self.wholeSeconds(expirationDate))
         }
         _ = try await send(message)
     }
@@ -2377,6 +2395,12 @@ final class ConnectionRuntime: Identifiable {
 #endif
 
             if let message = self.chatCommand(chatID, text) {
+                switch ChatCommand.parse(text) {
+                case .status, .afk:
+                    try await connectionController.socketClient.post(message, on: id)
+                    return nil
+                default: break
+                }
                 return try await self.send(message)
             }
         } else {
@@ -2743,6 +2767,7 @@ final class ConnectionRuntime: Identifiable {
             } else {
                 chat.joined = false
                 chat.users.removeAll()
+                forgetReturn(to: chatID)
 
                 if selectedChatID == chatID {
                     selectedChatID = 1

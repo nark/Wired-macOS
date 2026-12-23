@@ -170,6 +170,17 @@ actor SocketClient {
         return response
     }
 
+    /// For what the server acknowledges without saying which request it answers, such as a new
+    /// status: waiting for the reply would never end.
+    func post(_ message: P7Message, on id: UUID) async throws {
+        guard let connection = connections[id], connection.isConnected() else {
+            throw AsyncConnectionError.notConnected
+        }
+        guard await Task.detached(operation: { connection.send(message: message) }).value else {
+            throw AsyncConnectionError.writeFailed
+        }
+    }
+
     // MARK: - Disconnect
 
     func disconnect(id: UUID) {

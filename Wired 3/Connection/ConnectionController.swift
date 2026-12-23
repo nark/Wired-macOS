@@ -764,6 +764,7 @@ final class ConnectionController {
 
             await MainActor.run {
                 runtime.disconnect(error: nil)
+                runtime.forgetReturns()
             }
         }
     }
@@ -1585,6 +1586,7 @@ final class ConnectionController {
                 await MainActor.run {
                     if let chat = runtime.chat(withID: chatID) {
                         chat.joined = true
+                        runtime.forgetReturn(to: chatID)
                         runtime.refreshPrivateChatName(chat)
                         runtime.checkArchiveAvailability(for: chat)
                     }
