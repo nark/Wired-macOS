@@ -349,6 +349,9 @@ final class ConnectionController {
     private let suppressDisconnectErrorLock = NSLock()
     private var configurationsByID: [UUID: ConnectionConfiguration] = [:]
     private var modelContext: ModelContext?
+    /// A main context does not keep its container, and a fetch without it stops the app: the
+    /// reconnections fetch for as long as this controller lives.
+    @ObservationIgnored private var modelContainer: ModelContainer?
     private let autoReconnectInterval: Duration = .seconds(10)
     private let stateLock = NSLock()
 #if os(macOS)
@@ -1005,6 +1008,7 @@ final class ConnectionController {
     func attach(modelContext: ModelContext) {
         guard self.modelContext == nil else { return }
         self.modelContext = modelContext
+        modelContainer = modelContext.container
         for runtime in runtimeStores {
             runtime.attach(modelContext: modelContext)
         }
