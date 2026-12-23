@@ -2,37 +2,192 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.25+51] — 2026-12-23
 
-## [Unreleased]
+### Bug Fixes
+- Rows keep their height when the unread badge comes and goes ([`d9c2138`](https://github.com/nark/Wired-macOS/commit/d9c21388be7abff5925017460ac407b65eb97957))
 
-Work in progress for beta 25.
+- A refused server leaves the recorded identities as they were; sync daemon 31 ([`d16fcef`](https://github.com/nark/Wired-macOS/commit/d16fceff60c77fa364cf3527bef63b61f5b0d55c))
 
-**Before updating:** servers up to beta 23 only accept clients of the very same
-version. If a server you use is still on an old version, ask its owner to
-upgrade it first. See [Upgrading](https://wired.read-write.fr/docs/server/upgrading/).
+- An unreadable file of server identities only leaves the servers accepted in Wired Client ([`b023ebe`](https://github.com/nark/Wired-macOS/commit/b023ebedeeb333acaa30c7bbc7458573dbee3d29))
 
-### Interface
+- Show Remote Location opens the folder and its preview, in both views ([`f6a5e3c`](https://github.com/nark/Wired-macOS/commit/f6a5e3c9e52aac6e1e113bc818847eb952a0a5ec))
 
-- A rail of servers on the left and a column of sections for each server:
-  Chats, Messages, Boards, Files, Administration and Info.
-- Several windows on the same connections, each with its own section.
-- Transfers from the rail and in their own window; trackers have their own
-  button in the rail.
-- Light formatting in chat and private messages.
+- The daemon no longer keeps every connection it made in memory ([`5a6ea66`](https://github.com/nark/Wired-macOS/commit/5a6ea66bfe16cebb0220d329859e2f549be7efd4))
 
-### Security
+- The content of a folder whose name only differs by case stays on the server ([`35a9961`](https://github.com/nark/Wired-macOS/commit/35a9961e5355990b73fe2d49810d1cb9fd6ae319))
 
-- Post-quantum hybrid key exchange, and the server's post-quantum identity
-  shown in Info.
-- Offline messages sealed with ML-KEM-768 as well, and delivered to every device.
-- A warning for older servers and for servers without identity; a question
-  before a link connects or downloads.
+- The title of the events table no longer touches the edge ([`aaf20d0`](https://github.com/nark/Wired-macOS/commit/aaf20d05859b4b0a0dd601a497b5fa84202e3439))
 
-### Transfers and sync
+- A refused server identity is said in plain words ([`141e1e8`](https://github.com/nark/Wired-macOS/commit/141e1e85823adba57df8c79598cfcf4fcbd6032e))
 
-- Transfers resume after a network loss; faster uploads.
-- Folder synchronization fixes; the sync daemon checks the identity of the
-  server and keeps its log within 8 MB.
+- Files with a long name are received, and their conflict copies kept ([`325ab6c`](https://github.com/nark/Wired-macOS/commit/325ab6c7b312fee94f5c25141c297f15bc6c04ab))
+
+- The Alert column of the events settings is hidden ([`822a012`](https://github.com/nark/Wired-macOS/commit/822a0124b41f510f9c46770fe50c86bc30974fc8))
+
+- /help and /stats answer locally in the chat ([`4222edc`](https://github.com/nark/Wired-macOS/commit/4222edcf4b3f8c5b176cb20d1f96318d3ad10253))
+
+- French labels no longer shown to English users ([`c7fb711`](https://github.com/nark/Wired-macOS/commit/c7fb711969821bfbbf3c5742361aca081b8179aa))
+
+- A flood of status messages no longer redraws the window; a full rail keeps its buttons ([`8b8d678`](https://github.com/nark/Wired-macOS/commit/8b8d6780964b7c9a45e10b2da44b396853156787))
+
+- Transfers find the identity the main connection accepted ([`273c141`](https://github.com/nark/Wired-macOS/commit/273c141d9f802d8d8dfa8a4b810e18097a038c3d))
+
+- No crash when the columns change during a reload; a reload keeps the selection ([`b0d54f3`](https://github.com/nark/Wired-macOS/commit/b0d54f3af66ac9c8ceaa3ed460861a7fe0ac5541))
+
+- Board attachments, the top of the conversation list, action previews, the address in the identity alert ([`822dd7f`](https://github.com/nark/Wired-macOS/commit/822dd7f8731a84027e25697f0ef46e92715910dd))
+
+- Code blocks get a real frame; absent accounts stay out of private chats ([`eb6046f`](https://github.com/nark/Wired-macOS/commit/eb6046f6adff30efeea8e41ca439892a091acbe0))
+
+- A code block on one line keeps its first word ([`ff2d44a`](https://github.com/nark/Wired-macOS/commit/ff2d44ab3263eaeaee48ab5a99c29945134cb540))
+
+- Grouped bubbles line up, thread dates on one line, empty account dates, uptime in words ([`f42f76f`](https://github.com/nark/Wired-macOS/commit/f42f76ffb3de04bd646adea62a1f3617272a3aa2))
+
+- Accepting a private chat invitation could spin the window forever ([`3a3f3b0`](https://github.com/nark/Wired-macOS/commit/3a3f3b04082835921a4825fd7b47b667150bb9a1))
+
+- Show the remote place of any transfer; a double click on a lens goes to the public chat ([`37be8a8`](https://github.com/nark/Wired-macOS/commit/37be8a841a26a82a707d9a0b7c87467eaf1425e0))
+
+- Translated states, a page for a server that is not connected, three small defects ([`27bc607`](https://github.com/nark/Wired-macOS/commit/27bc60797082ae498069d92b66531ae2fe61f9d0))
+
+- Keep talking to someone who left, a badge over the rail's edge, nicks readable in dark mode ([`94c47df`](https://github.com/nark/Wired-macOS/commit/94c47dff1bfe5d15efad4462ab2df4d33e070fd2))
+
+- Translate the private chat invitation ([`9b896ce`](https://github.com/nark/Wired-macOS/commit/9b896ceba39e294b0c5d9347e2ddc452909223f4))
+
+- Carry over what the old interface did for servers out of sight ([`caa19d6`](https://github.com/nark/Wired-macOS/commit/caa19d682e5a3444488bf81754e3c951a1cdcf07))
+
+- Log an error once with two windows, name the transfers button by what it does ([`808a150`](https://github.com/nark/Wired-macOS/commit/808a1504020ce6861a3b4612fa33c4d2899dfda6))
+
+- One unread badge on the lens, a constant toolbar, user infos in one window ([`7e78b03`](https://github.com/nark/Wired-macOS/commit/7e78b030cd3a6ee475cee3e4f701e380d70959bc))
+
+- Load the server info page in a window that is not in front ([`2cf55ab`](https://github.com/nark/Wired-macOS/commit/2cf55abb8980ca6087d473f6af6f1cbcbfdd8f3f))
+
+- Reorder the rail by dragging, keep each window on its own section ([`c2d1e30`](https://github.com/nark/Wired-macOS/commit/c2d1e301dbbc15eb82a6694bd76b28bc1153e187))
+
+- Close the gaps found when reviewing the rail navigation ([`1e8a2a0`](https://github.com/nark/Wired-macOS/commit/1e8a2a0023fb2f92d7d457b35bb4e7269937a54a))
+
+- Place a second window beside the first, present a forced password change once ([`ead0480`](https://github.com/nark/Wired-macOS/commit/ead0480fa5c55db974b4d253a0b9eceb55fbf4b8))
+
+- Resume after a network loss and never report an incomplete file ([`558683b`](https://github.com/nark/Wired-macOS/commit/558683b6da27eaeccdc05ac1e8186ab30d02de55))
+
+- Keep the order of received events ([`afbafee`](https://github.com/nark/Wired-macOS/commit/afbafee56ca82750cddc95cc482768494baba73c))
+
+- Allow the main window to be narrower ([`e8781e4`](https://github.com/nark/Wired-macOS/commit/e8781e496a82e3fd76dc041e22998c3a12eed868))
+
+- Do not stop on sizes or duplicate entries sent by a server ([`de650cc`](https://github.com/nark/Wired-macOS/commit/de650ccea1f74cd8a763ad05a56888d327a9601c))
+
+- Ask before a link connects or downloads, check tracker identity ([`28fe470`](https://github.com/nark/Wired-macOS/commit/28fe4706839c06044d88d9bf2f78cd8b6041d170))
+
+- Check the identity of the server before synchronising ([`46874e9`](https://github.com/nark/Wired-macOS/commit/46874e959e9540ddf52583fb1f2b90e0a1de7f50))
+
+- Keep a folder download inside its folder ([`bebc203`](https://github.com/nark/Wired-macOS/commit/bebc2039e22a49234f8fb207ae5755117b8f0c70))
+
+- Keep the daemon log within 8 MB ([`8c35fd9`](https://github.com/nark/Wired-macOS/commit/8c35fd9941916be802072a8fae3797708955630f))
+
+- Compare content before treating two files as the same ([`bf24f33`](https://github.com/nark/Wired-macOS/commit/bf24f3390bc87287b49f724f14e43c5e2218ca4e))
+
+- Never lose a file during folder synchronization ([`c5f7bb0`](https://github.com/nark/Wired-macOS/commit/c5f7bb0d57ea4f285398f85ab789d111e95c42e4))
+
+- Localize missing sync UI strings (de/fr/en) ([`1d77739`](https://github.com/nark/Wired-macOS/commit/1d777393ea9c5df7480e202e7f660a9797c9e9d6))
+
+- Bypass URL percent-encoding round-trip for credentials in makeURL() ([`66e71c2`](https://github.com/nark/Wired-macOS/commit/66e71c222de2a6e1a8b4a27db8d53550715e5f70))
+
+- Read password from keychain with host:port fallback for sync activation ([`c4eee12`](https://github.com/nark/Wired-macOS/commit/c4eee12b743dba75aab36659fd064994b64178a1))
+
+- Keep reactions visible without add_reactions privilege ([`a1c46d3`](https://github.com/nark/Wired-macOS/commit/a1c46d368f2f144469017266573e61808ab76bdf))
+
+- Gate chat reactions UI on add_reactions privilege ([`bd0d1dc`](https://github.com/nark/Wired-macOS/commit/bd0d1dc32aa88398a3ae21cacf5314ee9544277f))
+
+
+### CI
+- The changed-files check honours the exclusions, and passes when only tests changed ([`142483f`](https://github.com/nark/Wired-macOS/commit/142483f980ac5ab7a4e557eef7d6ece314b30707))
+
+- Lint only changed files on the first push of a branch ([`ea56795`](https://github.com/nark/Wired-macOS/commit/ea56795627a2221d33824146f1ad9bd159b4059b))
+
+- Run macOS jobs on macos-26 ([`3af0231`](https://github.com/nark/Wired-macOS/commit/3af02315ff20e8f54673872f6a9ebf3a97a98a66))
+
+- Fall back to severity-header scan when verdict marker missing ([`4eb8c70`](https://github.com/nark/Wired-macOS/commit/4eb8c70f9faf2644ecdb3d257229f9c276453c8b))
+
+- Always write reviews in English ([`c295b27`](https://github.com/nark/Wired-macOS/commit/c295b2742be7e181b51020bd79176814e0f2ff8f))
+
+- Align with WiredSwift fixes (sticky comment, github_token, explicit post) ([`b2c029c`](https://github.com/nark/Wired-macOS/commit/b2c029cec858043a5fb2253e6a56f6cae8e45f3b))
+
+- Support fork PRs via pull_request_target + new action API ([`f86defc`](https://github.com/nark/Wired-macOS/commit/f86defcd2490901ab76c25d4adf681e2bcbe6476))
+
+- Add verdict labels to PRs after Claude review ([`7494b7a`](https://github.com/nark/Wired-macOS/commit/7494b7abb1f1a3039bc0cc583ed67405f2827b8d))
+
+- Grant id-token: write permission for OIDC auth ([`713efa4`](https://github.com/nark/Wired-macOS/commit/713efa4fd80d942b0d6435925e1e93513837e671))
+
+- Add on-demand @claude mention workflow ([`318eee9`](https://github.com/nark/Wired-macOS/commit/318eee9dbdeccef2ff7c5439084a3b4b4db49829))
+
+- Authenticate via Claude OAuth token instead of API key ([`944552d`](https://github.com/nark/Wired-macOS/commit/944552d07bc623f90c758005c476072dc4617a65))
+
+- Add automated Claude PR review workflow ([`87e29a5`](https://github.com/nark/Wired-macOS/commit/87e29a5e6462cb6051d3fb7e20156b315e8ec539))
+
+
+### Documentation
+- Upgrade notes of 3.0 beta 25 ([`14f0e9a`](https://github.com/nark/Wired-macOS/commit/14f0e9a4a7f5c2547b535ff907c386337df02124))
+
+- README and associated documents brought up to date with beta 25 ([`487b959`](https://github.com/nark/Wired-macOS/commit/487b9594ec5c5880bea9cf22e5bcd9ce9fbac95a))
+
+
+### Features
+- The ground of the window is the system's translucent material, and the banner has no frame ([`4fa803d`](https://github.com/nark/Wired-macOS/commit/4fa803d98a75e54255b95f39a197012885e7c179))
+
+- The application carries its Help Book ([`2d7b883`](https://github.com/nark/Wired-macOS/commit/2d7b883ff1a3f7353fa0fffb494f3b198d56324a))
+
+- Strict identity mode is respected, a recorded identity can be forgotten ([`15a56ad`](https://github.com/nark/Wired-macOS/commit/15a56ad011b644f0d3e8771904b586242226765c))
+
+- Light formatting in chat and private messages ([`97cb12d`](https://github.com/nark/Wired-macOS/commit/97cb12d00c7b1c57cf40feacb40244ffe95023cc))
+
+- The sync daemon expects the post-quantum identity it has seen ([`aa8b303`](https://github.com/nark/Wired-macOS/commit/aa8b303a2d67ca4ddc181e90779ef843418e1e7d))
+
+- Post-quantum key exchange, server identity and offline messages ([`36e85bf`](https://github.com/nark/Wired-macOS/commit/36e85bf2687a433a3d361f66ae8f90dce497860d))
+
+- Trackers have their own button in the rail ([`dfdc7ec`](https://github.com/nark/Wired-macOS/commit/dfdc7eca0b2722395c264034116a46327db0d90d))
+
+- A gliding selection in the rail, quieter notices, two toolbar details ([`8cc613d`](https://github.com/nark/Wired-macOS/commit/8cc613dd442e521582ee332d660336deac641100))
+
+- The actions of each page in the window toolbar ([`0360c80`](https://github.com/nark/Wired-macOS/commit/0360c80fb28dd530165d2ad2438fa4f6f4575115))
+
+- Transfers from the rail and in their own window ([`5573d53`](https://github.com/nark/Wired-macOS/commit/5573d53b1268455452f2e94d30814572b4da2f6f))
+
+- Let each window keep its own chat and conversation on a server ([`9d376e7`](https://github.com/nark/Wired-macOS/commit/9d376e7680c3494481b6c0562925eac9aef617b8))
+
+- Go to the next or previous server of the rail from the keyboard ([`e8571d9`](https://github.com/nark/Wired-macOS/commit/e8571d9472576d5bd012738dc7a7146f1c03a6a5))
+
+- Let each window show its own section of a server ([`2a013bd`](https://github.com/nark/Wired-macOS/commit/2a013bda3c4e5c6a580a51879c831f6c37ed3635))
+
+- Give the column's room to the content in a narrow window ([`8c59698`](https://github.com/nark/Wired-macOS/commit/8c59698c5e0809da6dd485c143c845d7bb6f2cdf))
+
+- Navigate with a rail of servers and a column of sections ([`49ba6d6`](https://github.com/nark/Wired-macOS/commit/49ba6d6d4f80631223a93a213663f50636fc66c5))
+
+- Make offline messages reliable on every device ([`6d7daee`](https://github.com/nark/Wired-macOS/commit/6d7daee6e5c40b829de5c7faadccc41895341afa))
+
+- Mark downloaded files as coming from the network ([`2c92955`](https://github.com/nark/Wired-macOS/commit/2c92955fd6828aa1d4229c1691b86c7b6f7c4e47))
+
+- Warn about older servers and servers without identity ([`34a16b8`](https://github.com/nark/Wired-macOS/commit/34a16b801ac892420d5dd8c7d752eba9b625d46e))
+
+- Ask whether to stop sync daemon when quitting the app ([`2b785be`](https://github.com/nark/Wired-macOS/commit/2b785be7555e381ab9ae8192ae7273379529c2d1))
+
+- Add reaction picker to image and file bubble context menus ([`1734d5e`](https://github.com/nark/Wired-macOS/commit/1734d5ed6c3232971d77394afa7ff85bfc2858f7))
+
+
+### Other
+- Revert "refactor(lint): extract board methods to ConnectionRuntime+Boards.swift" ([`8406489`](https://github.com/nark/Wired-macOS/commit/8406489192432cad438a6b29a73c00a939992edd))
+
+
+### Performance
+- Size upload blocks from the speed reached ([`64424a0`](https://github.com/nark/Wired-macOS/commit/64424a0b343a3941801ba14fb00c463d84eb98eb))
+
+- Upload in 64 KB blocks ([`2a30896`](https://github.com/nark/Wired-macOS/commit/2a308963f91239c2251bedb788e621d447b86dea))
+
+- Use LZ4 on the daemon's connections ([`aaa7d76`](https://github.com/nark/Wired-macOS/commit/aaa7d765bb601d6704bd8511e10816f2c208e050))
+
+
+### Refactoring
+- Drop the old macOS navigation left behind by the rail ([`de82c35`](https://github.com/nark/Wired-macOS/commit/de82c35d74d7122270f9139f61c5bc25f6396225))
+
+- Extract board methods to ConnectionRuntime+Boards.swift ([`896d376`](https://github.com/nark/Wired-macOS/commit/896d37620316647e2b568d6a9d9e0d93e582db36))
 
 ## [3.0-beta.24+50] — 2026-05-05
 
