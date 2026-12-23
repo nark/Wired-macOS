@@ -271,7 +271,13 @@ final class MessageConversation: Identifiable {
     var title: String
     var participantNick: String?
     var participantUserID: UInt32?
-    var participantLogin: String?
+    /// The account a direct conversation is with. "guest" is shared by everyone who has none: it
+    /// identifies nobody and is never kept here, wherever it comes from.
+    var participantLogin: String? {
+        get { account }
+        set { account = Self.identifyingLogin(newValue) }
+    }
+    private var account: String?
     var messages: [MessageEvent] = []
     var unreadMessagesCount: Int = 0
     @ObservationIgnored private var searchCache: SearchCacheEntry?
@@ -293,8 +299,24 @@ final class MessageConversation: Identifiable {
         self.title = title
         self.participantNick = participantNick
         self.participantUserID = participantUserID
-        self.participantLogin = participantLogin
+        account = Self.identifyingLogin(participantLogin)
     }
+}
+
+extension MessageConversation {
+    /// The login, if it tells who someone is.
+    static func identifyingLogin(_ login: String?) -> String? {
+        guard let login, !login.isEmpty, login.caseInsensitiveCompare("guest") != .orderedSame else { return nil }
+        return login
+    }
+}
+
+/// Whether the person a conversation is with is connected.
+enum CorrespondentPresence: Equatable {
+    case connected(userID: UInt32)
+    case absent
+    /// Not known yet, or impossible to know: the application claims nothing.
+    case unknown
 }
 
 extension MessageEvent {
@@ -423,6 +445,10 @@ final class ConnectionRuntime: Identifiable {
     @ObservationIgnored
     private var activeOutgoingTypingChatIDs: Set<UInt32> = []
     private var didLoadPersistedMessages: Bool = false
+    /// The questions asked in this session about the account of a user, so that nobody is asked
+    /// about twice, and that a message written meanwhile waits for the answer.
+    @ObservationIgnored
+    private var accountQuestions: [UInt32: Task<Void, Never>] = [:]
     private var modelContext: ModelContext?
 
     var serverInfo: ServerInfo?
@@ -597,6 +623,7 @@ final class ConnectionRuntime: Identifiable {
         offlineUsers = []
         // The server reuses user IDs: after a reconnection they may designate someone else.
         for conversation in messageConversations { conversation.participantUserID = nil }
+        accountQuestions = [:]
     }
 
     func setAutoReconnectState(
@@ -1139,6 +1166,8 @@ final class ConnectionRuntime: Identifiable {
         userID: UInt32?,
         login: String? = nil
     ) -> MessageConversation {
+        let login = MessageConversation.identifyingLogin(login)
+
         // 1. Match by login (most stable — survives session reconnects)
         if let login, !login.isEmpty,
            let conversation = messageConversations.first(where: {
@@ -1216,6 +1245,7 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func receiveOfflineUserList(login: String, nick: String?) {
+        guard MessageConversation.identifyingLogin(login) != nil else { return }
         guard !offlineUsers.contains(where: { $0.login == login }) else { return }
         offlineUsers.append(OfflineUser(login: login, nick: nick))
         offlineUsers.sort { $0.nick.localizedCaseInsensitiveCompare($1.nick) == .orderedAscending }
@@ -1225,6 +1255,9 @@ final class ConnectionRuntime: Identifiable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return }
         guard conversation.kind == .direct else { return }
+
+        // Someone who seems to be here is looked for before the message is left for later.
+        await findCorrespondent(of: conversation)
 
         if let onlineID = resolvedRecipientUserID(for: conversation) {
             learnAccount(of: onlineID, for: conversation)
@@ -1246,7 +1279,10 @@ final class ConnectionRuntime: Identifiable {
         }
 
         guard let recipientUserID = resolvedRecipientUserID(for: conversation) else {
-            throw WiredError(withTitle: "Private Message", message: "User is offline.")
+            throw WiredError(
+                withTitle: NSLocalizedString("Private Message", comment: ""),
+                message: NSLocalizedString("This person has left: no message can be left for them.", comment: "")
+            )
         }
 
         try ChatDraftAttachment.validateDraftCollection(attachments)
@@ -1313,8 +1349,7 @@ final class ConnectionRuntime: Identifiable {
             guard conversation.participantLogin == nil,
                   conversation.participantUserID == userID,
                   let login = onlineUser(withID: userID)?.login, !login.isEmpty else { return }
-            // The guest account is shared by everyone who has none: it identifies nobody.
-            guard login.caseInsensitiveCompare("guest") != .orderedSame else { return }
+            guard MessageConversation.identifyingLogin(login) != nil else { return }
             // Another conversation is already linked to that account (opened from the list of
             // absent users, for example): it is the same person, so the two become one.
             if let other = messageConversations.first(where: {
@@ -1398,27 +1433,52 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
+    /// The person a conversation is with, if they are known to be connected: the same answer as
+    /// for sending them a message.
     func onlineUser(for conversation: MessageConversation) -> User? {
-        guard conversation.kind == .direct else { return nil }
+        connectedUserID(of: conversation).flatMap(onlineUser(withID:))
+    }
 
-        if let knownID = conversation.participantUserID,
-           let user = onlineUser(withID: knownID) {
-            if let nick = conversation.participantNick {
-                if user.nick == nick {
-                    return user
-                }
-            } else {
-                return user
-            }
+    /// Where the person is, as far as this session knows.
+    func presence(of conversation: MessageConversation) -> CorrespondentPresence {
+        if let userID = connectedUserID(of: conversation) { return .connected(userID: userID) }
+        // The list of users is not there yet: nobody is absent.
+        guard status == .connected, joined else { return .unknown }
+        // Someone has that nick, and it is not known who: too many, or their account still to be asked.
+        return candidates(for: conversation).isEmpty ? .absent : .unknown
+    }
+
+    /// The people connected who could be the one the conversation is with. The nick proves
+    /// nothing: those known to have another account are left out.
+    func candidates(for conversation: MessageConversation) -> [User] {
+        guard conversation.kind == .direct, let nick = conversation.participantNick else { return [] }
+        var seen: Set<UInt32> = [userID]
+        let namesakes = (chats + private_chats).flatMap(\.users).filter { $0.nick == nick && seen.insert($0.id).inserted }
+        guard let login = conversation.participantLogin else { return namesakes }
+        return namesakes.filter { $0.login.isEmpty || $0.login.caseInsensitiveCompare(login) == .orderedSame }
+    }
+
+    /// Finds again, in this session, the person a conversation linked to an account is with. The
+    /// server gives everyone another number at each session, so it is asked for the account of
+    /// those who have the nick: once each, and only for a conversation on screen or written to.
+    func findCorrespondent(of conversation: MessageConversation) async {
+        guard status == .connected, joined, let login = conversation.participantLogin,
+              connectedUserID(of: conversation) == nil,
+              hasPrivilege("wired.account.user.get_info") else { return }
+
+        for user in candidates(for: conversation).prefix(5) where user.login.isEmpty {
+            let question = accountQuestions[user.id] ?? Task { await refreshUserInfo(user.id, silent: true) }
+            accountQuestions[user.id] = question
+            await question.value
+            if user.login.caseInsensitiveCompare(login) == .orderedSame { break }
         }
+        _ = resolvedRecipientUserID(for: conversation)
+    }
 
-        if conversation.participantLogin == nil, let nick = conversation.participantNick {
-            return (chats + private_chats)
-                .flatMap(\.users)
-                .first(where: { $0.nick == nick })
-        }
-
-        return nil
+    /// Changes when someone who could be the correspondent comes or goes.
+    func correspondentKey(for conversation: MessageConversation) -> [UInt32] {
+        guard status == .connected, joined else { return [] }
+        return [0] + candidates(for: conversation).map(\.id).sorted()
     }
 
     func messageConversationIcon(for conversation: MessageConversation) -> Data? {
@@ -1950,8 +2010,14 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func resolvedRecipientUserID(for conversation: MessageConversation) -> UInt32? {
-        guard conversation.kind == .direct else { return nil }
-        guard let nick = conversation.participantNick else { return nil }
+        let found = connectedUserID(of: conversation)
+        if let found, conversation.participantUserID != found { conversation.participantUserID = found }
+        return found
+    }
+
+    /// The number, in this session, of the person a conversation is with.
+    private func connectedUserID(of conversation: MessageConversation) -> UInt32? {
+        guard conversation.kind == .direct, conversation.participantNick != nil else { return nil }
 
         // Check cached ID — but reject if it's our own ID (stale from a previous session)
         if let knownID = conversation.participantUserID,
@@ -1960,17 +2026,14 @@ final class ConnectionRuntime: Identifiable {
             return knownID
         }
 
-        // A conversation linked to an account must not go to someone who took the same nick.
-        guard conversation.participantLogin == nil else { return nil }
-
+        let candidates = candidates(for: conversation)
+        // A conversation linked to an account must not go to someone who took the same nick:
+        // only the account counts, once the server told it.
+        if let login = conversation.participantLogin {
+            return candidates.first { $0.login.caseInsensitiveCompare(login) == .orderedSame }?.id
+        }
         // The same person appears once per chat joined. If several people share the nick, do not guess.
-        let matches = Set((chats + private_chats)
-            .flatMap(\.users)
-            .filter { $0.nick == nick && $0.id != userID }
-            .map(\.id))
-        guard matches.count == 1, let match = matches.first else { return nil }
-        conversation.participantUserID = match
-        return match
+        return candidates.count == 1 ? candidates[0].id : nil
     }
 
     // MARK: -
@@ -3623,6 +3686,11 @@ extension ConnectionRuntime {
     fileprivate func sendOfflineMessage(_ text: String, toLogin login: String, nick: String?) async throws {
         func failure(_ message: String) -> WiredError {
             WiredError(withTitle: NSLocalizedString("Offline Message", comment: ""), message: message)
+        }
+
+        // Some servers hold a key for this shared account, and would take a message nobody can read.
+        guard MessageConversation.identifyingLogin(login) != nil else {
+            throw failure(NSLocalizedString("This person has left: no message can be left for them.", comment: ""))
         }
 
         let supportsCopies = serverSupports("wired.message.send_offline_copies")

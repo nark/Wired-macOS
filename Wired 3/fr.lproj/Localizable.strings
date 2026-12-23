@@ -828,3 +828,13 @@
 "Include beta versions" = "Inclure les versions bêta";
 "Betas come out more often and may have defects. Without them, only final versions are offered." = "Les bêtas sortent plus souvent et peuvent avoir des défauts. Sans elles, seules les versions finales sont proposées.";
 "This copy was not built for updates: download new versions from the website." = "Cette copie n’a pas été construite pour les mises à jour : téléchargez les nouvelles versions sur le site.";
+
+/* ── Server identity ── */
+"Trust New Identity" = "Faire confiance à la nouvelle identité";
+"Unknown error" = "Erreur inconnue";
+"%@ no longer proves its identity. This may mean the server was reinstalled with an older version, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nDo you want to connect anyway and forget the previous identity?" = "%@ ne prouve plus son identité. Le serveur a peut-être été réinstallé avec une version plus ancienne, mais il peut aussi s'agir d'une attaque de l'homme du milieu.\n\nEmpreinte précédente :\n%@\n\nVoulez-vous vous connecter quand même et oublier l'identité précédente ?";
+"%@ no longer proves its post-quantum identity. This may mean the server was reinstalled with an older version, or it could indicate someone posing as the server.\n\nPrevious fingerprint:\n%@\n\nDo you want to connect anyway and forget the previous identity?" = "%@ ne prouve plus son identité post-quantique. Le serveur a peut-être été réinstallé avec une version plus ancienne, mais quelqu'un peut aussi se faire passer pour lui.\n\nEmpreinte précédente :\n%@\n\nVoulez-vous vous connecter quand même et oublier l'identité précédente ?";
+"The identity of %@ has changed since the last connection. This may mean the server was reinstalled, or it could indicate a man-in-the-middle attack.\n\nPrevious fingerprint:\n%@\n\nNew fingerprint:\n%@\n\nDo you want to trust the new identity?" = "L'identité de %@ a changé depuis la dernière connexion. Le serveur a peut-être été réinstallé, mais il peut aussi s'agir d'une attaque de l'homme du milieu.\n\nEmpreinte précédente :\n%@\n\nNouvelle empreinte :\n%@\n\nVoulez-vous faire confiance à la nouvelle identité ?";
+
+/* ── Private messages ── */
+"Private Message" = "Message privé";

@@ -830,3 +830,6 @@
 "Include beta versions" = "Include beta versions";
 "Betas come out more often and may have defects. Without them, only final versions are offered." = "Betas come out more often and may have defects. Without them, only final versions are offered.";
 "This copy was not built for updates: download new versions from the website." = "This copy was not built for updates: download new versions from the website.";
+
+/* ── Private messages ── */
+"Private Message" = "Private Message";

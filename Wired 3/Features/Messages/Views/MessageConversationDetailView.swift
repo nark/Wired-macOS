@@ -51,6 +51,9 @@ struct MessageConversationDetailView: View {
             if conversation.kind == .broadcast {
                 return NSLocalizedString("No broadcast permission", comment: "")
             }
+            if conversation.kind == .direct, runtime.presence(of: conversation) == .unknown {
+                return NSLocalizedString("Type message here…", comment: "")
+            }
             return NSLocalizedString("This person has left: no message can be left for them.", comment: "")
         }
         if !draftAttachments.isEmpty {
@@ -144,6 +147,9 @@ struct MessageConversationDetailView: View {
 #endif
         .onAppear {
             runtime.resetUnreads(conversation)
+        }
+        .task(id: runtime.correspondentKey(for: conversation)) {
+            await runtime.findCorrespondent(of: conversation)
         }
     }
 
