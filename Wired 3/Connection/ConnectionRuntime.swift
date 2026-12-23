@@ -1987,6 +1987,13 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
+    /// For the requests the application makes by itself. That the connection is gone is already
+    /// told to the user, who asked for nothing here.
+    func reportUnlessDisconnected(_ error: Error) {
+        if case AsyncConnectionError.notConnected = error { return }
+        lastError = error
+    }
+
     // MARK: -
 
     func getUserInfo(_ userID: UInt32) {
@@ -2008,7 +2015,7 @@ final class ConnectionRuntime: Identifiable {
                 }
             }
         } catch let error {
-            if !silent { lastError = error }
+            if !silent { reportUnlessDisconnected(error) }
         }
     }
 

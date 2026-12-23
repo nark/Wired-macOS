@@ -1498,9 +1498,7 @@ final class ConnectionController {
                     do {
                         try await runtime.joinChat(chat.id)
                     } catch {
-                        await MainActor.run {
-                            runtime.lastError = error
-                        }
+                        await runtime.reportUnlessDisconnected(error)
                     }
                 }
             }
@@ -1555,9 +1553,7 @@ final class ConnectionController {
                     do {
                         try await runtime.joinChat(chat.id)
                     } catch {
-                        await MainActor.run {
-                            runtime.lastError = error
-                        }
+                        await runtime.reportUnlessDisconnected(error)
                     }
                 }
             }

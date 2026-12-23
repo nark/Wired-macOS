@@ -161,7 +161,11 @@ actor SocketClient {
     // MARK: - Send
 
     func send(_ message: P7Message, on id: UUID) async throws -> P7Message? {
-        guard let connection = connections[id] else { return nil }
+        // While a server is being connected to again, its new connection has no socket yet: sending
+        // then stopped the app. And without a connection the message was lost without a word.
+        guard let connection = connections[id], connection.isConnected() else {
+            throw AsyncConnectionError.notConnected
+        }
         let response: P7Message? = try await connection.sendAsync(message)
         return response
     }
