@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4C5A2602300000A100213277 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 4C5A2601300000A100213277 /* Sparkle */; };
 		4C5A2604300000A100213277 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5A2603300000A100213277 /* AppUpdater.swift */; };
+		E26E4D0000000000000000A2 /* EndKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A1 /* EndKeeper.swift */; };
 		09384B2E75CDFD4041BA5425 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D313D2D267BF39158BC11A99 /* Localizable.strings */; };
 		4C0C2DDF2EF4372200213277 /* WiredSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 4C0C2DDE2EF4372200213277 /* WiredSwift */; };
 		4C0C2DE62EF437DE00213277 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4C0C2DE02EF437DE00213277 /* Assets.xcassets */; };
@@ -194,6 +195,7 @@
 		4C0C2E302EFDB97200213277 /* ChatEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatEvent.swift; sourceTree = "<group>"; };
 		4C0C2E322EFDBA9E00213277 /* ChatMeMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMeMessageView.swift; sourceTree = "<group>"; };
 		4C5A2603300000A100213277 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000A1 /* EndKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndKeeper.swift; sourceTree = "<group>"; };
 		4C0C2E342EFDBD4000213277 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4C0C2E392F00421F00213277 /* ChatUsersList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatUsersList.swift; sourceTree = "<group>"; };
 		4C0C2E3B2F0042FA00213277 /* ChatMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessagesView.swift; sourceTree = "<group>"; };
@@ -424,6 +426,7 @@
 		4C0C2E232EFDB8BF00213277 /* Additions */ = {
 			isa = PBXGroup;
 			children = (
+				E26E4D0000000000000000A1 /* EndKeeper.swift */,
 				4C62A7752F6852F200FB42E3 /* BackgroundEdgeFade.swift */,
 				4C0C2E6A2F17ADC700213277 /* TimeInterval.swift */,
 				4C0C2E492F09AB0500213277 /* String.swift */,
@@ -956,6 +959,7 @@
 				4C0C2E152EFC833D00213277 /* ChatView.swift in Sources */,
 				4C0C2DE72EF437DE00213277 /* MainView.swift in Sources */,
 				4C5A2604300000A100213277 /* AppUpdater.swift in Sources */,
+				E26E4D0000000000000000A2 /* EndKeeper.swift in Sources */,
 				4C0C2E352EFDBD4000213277 /* SettingsView.swift in Sources */,
 				4CBF0A292F8CD448004196FD /* FilesServerInfos.swift in Sources */,
 				4C0C2E3A2F00421F00213277 /* ChatUsersList.swift in Sources */,

@@ -162,6 +162,9 @@ struct MessageConversationMessagesView: View {
                         .frame(height: max(bottomOverlayInset, 0.1))
                         .id(bottomAnchorID)
                 }
+#if os(macOS)
+                .background(EndKeeper { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+#endif
             }
             .background(.clear)
             .textSelection(.enabled)

@@ -178,6 +178,9 @@ struct PostsDetailView: View {
                             .frame(height: 1)
                             .id(bottomAnchorID)
                     }
+#if os(macOS)
+                    .background(EndKeeper(startsAtEnd: runtime.pendingBoardPostScrollTarget?.threadUUID != threadUUID) { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+#endif
                 }
                 .background(Color.boardsTextBackground)
 #if os(macOS)

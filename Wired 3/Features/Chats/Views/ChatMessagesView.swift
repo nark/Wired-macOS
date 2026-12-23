@@ -288,6 +288,9 @@ struct ChatMessagesView: View {
                     lazyVStackContent(proxy: proxy)
                 }
                 .padding(.horizontal, 10)
+#if os(macOS)
+                .background(EndKeeper { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+#endif
             }
 #if os(macOS)
             .background(
