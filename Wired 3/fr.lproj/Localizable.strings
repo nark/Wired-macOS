@@ -823,6 +823,7 @@
 
 /* ── Updates of the application ── */
 "Check for Updates…" = "Rechercher les mises à jour…";
+"Licences" = "Licences";
 "Updates" = "Mises à jour";
 "Check for updates automatically" = "Rechercher automatiquement les mises à jour";
 "Include beta versions" = "Inclure les versions bêta";

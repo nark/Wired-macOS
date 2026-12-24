@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4CD0A0012FB0000100213277 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0022FB0000100213277 /* LICENSE */; };
+		4CD0A0032FB0000100213277 /* THIRD_PARTY_LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */; };
 		4C5A2602300000A100213277 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 4C5A2601300000A100213277 /* Sparkle */; };
 		4C5A2604300000A100213277 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5A2603300000A100213277 /* AppUpdater.swift */; };
 		E26E4D0000000000000000A2 /* EndKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A1 /* EndKeeper.swift */; };
@@ -167,6 +169,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		4CD0A0022FB0000100213277 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
+		4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSES.txt; sourceTree = "<group>"; };
 		4C0C2DB42EF436FE00213277 /* Wired Client.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Wired Client.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4C0C2DC32EF4370000213277 /* Wired 3Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Wired 3Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		4C0C2DCD2EF4370000213277 /* Wired 3UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Wired 3UITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -546,6 +550,8 @@
 				4C74285F22DCECE800D6E6F9 /* Products */,
 				4CF6736B2403F48000A8EDC2 /* Frameworks */,
 				4C62A8732F7A9EB800FB42E3 /* wiredsyncd */,
+				4CD0A0022FB0000100213277 /* LICENSE */,
+				4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */,
 			);
 			sourceTree = "<group>";
 		};
@@ -824,6 +830,8 @@
 				4CF01A942F200A1100213277 /* UploadsBadge.icns in Resources */,
 				4CF01A952F200A1100213277 /* DropBoxBadge.icns in Resources */,
 				4C90D0012FA1000100213277 /* SyncBadge.icns in Resources */,
+				4CD0A0012FB0000100213277 /* LICENSE in Resources */,
+				4CD0A0032FB0000100213277 /* THIRD_PARTY_LICENSES.txt in Resources */,
 				09384B2E75CDFD4041BA5425 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -266,6 +266,15 @@ private struct MainAppCommands: Commands {
             Divider()
         }
 
+        CommandGroup(after: .help) {
+            // The licences of the software made by others.
+            Button("Licences") {
+                if let file = Bundle.main.url(forResource: "THIRD_PARTY_LICENSES", withExtension: "txt") {
+                    NSWorkspace.shared.open(file)
+                }
+            }
+        }
+
         CommandMenu("Find") {
             Button("Find") {
                 isSearchFieldFocused = true
