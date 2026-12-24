@@ -362,6 +362,7 @@ struct ChatSettingsView: View {
     @AppStorage("TimestampEveryMessage") var timestampEveryMessage: Bool = false
     @AppStorage("ChatMaxDisplayedMessages") var chatMaxMessages: Int = 100
     @AppStorage("ArchiveChatHistory") var archiveChatHistory: Bool = false
+    @AppStorage(WebPictures.alwaysShowKey) var showsWebPictures: Bool = false
 
     @AppStorage("SubstituteEmoji") var substituteEmoji: Bool = true
 
@@ -401,6 +402,13 @@ struct ChatSettingsView: View {
             }
             Section {
                 Toggle("Timestamp every message", isOn: $timestampEveryMessage)
+            }
+
+            Section("Pictures") {
+                Toggle("Always show pictures behind web links", isOn: $showsWebPictures)
+                Text("The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Emoji") {

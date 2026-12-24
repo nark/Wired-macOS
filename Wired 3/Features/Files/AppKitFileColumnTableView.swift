@@ -848,6 +848,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                         do {
                             try await parent.onMoveRemoteItem(source, destination, shouldLink)
                         } catch {
+                            // Told by the view, which knows the server.
                         }
                     }
                 }

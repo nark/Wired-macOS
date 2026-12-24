@@ -6,6 +6,7 @@
 //  Copyright © 2025 Read-Write. All rights reserved.
 //
 
+import Network
 import SwiftUI
 import Foundation
 import CryptoKit
@@ -301,10 +302,73 @@ actor ChatRemoteImageCache {
     }
 }
 
+/// Pictures behind web links. Loading one tells its site who looks, from which address and when:
+/// anybody can post a link just to learn it. So none is asked for before a click, unless the user
+/// chose otherwise in the settings.
+enum WebPictures {
+    static let alwaysShowKey = "ShowWebPictures"
+    static let largestSize = 25 * 1024 * 1024
+
+    static func alwaysShows(in defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: alwaysShowKey) }
+
+    /// Whether a picture may load without a click. Never from the local network, whatever the
+    /// setting: a message could otherwise make this Mac call a router or another machine there.
+    static func loadsByItself(_ url: URL, alwaysShows: Bool) -> Bool { alwaysShows && !isLocal(url) }
+
+    static func isLocal(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[].")), !host.isEmpty else { return true }
+        // A number written in octal, "0177.0.0.1", is read differently by the two sides: refused.
+        let parts = host.split(separator: ".")
+        if parts.allSatisfy({ $0.allSatisfy(\.isNumber) }), parts.contains(where: { $0.count > 1 && $0.hasPrefix("0") }) { return true }
+        if let address = IPv4Address(host) { return isLocal(address) }
+        if let address = IPv6Address(host) {
+            if let mapped = address.asIPv4 { return isLocal(mapped) }
+            let bytes = address.rawValue
+            return address.isLoopback || address.isLinkLocal || address == .any || bytes[bytes.startIndex] & 0xFE == 0xFC
+        }
+        // A name without a dot, or a number written another way (0x7f000001, 2130706433).
+        return !host.contains(".") || [".local", ".localhost", ".lan", ".home", ".internal", ".home.arpa"].contains { host.hasSuffix($0) }
+            || host.split(separator: ".").allSatisfy { $0.first?.isNumber == true }
+    }
+
+    private static func isLocal(_ address: IPv4Address) -> Bool {
+        let bytes = [UInt8](address.rawValue)
+        switch (bytes[0], bytes[1]) {
+        case (0, _), (10, _), (127, _), (169, 254), (172, 16...31), (192, 168), (100, 64...127), (224..., _): return true
+        default: return false
+        }
+    }
+
+    /// Nothing that would let a site recognize the user from one picture to the next.
+    static func configuration() -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpShouldSetCookies = false
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = 60
+        configuration.timeoutIntervalForResource = 120
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return configuration
+    }
+
+    /// For a picture the user has asked for.
+    static func data(from url: URL) async throws -> Data {
+        if let cached = await ChatRemoteImageCache.shared.data(for: url) { return cached }
+        let session = URLSession(configuration: configuration())
+        defer { session.finishTasksAndInvalidate() }
+        let (data, _) = try await session.data(from: url)
+        guard data.count <= largestSize else { throw URLError(.dataLengthExceedsMaximum) }
+        await ChatRemoteImageCache.shared.store(data, for: url)
+        return data
+    }
+}
+
 @MainActor
 final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency URLSessionDataDelegate {
     enum Phase {
         case idle
+        /// Not on this Mac, and the user has not asked for it: nothing was sent.
+        case waiting
         case loading(progress: Double?)
         case success(PlatformImage)
         case failure
@@ -329,7 +393,8 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         session?.invalidateAndCancel()
     }
 
-    func loadIfNeeded() {
+    /// `isAsked`: by a click, or once for all in the settings.
+    func load(isAsked: Bool) {
         guard !didStart else { return }
         didStart = true
 
@@ -337,6 +402,11 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
             if let cachedData = await ChatRemoteImageCache.shared.data(for: url),
                let image = AppImageCodec.platformImage(from: cachedData) {
                 phase = .success(image)
+                return
+            }
+            guard isAsked else {
+                didStart = false
+                phase = .waiting
                 return
             }
 
@@ -356,12 +426,7 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         receivedData = Data()
         expectedContentLength = NSURLSessionTransferSizeUnknown
 
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        configuration.timeoutIntervalForResource = 120
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+        let session = URLSession(configuration: WebPictures.configuration(), delegate: self, delegateQueue: .main)
         self.session = session
 
         var request = URLRequest(url: url)
@@ -373,9 +438,21 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         task.resume()
     }
 
+    /// A site may send elsewhere, but not into the local network, nor out of the web.
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        guard let target = request.url, ["http", "https"].contains(target.scheme?.lowercased() ?? ""),
+              !WebPictures.isLocal(target) || WebPictures.isLocal(url) else { return nil }
+        return request
+    }
+
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
         if let mimeType = response.mimeType?.lowercased(),
            !mimeType.hasPrefix("image/") {
+            phase = .failure
+            return .cancel
+        }
+
+        guard response.expectedContentLength <= Int64(WebPictures.largestSize) else {
             phase = .failure
             return .cancel
         }
@@ -386,6 +463,11 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard receivedData.count + data.count <= WebPictures.largestSize else {
+            phase = .failure
+            dataTask.cancel()
+            return
+        }
         receivedData.append(data)
         phase = .loading(progress: progressValue)
     }
@@ -460,6 +542,7 @@ struct ChatRemoteImageBubbleView: View {
     var chatEvent: ChatEvent?
 
     @StateObject private var loader: ChatRemoteImageLoader
+    @AppStorage(WebPictures.alwaysShowKey) private var alwaysShows = false
     @State private var showReactionPicker = false
 
     init(
@@ -502,6 +585,7 @@ struct ChatRemoteImageBubbleView: View {
         if case .success(let image) = loader.phase {
             return resolvedSize(for: image)
         }
+        if case .waiting = loader.phase { return CGSize(width: min(maxBubbleWidth, 260), height: 64) }
         return placeholderSize
     }
 
@@ -528,18 +612,52 @@ struct ChatRemoteImageBubbleView: View {
             }
         }
         .onTapGesture {
-            onSelect?()
+            if isWaiting { loader.load(isAsked: true) } else { onSelect?() }
         }
         .onTapGesture(count: 2) {
+            guard !isWaiting else { return }
             onSelect?()
             onOpenQuickLook?()
         }
         .onAppear {
-            loader.loadIfNeeded()
+            loader.load(isAsked: WebPictures.loadsByItself(url, alwaysShows: alwaysShows))
+        }
+        .onChange(of: alwaysShows) { _, alwaysShows in
+            if isWaiting, WebPictures.loadsByItself(url, alwaysShows: alwaysShows) { loader.load(isAsked: true) }
         }
         .onDisappear {
             loader.cancel()
         }
+    }
+
+    private var isWaiting: Bool {
+        if case .waiting = loader.phase { return true }
+        return false
+    }
+
+    /// The link, whole in its tooltip, and what a click does.
+    private var waitingOverlay: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "photo")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Show Picture")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Color.accentColor)
+                Text(url.host ?? url.absoluteString)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .help(url.absoluteString)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { loader.load(isAsked: true) }
     }
 
     private var canAddReaction: Bool {
@@ -575,13 +693,7 @@ struct ChatRemoteImageBubbleView: View {
     @MainActor
     private func downloadImage() {
         Task {
-            let imageData: Data?
-            if let cached = await ChatRemoteImageCache.shared.data(for: url) {
-                imageData = cached
-            } else {
-                imageData = try? await URLSession.shared.data(from: url).0
-            }
-            guard let data = imageData else { return }
+            guard let data = try? await WebPictures.data(from: url) else { return }
 
             let panel = NSSavePanel()
             panel.nameFieldStringValue = url.lastPathComponent.isEmpty ? "image" : url.lastPathComponent
@@ -607,6 +719,8 @@ struct ChatRemoteImageBubbleView: View {
             switch loader.phase {
             case .idle, .loading:
                 loadingOverlay
+            case .waiting:
+                waitingOverlay
             case .success(let image):
                 imageView(image)
             case .failure:

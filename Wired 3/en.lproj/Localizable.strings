@@ -837,3 +837,9 @@
 "Send" = "Send";
 "Go to the latest message" = "Go to the latest message";
 "A file" = "A file";
+"Show Picture" = "Show Picture";
+"Pictures" = "Pictures";
+"Always show pictures behind web links" = "Always show pictures behind web links";
+"The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server.";
+"A board cannot be moved into itself." = "A board cannot be moved into itself.";
+"A board with this path already exists." = "A board with this path already exists.";

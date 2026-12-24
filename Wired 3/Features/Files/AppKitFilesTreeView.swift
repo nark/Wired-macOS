@@ -1230,6 +1230,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                         do {
                             try await self.parent.onMoveRemoteItem(source, destination, shouldLink)
                         } catch {
+                            // Told by the view, which knows the server.
                         }
                     }
                 }

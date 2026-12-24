@@ -121,13 +121,7 @@ enum ChatImageQuickLookSource: Hashable {
         case .attachment(let attachment):
             data = try await runtime.downloadChatAttachmentData(attachment)
         case .remote(let url):
-            if let cached = await ChatRemoteImageCache.shared.data(for: url) {
-                data = cached
-            } else {
-                let (remoteData, _) = try await URLSession.shared.data(from: url)
-                await ChatRemoteImageCache.shared.store(remoteData, for: url)
-                data = remoteData
-            }
+            data = try await WebPictures.data(from: url)
         }
 
         try data.write(to: cacheURL, options: .atomic)

@@ -3346,6 +3346,32 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
+    /// The boards to rename for `path` to become `newPath`: itself first, then those under it. The
+    /// server knows each by its full path and moves only the one it is told.
+    static func boardRenames(from path: String, to newPath: String, among paths: some Sequence<String>) -> [(from: String, to: String)] {
+        paths.filter { $0 == path || $0.hasPrefix(path + "/") }.sorted()
+            .map { ($0, newPath + $0.dropFirst(path.count)) }
+    }
+
+    /// Moves or renames a board and all those under it.
+    func moveBoardTree(from path: String, to newPath: String, isRename: Bool = false) async throws {
+        let newPath = newPath.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "/")
+        guard !newPath.isEmpty, newPath != path else { return }
+        guard !newPath.hasPrefix(path + "/") else {
+            throw WiredError(withTitle: "Board", message: NSLocalizedString("A board cannot be moved into itself.", comment: ""))
+        }
+        guard boardsByPath[newPath] == nil else {
+            throw WiredError(withTitle: "Board", message: NSLocalizedString("A board with this path already exists.", comment: ""))
+        }
+        for step in Self.boardRenames(from: path, to: newPath, among: boardsByPath.keys) {
+            if isRename {
+                try await renameBoard(path: step.from, newPath: step.to)
+            } else {
+                try await moveBoard(path: step.from, newPath: step.to)
+            }
+        }
+    }
+
     func editThread(
         uuid: String,
         subject: String,

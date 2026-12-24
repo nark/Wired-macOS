@@ -283,17 +283,9 @@ struct BoardsView: View {
         let newPath = boardName
         guard newPath != sourceBoardPath else { return false }
 
-        // Server is flat: each board path must be renamed individually.
-        let allPaths = runtime.boardsByPath.keys
-            .filter { $0 == sourceBoardPath || $0.hasPrefix(sourceBoardPath + "/") }
-            .sorted()
-
         Task {
             do {
-                for path in allPaths {
-                    let suffix = String(path.dropFirst(sourceBoardPath.count))
-                    try await runtime.moveBoard(path: path, newPath: newPath + suffix)
-                }
+                try await runtime.moveBoardTree(from: sourceBoardPath, to: newPath)
             } catch {
                 await MainActor.run {
                     runtime.lastError = error
@@ -483,19 +475,9 @@ struct BoardsView: View {
         // Pre-expand destination so the moved board will be visible
         expandedBoardPaths.insert(destinationBoard.path)
 
-        // Server is flat: each board path must be renamed individually.
-        // Parent first so the client-side moveBoardInTree handles the subtree
-        // in one shot; subsequent server notifications are no-ops.
-        let allPaths = runtime.boardsByPath.keys
-            .filter { $0 == sourceBoardPath || $0.hasPrefix(sourceBoardPath + "/") }
-            .sorted()
-
         Task {
             do {
-                for path in allPaths {
-                    let suffix = String(path.dropFirst(sourceBoardPath.count))
-                    try await runtime.moveBoard(path: path, newPath: newPath + suffix)
-                }
+                try await runtime.moveBoardTree(from: sourceBoardPath, to: newPath)
             } catch {
                 await MainActor.run {
                     runtime.lastError = error
@@ -1223,7 +1205,7 @@ struct BoardsView: View {
                 actionLabel: "Rename",
                 initialPath: board.path
             ) { newPath in
-                try await runtime.renameBoard(path: board.path, newPath: newPath)
+                try await runtime.moveBoardTree(from: board.path, to: newPath, isRename: true)
             }
             .environment(runtime)
         }
@@ -1233,7 +1215,7 @@ struct BoardsView: View {
                 actionLabel: "Move",
                 initialPath: board.path
             ) { newPath in
-                try await runtime.moveBoard(path: board.path, newPath: newPath)
+                try await runtime.moveBoardTree(from: board.path, to: newPath)
             }
             .environment(runtime)
         }

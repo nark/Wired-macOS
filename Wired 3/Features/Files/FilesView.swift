@@ -902,7 +902,12 @@ struct FilesView: View {
                 upload(urls: urls, to: target)
             },
             onMoveRemoteItem: { sourcePath, destinationDirectory, link in
-                try await moveRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
+                do {
+                    try await moveRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
+                } catch {
+                    runtime.lastError = error
+                    throw error
+                }
             }
         )
         .environment(connectionController)
@@ -988,7 +993,12 @@ struct FilesView: View {
                 upload(urls: urls, to: target)
             },
             onMoveRemoteItem: { sourcePath, destinationDirectory, link in
-                try await moveRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
+                do {
+                    try await moveRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
+                } catch {
+                    runtime.lastError = error
+                    throw error
+                }
             }
         )
         .environment(connectionController)

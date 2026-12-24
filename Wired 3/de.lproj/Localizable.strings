@@ -831,3 +831,9 @@
 "Send" = "Senden";
 "Go to the latest message" = "Zur neuesten Nachricht";
 "A file" = "Eine Datei";
+"Show Picture" = "Bild anzeigen";
+"Pictures" = "Bilder";
+"Always show pictures behind web links" = "Bilder hinter Weblinks immer anzeigen";
+"The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "Die Website, auf der ein Bild liegt, erfährt, dass Sie es ansehen, wann und von welcher Adresse. Ist dies aus, zeigt ein Klick das Bild. Angehängte Dateien betrifft das nicht: Sie liegen auf dem Server.";
+"A board cannot be moved into itself." = "Ein Board kann nicht in sich selbst verschoben werden.";
+"A board with this path already exists." = "Ein Board mit diesem Pfad existiert bereits.";
