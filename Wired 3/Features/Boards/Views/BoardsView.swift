@@ -1595,6 +1595,13 @@ struct BoardsView: View {
                             openReplyForThread(thread)
                         }
                         .scrollContentBackground(.hidden)
+#if os(macOS)
+                        .background {
+                            TopKeeper(firstID: visibleThreads.first?.uuid, isOwn: visibleThreads.first?.isOwn == true)
+                                // Another board, or another order, is another list.
+                                .id("\(selectedBoard?.path ?? selectedSmartBoard?.id ?? "")")
+                        }
+#endif
                         .background(Color.boardsTextBackground)
                     }
                 } else if let board = selectedBoard {
@@ -1659,6 +1666,13 @@ struct BoardsView: View {
                             openReplyForThread(thread)
                         }
                         .scrollContentBackground(.hidden)
+#if os(macOS)
+                        .background {
+                            TopKeeper(firstID: visibleThreads.first?.uuid, isOwn: visibleThreads.first?.isOwn == true)
+                                // Another board, or another order, is another list.
+                                .id("\(selectedBoard?.path ?? selectedSmartBoard?.id ?? "")")
+                        }
+#endif
                         .background(Color.boardsTextBackground)
                     }
                 } else {

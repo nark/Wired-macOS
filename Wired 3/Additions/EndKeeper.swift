@@ -242,4 +242,95 @@ extension View {
         }
     }
 }
+
+/// Keeps a `List` at its top when a row is added there. By itself it keeps its place, and the new
+/// row stays hidden above, or cut in two. Whoever has scrolled down is left where they are.
+struct TopKeeper: NSViewRepresentable {
+    /// What the first row shows.
+    let firstID: String?
+    /// The user has just added it: it is shown wherever the list was.
+    let isOwn: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        let coordinator = context.coordinator
+        DispatchQueue.main.async { coordinator.follow(firstID, isOwn: isOwn, from: nsView) }
+    }
+
+    @MainActor
+    final class Coordinator {
+        private var firstID: String?
+        private var hasFirstID = false
+        private weak var scrollView: NSScrollView?
+        private var isAtTop = true
+        private var observers: [NSObjectProtocol] = []
+        private var settling: Task<Void, Never>?
+
+        deinit { observers.forEach(NotificationCenter.default.removeObserver) }
+
+        func follow(_ firstID: String?, isOwn: Bool, from view: NSView) {
+            attach(from: view)
+            defer { self.firstID = firstID; hasFirstID = true }
+            guard hasFirstID, firstID != self.firstID, isOwn || isAtTop else { return }
+            settling?.cancel()
+            // The row comes with an animation, and its height with it.
+            settling = Task { @MainActor [weak self] in
+                for _ in 0..<12 {
+                    self?.goToTop()
+                    try? await Task.sleep(for: .milliseconds(40))
+                    if Task.isCancelled { return }
+                }
+                self?.settling = nil
+            }
+        }
+
+        private func top(of scrollView: NSScrollView) -> CGFloat { -scrollView.contentView.contentInsets.top }
+
+        private func goToTop() {
+            guard let scrollView else { return }
+            let clip = scrollView.contentView, top = top(of: scrollView)
+            guard abs(clip.bounds.origin.y - top) > 0.5 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
+            scrollView.reflectScrolledClipView(clip)
+        }
+
+        /// The probe lies behind the list, not inside: the scroll view is the one that covers it.
+        private func attach(from view: NSView) {
+            guard scrollView?.window == nil, view.window != nil else { return }
+            let place = view.convert(view.bounds, to: nil)
+            func find(in root: NSView) -> NSScrollView? {
+                if let found = root as? NSScrollView {
+                    let frame = found.convert(found.bounds, to: nil)
+                    return abs(frame.midX - place.midX) < 4 && abs(frame.width - place.width) < 8 ? found : nil
+                }
+                return root.subviews.lazy.compactMap(find).first
+            }
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let found = find(in: current) { observe(found); return }
+                ancestor = current.superview
+            }
+        }
+
+        private func observe(_ scrollView: NSScrollView) {
+            self.scrollView = scrollView
+            observers.forEach(NotificationCenter.default.removeObserver)
+            let note: @Sendable (Notification) -> Void = { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, let scrollView = self.scrollView else { return }
+                    self.settling?.cancel()
+                    self.settling = nil
+                    self.isAtTop = scrollView.contentView.bounds.origin.y <= self.top(of: scrollView) + 4
+                }
+            }
+            // Only the user's gestures say where they want to be.
+            observers = [NSScrollView.didLiveScrollNotification, NSScrollView.didEndLiveScrollNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: scrollView, queue: .main, using: note)
+            }
+        }
+    }
+}
 #endif
