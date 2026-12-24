@@ -118,6 +118,35 @@ struct WebPicturesTests {
     }
 
     @Test
+    func aSiteCannotSendIntoTheLocalNetwork() {
+        let site = URL(string: "https://example.org/a.png")!
+        func follows(_ address: String, from origin: URL) -> Bool { WebPictures.mayFollow(URLRequest(url: URL(string: address)!), from: origin) }
+        #expect(follows("https://cdn.example.org/a.png", from: site))
+        #expect(!follows("http://192.168.1.1/reboot", from: site))
+        #expect(!follows("http://localhost/a.png", from: site))
+        #expect(!follows("file:///etc/hosts", from: site))
+        #expect(follows("http://127.0.0.1/b.png", from: URL(string: "http://127.0.0.1/a.png")!))
+    }
+
+    /// It was marked as failed for good.
+    @Test
+    func aPictureGoneFromTheScreenCanBeAskedForAgain() async throws {
+        let site = try CountingSite()
+        defer { site.stop() }
+        let loader = ChatRemoteImageLoader(url: try await site.url("scrolled"))
+        loader.load(isAsked: true)
+        for _ in 0..<200 { if case .loading = loader.phase { break }; await Task.yield(); try await Task.sleep(for: .milliseconds(1)) }
+        guard case .loading = loader.phase else { Issue.record("\(loader.phase)"); return }
+        loader.cancel()
+        guard case .waiting = loader.phase else { Issue.record("\(loader.phase)"); return }
+        try await Task.sleep(for: .milliseconds(200))
+        guard case .waiting = loader.phase else { Issue.record("\(loader.phase)"); return }
+        loader.load(isAsked: true)
+        for _ in 0..<60 { if case .success = loader.phase { break }; try await Task.sleep(for: .milliseconds(50)) }
+        guard case .success = loader.phase else { Issue.record("\(loader.phase)"); return }
+    }
+
+    @Test
     func theSettingLeavesLocalPicturesToAClick() async throws {
         UserDefaults.standard.set(true, forKey: WebPictures.alwaysShowKey)
         defer { UserDefaults.standard.removeObject(forKey: WebPictures.alwaysShowKey) }

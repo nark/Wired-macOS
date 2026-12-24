@@ -356,10 +356,25 @@ enum WebPictures {
         if let cached = await ChatRemoteImageCache.shared.data(for: url) { return cached }
         let session = URLSession(configuration: configuration())
         defer { session.finishTasksAndInvalidate() }
-        let (data, _) = try await session.data(from: url)
+        let (data, _) = try await session.data(from: url, delegate: RedirectionGuard(from: url))
         guard data.count <= largestSize else { throw URLError(.dataLengthExceedsMaximum) }
         await ChatRemoteImageCache.shared.store(data, for: url)
         return data
+    }
+
+    /// A site may send elsewhere, but not into the local network, nor out of the web.
+    static func mayFollow(_ request: URLRequest, from url: URL) -> Bool {
+        guard let target = request.url, ["http", "https"].contains(target.scheme?.lowercased() ?? "") else { return false }
+        return !isLocal(target) || isLocal(url)
+    }
+
+    private final class RedirectionGuard: NSObject, URLSessionTaskDelegate {
+        private let origin: URL
+        init(from origin: URL) { self.origin = origin }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+            WebPictures.mayFollow(request, from: origin) ? request : nil
+        }
     }
 }
 
@@ -414,11 +429,16 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         }
     }
 
+    /// Gone from the screen before the end: it is not a failure, and can be asked for again.
     func cancel() {
         dataTask?.cancel()
         dataTask = nil
         session?.invalidateAndCancel()
         session = nil
+        if case .loading = phase {
+            phase = .waiting
+            didStart = false
+        }
     }
 
     private func startNetworkLoad() {
@@ -438,14 +458,12 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         task.resume()
     }
 
-    /// A site may send elsewhere, but not into the local network, nor out of the web.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-        guard let target = request.url, ["http", "https"].contains(target.scheme?.lowercased() ?? ""),
-              !WebPictures.isLocal(target) || WebPictures.isLocal(url) else { return nil }
-        return request
+        WebPictures.mayFollow(request, from: url) ? request : nil
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
+        guard session === self.session else { return .cancel }
         if let mimeType = response.mimeType?.lowercased(),
            !mimeType.hasPrefix("image/") {
             phase = .failure
@@ -463,6 +481,7 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard session === self.session else { return }
         guard receivedData.count + data.count <= WebPictures.largestSize else {
             phase = .failure
             dataTask.cancel()
@@ -473,6 +492,7 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard session === self.session else { return }
         defer {
             dataTask = nil
             session.finishTasksAndInvalidate()

@@ -419,6 +419,9 @@ final class ConnectionRuntime: Identifiable {
     var chatDraftAttachments: [UInt32: [ChatDraftAttachment]] = [:]
     var messageDrafts: [UUID: String] = [:]
     var messageDraftAttachments: [UUID: [ChatDraftAttachment]] = [:]
+    /// What the files sent from here contain, by attachment: with it, one's own file is found in what
+    /// is kept, instead of being asked for again.
+    @ObservationIgnored private var sentDigests: [String: String] = [:]
     var userID: UInt32 = 0
     var privileges: [String: Any] = [:]
 
@@ -1317,7 +1320,7 @@ final class ConnectionRuntime: Identifiable {
                 name: attachment.fileName,
                 mediaType: attachment.mediaType,
                 size: attachment.size,
-                sha256: "",
+                sha256: sentDigests[id.lowercased()] ?? "",
                 inlinePreview: attachment.isImage,
                 width: nil,
                 height: nil
@@ -2528,7 +2531,8 @@ final class ConnectionRuntime: Identifiable {
                 throw WiredError(message: response)
             }
             return response
-        } catch AsyncConnectionError.serverError(let answer) where AttachmentGone.told(by: answer.string(forField: "wired.error.string")) {
+        } catch let error as WiredError where AttachmentGone.told(by: error.message) {
+            // `send` has made a `WiredError` of the answer of the server.
             throw AttachmentGone()
         }
     }
@@ -2665,6 +2669,7 @@ final class ConnectionRuntime: Identifiable {
 
         // One's own file never has to come back from the server.
         await AttachmentStore.shared.keep(data, sha256: digest)
+        sentDigests[attachmentID.lowercased()] = digest
         return attachmentID
     }
 
@@ -2701,7 +2706,7 @@ final class ConnectionRuntime: Identifiable {
                     name: draft.fileName,
                     mediaType: draft.mediaType,
                     size: draft.size,
-                    sha256: "",
+                    sha256: sentDigests[resolvedID.lowercased()] ?? "",
                     inlinePreview: draft.isImage,
                     width: nil,
                     height: nil
