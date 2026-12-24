@@ -182,7 +182,8 @@ struct UserInfosView: View {
                         Image(systemName: transfer.type == .download ? "arrow.down.square.fill" : "arrow.up.square.fill")
                             .foregroundStyle(transfer.type == .download ? .blue : .red)
 
-                        Text((transfer.path as NSString).lastPathComponent)
+                        // The server only names the file to those who watch the users.
+                        Text(transfer.path.isEmpty ? NSLocalizedString("A file", comment: "") : (transfer.path as NSString).lastPathComponent)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .lineLimit(1)
                             .truncationMode(.middle)
