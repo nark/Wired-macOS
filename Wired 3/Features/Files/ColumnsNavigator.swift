@@ -50,7 +50,9 @@ final class ColumnsNavigator {
                                  active: active.minX...max(active.minX, active.maxX), end: end)
         guard abs(target - clip.bounds.minX) > 0.5 else { return }
         let origin = NSPoint(x: target, y: clip.bounds.minY)
-        guard isAnimated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        // A window nobody sees, or a locked screen, does not play animations: the column would stay out of place.
+        let isSeen = outer.window?.occlusionState.contains(.visible) == true
+        guard isAnimated, isSeen, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             clip.setBoundsOrigin(origin)
             outer.reflectScrolledClipView(clip)
             return
