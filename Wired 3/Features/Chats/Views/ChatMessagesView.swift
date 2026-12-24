@@ -315,7 +315,7 @@ struct ChatMessagesView: View {
             .frame(maxHeight: .infinity)
 #if os(macOS)
             // Laid out from its end: the top never shows, nor asks for older messages.
-            .defaultScrollAnchor(.bottom)
+            .startsAtItsEnd()
             .overlay(alignment: .bottom) {
                 GoToEndButton(end: end, unseenCount: $unseenCount)
                     .padding(.bottom, bottomOverlayInset + 6)

@@ -229,4 +229,17 @@ struct EndKeeper: NSViewRepresentable {
         }
     }
 }
+
+extension View {
+    /// A list laid out from its end. A short one still begins at the top, where the system can tell
+    /// the two apart.
+    @ViewBuilder
+    func startsAtItsEnd() -> some View {
+        if #available(macOS 15.0, *) {
+            defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment)
+        } else {
+            defaultScrollAnchor(.bottom)
+        }
+    }
+}
 #endif

@@ -75,6 +75,21 @@ struct LongHistoryTests {
         #expect(distance < 3, "\(Int(distance)) points from the end")
     }
 
+    /// Three messages begin at the top, not at the bottom of an empty view.
+    @Test
+    func aShortChatBeginsAtTheTop() async throws {
+        guard #available(macOS 15.0, *) else { return }
+        let runtime = makeRuntime()
+        let window = show(ChatMessagesView(chat: makeChat(3), topOverlayInset: 76, bottomOverlayInset: 58), of: runtime)
+        defer { window.close() }
+        try await wait(window)
+        let scrollView = try scrollView(window)
+        let document = try #require(scrollView.documentView)
+        let shown = document.convert(document.bounds, to: scrollView)
+        #expect(document.frame.height < scrollView.frame.height)
+        #expect(scrollView.isFlipped ? abs(shown.minY) < 1 : abs(shown.maxY - scrollView.bounds.maxY) < 1, "\(shown)")
+    }
+
     @Test(arguments: [101, 1_200])
     func thePrivateMessagesOpenAtTheirEnd(count: Int) async throws {
         let runtime = makeRuntime()
