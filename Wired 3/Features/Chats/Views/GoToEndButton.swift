@@ -49,13 +49,22 @@ struct GoToEndButton: View {
 extension View {
     /// Glass where the system has it; elsewhere a material with a fine edge.
     @ViewBuilder
-    func floatingSurface(in shape: some InsettableShape, isInteractive: Bool = true) -> some View {
+    func floatingSurface(in shape: some InsettableShape) -> some View {
+        let edge = shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1)
         if #available(macOS 26.0, *) {
-            self.glassEffect(isInteractive ? .regular.interactive() : .regular, in: shape)
+            // The glass lies behind, alone: applied to the content, it turns it light or dark after
+            // what passes under it, and what one writes becomes hard to read.
+            self.background {
+                ZStack {
+                    Color.clear.glassEffect(.regular, in: shape)
+                    shape.fill(Color(nsColor: .textBackgroundColor).opacity(0.7))
+                    edge
+                }
+            }
         } else {
             self
                 .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                .overlay(edge.allowsHitTesting(false))
                 .shadow(color: .black.opacity(0.14), radius: 8, y: 2)
         }
     }

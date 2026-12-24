@@ -26,6 +26,7 @@ struct ChatView: View {
 #endif
 #if os(macOS)
     @State private var isAttachmentDropTargeted = false
+    @State private var composerHeight: CGFloat = 58
     @AppStorage("userListWidth") private var userListWidth: Double = 200
     @AppStorage("ChatUserListVisible") private var showsUserList = true
 #endif
@@ -62,12 +63,37 @@ struct ChatView: View {
     }
 
     private var composerOverlayInset: CGFloat {
-        let attachmentInset: CGFloat = chatDraftAttachments.isEmpty ? 0 : 42
 #if os(macOS)
-        return 58 + attachmentInset
+        return composerHeight
 #else
+        let attachmentInset: CGFloat = chatDraftAttachments.isEmpty ? 0 : 42
         return 76 + attachmentInset
 #endif
+    }
+
+    private var composer: some View {
+        ConversationComposer(
+            text: chatInputBinding,
+            placeholder: chatDraftAttachments.isEmpty ? "Chat here…" : "Add a message or press Return to send…",
+            isEnabled: true,
+            allowsEmptySubmit: !chatDraftAttachments.isEmpty,
+            onSend: { text in
+                await runtime.setChatTyping(chatID: chat.id, isTyping: false)
+                do {
+                    _ = try await runtime.sendChatMessage(chat.id, text, attachments: chatDraftAttachments)
+                    runtime.clearChatDraftAttachments(for: chat.id)
+                } catch {
+                    runtime.chatDrafts[chat.id] = text
+                    runtime.lastError = error
+                }
+            },
+            onTextChanged: { newValue in
+                handleComposerTextChanged(newValue)
+            },
+            onDisappear: {
+                stopTypingUpdates(sendStopSignal: true)
+            }
+        )
     }
 
     var body: some View {
@@ -98,6 +124,17 @@ struct ChatView: View {
                     .environment(runtime)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
 
+#if os(macOS)
+                ComposerBar(
+                    attachments: chatDraftAttachments,
+                    onRemoveAttachment: { runtime.removeChatDraftAttachment($0, for: chat.id) },
+                    onAddFiles: { addFiles($0) },
+                    height: $composerHeight
+                ) {
+                    composer
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+#else
                 VStack(alignment: .leading, spacing: 6) {
                     if !chatDraftAttachments.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -114,46 +151,13 @@ struct ChatView: View {
                     }
 
                     HStack(alignment: .top, spacing: 0) {
-                        ConversationComposer(
-                            text: chatInputBinding,
-                            placeholder: chatDraftAttachments.isEmpty ? "Chat here…" : "Add a message or press Return to send…",
-                            isEnabled: true,
-                            allowsEmptySubmit: !chatDraftAttachments.isEmpty,
-                            onSend: { text in
-                                await runtime.setChatTyping(chatID: chat.id, isTyping: false)
-                                do {
-                                    _ = try await runtime.sendChatMessage(chat.id, text, attachments: chatDraftAttachments)
-                                    runtime.clearChatDraftAttachments(for: chat.id)
-                                } catch {
-                                    runtime.chatDrafts[chat.id] = text
-                                    runtime.lastError = error
-                                }
-                            },
-                            onTextChanged: { newValue in
-                                handleComposerTextChanged(newValue)
-                            },
-                            onDisappear: {
-                                stopTypingUpdates(sendStopSignal: true)
-                            }
-                        )
+                        composer
                         .frame(maxWidth: .infinity, alignment: .leading)
-
-#if os(macOS)
-                        Button {
-                            NSApp.orderFrontCharacterPalette(nil)
-                        } label: {
-                            Image(systemName: "face.smiling")
-                                .font(.title3)
-                        }
-                        .foregroundColor(.gray)
-                        .buttonStyle(.plain)
-                        .padding(.top, 8)
-                        .padding(.trailing, 8)
-#endif
                     }
                 }
                 .backgroundEdgeFade(top: 0, bottom: 60)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+#endif
             }
 #if os(macOS)
             .overlay {
@@ -344,6 +348,14 @@ struct ChatView: View {
     }
 
 #if os(macOS)
+    private func addFiles(_ urls: [URL]) {
+        do {
+            for url in urls { try runtime.addChatDraftAttachment(url, for: chat.id) }
+        } catch {
+            runtime.lastError = error
+        }
+    }
+
     private func handleFileDrop(providers: [NSItemProvider]) -> Bool {
         let fileProviders = providers.filter {
             $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
@@ -396,7 +408,7 @@ struct ConversationComposer: View {
     @State private var historyIndex: Int?
     @State private var historyDraft: String = ""
     @State private var lastProgrammaticHistoryValue: String?
-    @State private var inputHeight: CGFloat = 22
+    @State private var inputHeight: CGFloat = 28
     @State private var commandSuggestions: [ChatCommand] = []
     @State private var selectedSuggestionIndex: Int = 0
 
@@ -430,47 +442,59 @@ struct ConversationComposer: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
-                ZStack(alignment: .leading) {
-                    ChatInputField(
-                        text: $text,
-                        dynamicHeight: $inputHeight,
-                        isEnabled: isEnabled,
-                        allowsEmptySubmit: allowsEmptySubmit,
-                        onSubmit: {
-                            submit()
-                        },
-                        onHistoryUp: {
-                            browseHistoryUp()
-                        },
-                        onHistoryDown: {
-                            browseHistoryDown()
-                        },
-                        onSuggestionUp: {
-                            navigateSuggestion(by: -1)
-                        },
-                        onSuggestionDown: {
-                            navigateSuggestion(by: 1)
-                        },
-                        onSuggestionSelect: {
-                            applySelectedSuggestion()
-                        },
-                        onSuggestionDismiss: {
-                            commandSuggestions = []
-                        },
-                        hasSuggestions: !commandSuggestions.isEmpty
-                    )
+                HStack(alignment: .bottom, spacing: 2) {
+                    ZStack(alignment: .leading) {
+                        ChatInputField(
+                            text: $text,
+                            dynamicHeight: $inputHeight,
+                            isEnabled: isEnabled,
+                            allowsEmptySubmit: allowsEmptySubmit,
+                            onSubmit: {
+                                submit()
+                            },
+                            onHistoryUp: {
+                                browseHistoryUp()
+                            },
+                            onHistoryDown: {
+                                browseHistoryDown()
+                            },
+                            onSuggestionUp: {
+                                navigateSuggestion(by: -1)
+                            },
+                            onSuggestionDown: {
+                                navigateSuggestion(by: 1)
+                            },
+                            onSuggestionSelect: {
+                                applySelectedSuggestion()
+                            },
+                            onSuggestionDismiss: {
+                                commandSuggestions = []
+                            },
+                            hasSuggestions: !commandSuggestions.isEmpty
+                        )
 
-                    if text.isEmpty {
-                        Text(placeholder)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 12)
-                            .allowsHitTesting(false)
+                        if text.isEmpty {
+                            Text(LocalizedStringKey(placeholder))
+                                .font(.system(size: 14))
+                                .lineLimit(1)
+                                .foregroundStyle(.secondary)
+                                .padding(.leading, 8)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(height: inputHeight)
+                    .opacity(isEnabled ? 1.0 : 0.65)
+                    .allowsHitTesting(isEnabled)
+
+                    if isEnabled {
+                        ComposerButton(title: "Emoji", systemImage: "face.smiling") { NSApp.orderFrontCharacterPalette(nil) }
+                    }
+                    if canSubmit {
+                        ComposerButton(title: "Send", systemImage: "arrow.up", isProminent: true) { submit() }
+                            .transition(.scale(scale: 0.5).combined(with: .opacity))
                     }
                 }
-                .frame(height: inputHeight)
-                .padding(5)
-                .opacity(isEnabled ? 1.0 : 0.65)
-                .allowsHitTesting(isEnabled)
+                .animation(.snappy(duration: 0.15), value: canSubmit)
             }
 #else
             TextField("", text: $text, prompt: Text(placeholder), axis: .vertical)
@@ -504,6 +528,10 @@ struct ConversationComposer: View {
         }
     }
 
+    private var canSubmit: Bool {
+        isEnabled && (allowsEmptySubmit || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     private func submit() {
         guard isEnabled else { return }
 
@@ -523,7 +551,7 @@ struct ConversationComposer: View {
         historyIndex = nil
         historyDraft = ""
         text = ""
-        inputHeight = 22
+        inputHeight = 28
     }
 
     private func browseHistoryUp() {
@@ -792,6 +820,8 @@ private final class FocusableInputScrollView: NSScrollView {
 }
 
 private struct ChatInputField: NSViewRepresentable {
+    static let font = NSFont.systemFont(ofSize: 14)
+
     @Binding var text: String
     @Binding var dynamicHeight: CGFloat
     var isEnabled: Bool = true
@@ -819,14 +849,9 @@ private struct ChatInputField: NSViewRepresentable {
         let scrollView = FocusableInputScrollView(frame: .zero)
         scrollView.hasVerticalScroller = false
         scrollView.hasHorizontalScroller = false
-        scrollView.borderType = .lineBorder
-        scrollView.drawsBackground = true
-        scrollView.backgroundColor = .textBackgroundColor
-        scrollView.wantsLayer = true
-        scrollView.layer?.cornerRadius = 10
-        scrollView.layer?.masksToBounds = true
-        scrollView.layer?.borderWidth = 1
-        scrollView.layer?.borderColor = NSColor.separatorColor.cgColor
+        // The bar around it draws the surface.
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = false
 
         let textView = NSTextView(frame: .zero)
         textView.isRichText = false
@@ -834,14 +859,14 @@ private struct ChatInputField: NSViewRepresentable {
         textView.isSelectable = true
         textView.allowsUndo = true
         textView.drawsBackground = false
-        textView.font = .systemFont(ofSize: NSFont.systemFontSize)
+        textView.font = ChatInputField.font
         textView.textColor = .labelColor
         textView.insertionPointColor = .labelColor
         textView.typingAttributes = [
-            .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+            .font: ChatInputField.font,
             .foregroundColor: NSColor.labelColor
         ]
-        textView.textContainerInset = NSSize(width: 6, height: 2)
+        textView.textContainerInset = NSSize(width: 6, height: 5)
         textView.textContainer?.lineFragmentPadding = 2
         textView.textContainer?.lineBreakMode = .byWordWrapping
         textView.textContainer?.maximumNumberOfLines = 0
@@ -878,8 +903,6 @@ private struct ChatInputField: NSViewRepresentable {
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.textBinding = $text
         guard let textView = context.coordinator.textView else { return }
-        nsView.backgroundColor = .textBackgroundColor
-        nsView.layer?.borderColor = NSColor.separatorColor.cgColor
         if let container = textView.textContainer {
             container.containerSize = NSSize(width: max(nsView.contentSize.width, 1), height: CGFloat.greatestFiniteMagnitude)
         }
@@ -933,7 +956,7 @@ private struct ChatInputField: NSViewRepresentable {
         weak var textView: NSTextView?
         private let minimumLineCount: CGFloat = 1
         private let maximumLineCount: CGFloat = 5
-        private let minimumHeight: CGFloat = 22
+        private let minimumHeight: CGFloat = 28
 
         init(
             text: Binding<String>,
@@ -961,7 +984,7 @@ private struct ChatInputField: NSViewRepresentable {
         func applyTypingStyle() {
             guard let textView else { return }
             let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                .font: ChatInputField.font,
                 .foregroundColor: NSColor.labelColor
             ]
             textView.typingAttributes = attrs
@@ -980,7 +1003,7 @@ private struct ChatInputField: NSViewRepresentable {
             }
             layoutManager.ensureLayout(for: container)
 
-            let lineHeight = layoutManager.defaultLineHeight(for: textView.font ?? .systemFont(ofSize: NSFont.systemFontSize))
+            let lineHeight = layoutManager.defaultLineHeight(for: textView.font ?? ChatInputField.font)
             let verticalInset = textView.textContainerInset.height * 2
             let minHeight = max(minimumHeight, lineHeight * minimumLineCount + verticalInset + 2)
             let maxHeight = lineHeight * maximumLineCount + verticalInset + 4

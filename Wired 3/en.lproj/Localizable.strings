@@ -833,3 +833,6 @@
 
 /* ── Private messages ── */
 "Private Message" = "Private Message";
+"Attach Files" = "Attach Files";
+"Send" = "Send";
+"Go to the latest message" = "Go to the latest message";

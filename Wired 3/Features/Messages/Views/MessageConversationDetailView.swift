@@ -16,6 +16,7 @@ struct MessageConversationDetailView: View {
     var searchText: String = ""
 #if os(macOS)
     @State private var isAttachmentDropTargeted = false
+    @State private var composerHeight: CGFloat = 58
 #endif
 
     private var inputText: String {
@@ -34,10 +35,10 @@ struct MessageConversationDetailView: View {
     }
 
     private var composerOverlayInset: CGFloat {
-        let attachmentInset: CGFloat = draftAttachments.isEmpty ? 0 : 42
         #if os(macOS)
-        return 58 + attachmentInset
+        return composerHeight
         #else
+        let attachmentInset: CGFloat = draftAttachments.isEmpty ? 0 : 42
         return 76 + attachmentInset
         #endif
     }
@@ -65,6 +66,29 @@ struct MessageConversationDetailView: View {
         return NSLocalizedString("Type message here…", comment: "")
     }
 
+    private var composer: some View {
+        ConversationComposer(
+            text: inputTextBinding,
+            placeholder: placeholder,
+            isEnabled: canSend,
+            allowsEmptySubmit: conversation.kind == .direct && !draftAttachments.isEmpty,
+            onSend: { text in
+                do {
+                    switch conversation.kind {
+                    case .direct:
+                        try await runtime.sendPrivateMessage(text, in: conversation, attachments: draftAttachments)
+                        runtime.clearMessageDraftAttachments(for: conversation.id)
+                    case .broadcast:
+                        try await runtime.sendBroadcastMessage(text)
+                    }
+                } catch {
+                    runtime.messageDrafts[conversation.id] = text
+                    runtime.lastError = error
+                }
+            }
+        )
+    }
+
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             MessageConversationMessagesView(
@@ -74,6 +98,17 @@ struct MessageConversationDetailView: View {
             )
             .environment(runtime)
 
+#if os(macOS)
+            ComposerBar(
+                attachments: draftAttachments,
+                onRemoveAttachment: { runtime.removeMessageDraftAttachment($0, for: conversation.id) },
+                onAddFiles: conversation.kind == .direct && canSend ? { addFiles($0) } : nil,
+                height: $composerHeight
+            ) {
+                composer
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+#else
             VStack(alignment: .leading, spacing: 6) {
                 if !draftAttachments.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -90,43 +125,13 @@ struct MessageConversationDetailView: View {
                 }
 
                 HStack(alignment: .top, spacing: 0) {
-                    ConversationComposer(
-                        text: inputTextBinding,
-                        placeholder: placeholder,
-                        isEnabled: canSend,
-                        allowsEmptySubmit: conversation.kind == .direct && !draftAttachments.isEmpty,
-                        onSend: { text in
-                            do {
-                                switch conversation.kind {
-                                case .direct:
-                                    try await runtime.sendPrivateMessage(text, in: conversation, attachments: draftAttachments)
-                                    runtime.clearMessageDraftAttachments(for: conversation.id)
-                                case .broadcast:
-                                    try await runtime.sendBroadcastMessage(text)
-                                }
-                            } catch {
-                                runtime.messageDrafts[conversation.id] = text
-                                runtime.lastError = error
-                            }
-                        }
-                    )
+                    composer
                     .frame(maxWidth: .infinity, alignment: .leading)
-#if os(macOS)
-                    Button {
-                        NSApp.orderFrontCharacterPalette(nil)
-                    } label: {
-                        Image(systemName: "face.smiling")
-                            .font(.title3)
-                    }
-                    .foregroundColor(.gray)
-                    .buttonStyle(.plain)
-                    .padding(.top, 8)
-                    .padding(.trailing, 8)
-#endif
                 }
             }
             .backgroundEdgeFade(top: 0, bottom: 60)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+#endif
         }
         .contentMargins(.bottom, 15, for: .scrollIndicators)
         .background(.background)
@@ -154,6 +159,14 @@ struct MessageConversationDetailView: View {
     }
 
 #if os(macOS)
+    private func addFiles(_ urls: [URL]) {
+        do {
+            for url in urls { try runtime.addMessageDraftAttachment(url, for: conversation.id) }
+        } catch {
+            runtime.lastError = error
+        }
+    }
+
     private func handleFileDrop(providers: [NSItemProvider]) -> Bool {
         guard conversation.kind == .direct, canSend else { return false }
 
