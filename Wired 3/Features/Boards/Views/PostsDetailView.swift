@@ -28,6 +28,11 @@ struct PostsDetailView: View {
         let initialText: String
     }
 
+    private struct StaleThread: Equatable {
+        let uuid: String
+        let isStale: Bool
+    }
+
     private var thread: BoardThread? {
         runtime.thread(boardPath: boardPath, uuid: threadUUID)
     }
@@ -163,6 +168,18 @@ struct PostsDetailView: View {
         .background(Color.boardsTextBackground)
         .onChange(of: threadUUID) {
             selectedImageSource = nil
+        }
+        // Whatever window or tab it was left in. A task of its own: asking changes isStale, and a
+        // task tied to it would be cancelled by its own request.
+        .onChange(of: StaleThread(uuid: threadUUID, isStale: thread?.isStale == true), initial: true) {
+            guard let thread, thread.isStale else { return }
+            Task {
+                do {
+                    try await runtime.getPosts(forThread: thread)
+                } catch {
+                    runtime.lastError = error
+                }
+            }
         }
     }
 

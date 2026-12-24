@@ -3032,6 +3032,7 @@ final class ConnectionRuntime: Identifiable {
     func getPosts(forThread thread: BoardThread) async throws {
         try await withBoardNetworkActivity {
             thread.postsLoaded = false
+            thread.isStale = false
             thread.posts.removeAll()
             let m = P7Message(withName: "wired.board.get_thread", spec: spec)
             m.addParameter(field: "wired.board.thread", value: thread.uuid)

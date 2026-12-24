@@ -1335,7 +1335,7 @@ final class ConnectionController {
         return nil
     }
 
-    private func handleMessage(_ message: P7Message, connection: Connection, from id: UUID) async {
+    func handleMessage(_ message: P7Message, connection: Connection, from id: UUID) async {
         guard let runtime = runtimeStores.first(where: { $0.id == id }) else { return }
 
         switch message.name {
@@ -2364,10 +2364,15 @@ final class ConnectionController {
                         runtime.clearPendingLocalPostUUID(forThread: thread.uuid)
                         // If another user replied while this thread is visible, refresh posts.
                         return thread
+                    } else {
+                        // The count and the notification told of a reply that opening the thread
+                        // did not show: its posts were kept from the first time.
+                        thread.isStale = true
                     }
-                } else if thread.postsLoaded, isViewingThread, threadEdited {
+                } else if thread.postsLoaded, threadEdited {
                     // Thread/post edits should refresh the currently visible post list.
-                    return thread
+                    if isViewingThread { return thread }
+                    thread.isStale = true
                 }
                 return nil
             }

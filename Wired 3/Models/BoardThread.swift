@@ -71,6 +71,8 @@ final class BoardThread: Identifiable, Equatable, Hashable {
 
     var posts: [BoardPost] = []
     var postsLoaded: Bool = false
+    /// Something changed while nobody was looking: the posts are asked for again when it shows.
+    var isStale = false
 
     /// Emoji list of the thread-body's reactions — populated lazily after first open.
     var topReactionEmojis: [String] = []
