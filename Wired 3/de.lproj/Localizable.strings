@@ -837,3 +837,6 @@
 "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "Die Website, auf der ein Bild liegt, erfährt, dass Sie es ansehen, wann und von welcher Adresse. Ist dies aus, zeigt ein Klick das Bild. Angehängte Dateien betrifft das nicht: Sie liegen auf dem Server.";
 "A board cannot be moved into itself." = "Ein Board kann nicht in sich selbst verschoben werden.";
 "A board with this path already exists." = "Ein Board mit diesem Pfad existiert bereits.";
+"This file is no longer on the server. The files of a chat are only kept there for a while." = "Diese Datei ist nicht mehr auf dem Server. Dateien aus einem Chat bleiben dort nur eine Zeit lang.";
+"No longer on the server" = "Nicht mehr auf dem Server";
+"Click to try again" = "Zum erneuten Versuch klicken";

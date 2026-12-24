@@ -267,7 +267,13 @@ struct ChatAttachmentImageBubbleView: View {
         case idle
         case loading
         case success(PlatformImage)
-        case failure
+        /// `isGone`: the server no longer has it. Otherwise a click tries again.
+        case failure(isGone: Bool)
+    }
+
+    private var hasFailed: Bool {
+        if case .failure = phase { return true }
+        return false
     }
 
     private func resolvedSize(for image: PlatformImage) -> CGSize {
@@ -302,9 +308,15 @@ struct ChatAttachmentImageBubbleView: View {
             .overlay(selectionOverlay)
             .contentShape(Rectangle())
             .onTapGesture {
-                onSelect?()
+                if case .failure(isGone: false) = phase {
+                    phase = .idle
+                    Task { await load() }
+                } else if !hasFailed {
+                    onSelect?()
+                }
             }
             .onTapGesture(count: 2) {
+                guard !hasFailed else { return }
                 onSelect?()
                 onOpenQuickLook?()
             }
@@ -373,7 +385,7 @@ struct ChatAttachmentImageBubbleView: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             case .success(let image):
                 imageView(image)
-            case .failure:
+            case .failure(let isGone):
                 VStack(spacing: 8) {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.title3)
@@ -382,6 +394,9 @@ struct ChatAttachmentImageBubbleView: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 12)
+                    Text(isGone ? "No longer on the server" : "Click to try again")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
@@ -418,12 +433,15 @@ struct ChatAttachmentImageBubbleView: View {
         do {
             let data = try await runtime.imageData(for: attachment)
             guard let image = AppImageCodec.platformImage(from: data) else {
-                phase = .failure
+                phase = .failure(isGone: false)
                 return
             }
             phase = .success(image)
+        } catch is CancellationError {
+            // Scrolled away before the answer: asked again when it comes back.
+            phase = .idle
         } catch {
-            phase = .failure
+            phase = .failure(isGone: error is AttachmentGone)
         }
     }
 

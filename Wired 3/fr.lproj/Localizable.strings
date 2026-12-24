@@ -848,3 +848,6 @@
 "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "Le site qui héberge une image apprend que vous la regardez, quand, et depuis quelle adresse. Si ce réglage est désactivé, un clic affiche l’image. Les fichiers joints aux messages ne sont pas concernés : ils sont sur le serveur.";
 "A board cannot be moved into itself." = "Un forum ne peut pas être déplacé dans lui-même.";
 "A board with this path already exists." = "Un forum existe déjà à ce chemin.";
+"This file is no longer on the server. The files of a chat are only kept there for a while." = "Ce fichier n’est plus sur le serveur. Les fichiers d’une discussion n’y sont gardés qu’un certain temps.";
+"No longer on the server" = "N’est plus sur le serveur";
+"Click to try again" = "Cliquez pour réessayer";

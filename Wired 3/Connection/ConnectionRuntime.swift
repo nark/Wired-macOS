@@ -2486,6 +2486,8 @@ final class ConnectionRuntime: Identifiable {
         if attachment.inlinePreview {
             do {
                 return try await previewData(for: attachment)
+            } catch let error as AttachmentGone {
+                throw error
             } catch {
                 return try await downloadChatAttachmentData(attachment)
             }
@@ -2494,16 +2496,29 @@ final class ConnectionRuntime: Identifiable {
         return try await downloadChatAttachmentData(attachment)
     }
 
+    /// Sends a request about an attachment, and tells apart one the server no longer has.
+    private func askForAttachment(_ message: P7Message) async throws -> P7Message? {
+        do {
+            let response = try await send(message)
+            if let response, response.name == "wired.error" {
+                if AttachmentGone.told(by: response.string(forField: "wired.error.string")) { throw AttachmentGone() }
+                throw WiredError(message: response)
+            }
+            return response
+        } catch AsyncConnectionError.serverError(let answer) where AttachmentGone.told(by: answer.string(forField: "wired.error.string")) {
+            throw AttachmentGone()
+        }
+    }
+
     func previewData(for attachment: ChatAttachmentDescriptor) async throws -> Data {
+        // The whole picture is worth more than its preview.
+        if let known = await AttachmentStore.shared.data(sha256: attachment.sha256) { return known }
+        if let known = await AttachmentStore.shared.preview(of: attachment.id) { return known }
         let message = P7Message(withName: "wired.attachment.get_preview", spec: spec)
         message.addParameter(field: "wired.attachment.id", value: attachment.id)
 
-        guard let response = try await send(message) else {
+        guard let response = try await askForAttachment(message) else {
             throw WiredError(withTitle: "Attachment", message: "No preview response from server.")
-        }
-
-        if response.name == "wired.error" {
-            throw WiredError(message: response)
         }
 
         guard response.name == "wired.attachment.preview",
@@ -2511,10 +2526,12 @@ final class ConnectionRuntime: Identifiable {
             throw WiredError(withTitle: "Attachment", message: "Invalid preview response from server.")
         }
 
+        await AttachmentStore.shared.keepPreview(data, of: attachment.id)
         return data
     }
 
     func downloadChatAttachmentData(_ attachment: ChatAttachmentDescriptor) async throws -> Data {
+        if let known = await AttachmentStore.shared.data(sha256: attachment.sha256) { return known }
         var offset: UInt64 = 0
         var collected = Data()
         var isComplete = false
@@ -2525,12 +2542,8 @@ final class ConnectionRuntime: Identifiable {
             message.addParameter(field: "wired.attachment.offset", value: offset)
             message.addParameter(field: "wired.attachment.length", value: UInt32(256 * 1024))
 
-            guard let response = try await send(message) else {
+            guard let response = try await askForAttachment(message) else {
                 throw WiredError(withTitle: "Attachment", message: "No data response from server.")
-            }
-
-            if response.name == "wired.error" {
-                throw WiredError(message: response)
             }
 
             guard response.name == "wired.attachment.data",
@@ -2543,6 +2556,7 @@ final class ConnectionRuntime: Identifiable {
             isComplete = response.bool(forField: "wired.attachment.complete") ?? false
         }
 
+        await AttachmentStore.shared.keep(collected, sha256: attachment.sha256)
         return collected
     }
 
@@ -2626,6 +2640,8 @@ final class ConnectionRuntime: Identifiable {
             throw WiredError(withTitle: "Attachment", message: "Invalid attachment completion response from server.")
         }
 
+        // One's own file never has to come back from the server.
+        await AttachmentStore.shared.keep(data, sha256: digest)
         return attachmentID
     }
 

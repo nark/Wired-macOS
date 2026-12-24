@@ -843,3 +843,6 @@
 "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server.";
 "A board cannot be moved into itself." = "A board cannot be moved into itself.";
 "A board with this path already exists." = "A board with this path already exists.";
+"This file is no longer on the server. The files of a chat are only kept there for a while." = "This file is no longer on the server. The files of a chat are only kept there for a while.";
+"No longer on the server" = "No longer on the server";
+"Click to try again" = "Click to try again";
