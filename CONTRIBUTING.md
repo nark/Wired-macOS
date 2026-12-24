@@ -156,6 +156,8 @@ docs(readme): rewrite project overview for Wired Client
 4. Open a pull request against `main`
 5. Address review feedback and keep the branch up to date
 
+A package added or removed goes in `scripts/licences/components.json`; then run `python3 scripts/third-party-licences.py update --sources <DerivedData>/SourcePackages/checkouts`. CI fails when a package is missing from `THIRD_PARTY_LICENSES.txt`.
+
 Please avoid unrelated cleanup in feature PRs unless it is directly needed for the change.
 
 If your change is visible to users, update the user documentation of the website (https://wired.read-write.fr/docs/client/) in the same release.

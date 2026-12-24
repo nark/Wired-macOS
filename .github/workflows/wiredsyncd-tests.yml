@@ -92,3 +92,7 @@ jobs:
       - name: Run wiredsyncd tests
         working-directory: Wired-macOS/wiredsyncd
         run: swift test
+
+      - name: Check the third-party licences
+        working-directory: Wired-macOS
+        run: python3 scripts/third-party-licences.py check

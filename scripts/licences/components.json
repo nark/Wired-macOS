@@ -1,0 +1,129 @@
+{
+  "introduction": [
+    "Wired Client contains software made by others. Thank you to the people who wrote it.",
+    "Here are the licences it comes with.",
+    "",
+    "Wired Client itself is free software under the BSD licence: see LICENSE, beside this file.",
+    "",
+    "This product includes software developed by the \"Marcin Krzyzanowski\" (http://krzyzanowskim.com/)."
+  ],
+  "resolved": [
+    "Wired-macOS.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+    "wiredsyncd/Package.resolved"
+  ],
+  "sources": [
+    "wiredsyncd/.build/checkouts",
+    ".."
+  ],
+  "vendored": [
+    "WiredSwift/Vendor",
+    "WiredSwift/Sources/CWiredPQ/vendor"
+  ],
+  "components": [
+    {
+      "name": "AEXML",
+      "address": "https://github.com/tadija/AEXML",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "package": "aexml",
+      "texts": [
+        "AEXML/LICENSE"
+      ]
+    },
+    {
+      "name": "CryptoSwift",
+      "address": "https://github.com/krzyzanowskim/CryptoSwift",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "package": "cryptoswift",
+      "texts": [
+        "CryptoSwift/LICENSE"
+      ]
+    },
+    {
+      "name": "Swift Crypto",
+      "address": "https://github.com/apple/swift-crypto",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "package": "swift-crypto",
+      "texts": [
+        "swift-crypto/LICENSE.txt",
+        "swift-crypto/NOTICE.txt"
+      ]
+    },
+    {
+      "name": "mlkem-native",
+      "address": "https://github.com/pq-code-package/mlkem-native",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "texts": [
+        "WiredSwift/Sources/CWiredPQ/vendor/mlkem-native/LICENSE"
+      ]
+    },
+    {
+      "name": "mldsa-native",
+      "address": "https://github.com/pq-code-package/mldsa-native",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "texts": [
+        "WiredSwift/Sources/CWiredPQ/vendor/mldsa-native/LICENSE"
+      ]
+    },
+    {
+      "name": "Queuer",
+      "address": "https://github.com/FabrizioBrancati/Queuer",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "package": "queuer",
+      "texts": [
+        "Queuer/LICENSE"
+      ]
+    },
+    {
+      "name": "Socket.swift",
+      "address": "https://github.com/BiAtoms/Socket.swift",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "texts": [
+        "WiredSwift/Vendor/SocketSwift/LICENSE"
+      ]
+    },
+    {
+      "name": "DataCompression",
+      "address": "https://github.com/mw99/DataCompression",
+      "used": "in the application and in wiredsyncd, its sync program",
+      "package": "datacompression",
+      "texts": [
+        "DataCompression/LICENSE"
+      ]
+    },
+    {
+      "name": "Sparkle",
+      "address": "https://github.com/sparkle-project/Sparkle",
+      "used": "in the application",
+      "package": "sparkle",
+      "texts": [
+        "Sparkle/LICENSE"
+      ]
+    },
+    {
+      "name": "KeychainSwift",
+      "address": "https://github.com/evgenyneu/keychain-swift",
+      "used": "in the application",
+      "package": "keychain-swift",
+      "texts": [
+        "keychain-swift/LICENSE"
+      ]
+    },
+    {
+      "name": "DebouncedOnChange",
+      "address": "https://github.com/Tunous/DebouncedOnChange",
+      "used": "in the application",
+      "package": "debouncedonchange",
+      "texts": [
+        "DebouncedOnChange/LICENSE"
+      ]
+    }
+  ],
+  "not_shipped": {
+    "grdb.swift": "used by the server only",
+    "swift-argument-parser": "used by the server and the bot only",
+    "swift-asn1": "Swift Crypto needs it for a part of itself that is not used here",
+    "keychainaccess": "named by the project, linked by nothing",
+    "preferences": "named by the project, linked by nothing",
+    "reachability.swift": "named by the project, linked by nothing"
+  }
+}
