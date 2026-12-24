@@ -64,7 +64,7 @@ struct NewThreadView: View {
                 attachments: $attachments,
                 autoFocus: false,
                 onOptionEnter: post,
-                onAttachmentError: { runtime.lastError = $0 }
+                onAttachmentError: { postError = $0 }
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -112,9 +112,9 @@ struct NewThreadView: View {
 
 extension View {
     /// Tells why a thread or a reply could not be sent, and leaves the sheet open with its text.
-    func postFailureAlert(_ error: Binding<Error?>) -> some View {
+    func postFailureAlert(_ error: Binding<Error?>, title: LocalizedStringKey = "The message could not be sent") -> some View {
         alert(
-            "The message could not be sent",
+            title,
             isPresented: Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
         ) {
             Button("OK", role: .cancel) {}

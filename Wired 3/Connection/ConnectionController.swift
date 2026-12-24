@@ -2068,8 +2068,6 @@ final class ConnectionController {
             let attachments = ChatAttachmentDescriptor.descriptors(from: message)
             await MainActor.run {
                 if let thread = runtime.thread(uuid: threadUUID) {
-                    thread.postsLoaded = false
-                    thread.posts.removeAll()
                     let rootPost = BoardPost(
                         uuid: "thread-root-\(threadUUID)",
                         threadUUID: threadUUID,
@@ -2081,8 +2079,7 @@ final class ConnectionController {
                         isThreadBody: true,
                         attachments: attachments
                     )
-                    thread.posts.append(rootPost)
-                    runtime.refreshThreadUnreadState(for: thread)
+                    thread.beginReceiving(rootPost)
                 }
             }
 
@@ -2100,7 +2097,6 @@ final class ConnectionController {
             let attachments = ChatAttachmentDescriptor.descriptors(from: message)
             await MainActor.run {
                 if let thread = runtime.thread(uuid: threadUUID) {
-                    guard !thread.posts.contains(where: { $0.uuid == postUUID }) else { return }
                     let post = BoardPost(uuid: postUUID, threadUUID: threadUUID,
                                         text: text, nick: nick, postDate: postDate,
                                         icon: icon,
@@ -2109,8 +2105,7 @@ final class ConnectionController {
                     if let editDate {
                         post.editDate = editDate
                     }
-                    thread.posts.append(post)
-                    runtime.refreshThreadUnreadState(for: thread)
+                    thread.receive(post)
                 }
             }
 
@@ -2118,7 +2113,7 @@ final class ConnectionController {
             if let threadUUID = message.uuid(forField: "wired.board.thread") {
                 await MainActor.run {
                     guard let thread = runtime.thread(uuid: threadUUID) else { return }
-                    thread.postsLoaded = true
+                    thread.endReceiving()
                     runtime.refreshThreadUnreadState(for: thread)
                     if self.shouldAutoMarkBoardThreadAsRead(in: runtime, thread: thread) {
                         runtime.markThreadAsRead(thread)
@@ -2269,7 +2264,11 @@ final class ConnectionController {
 
                 let previousLatestReplyUUID = thread.lastReplyUUID
                 let previousEditDate = thread.editDate
+                let previousReplies = thread.replies
                 thread.apply(message)
+                // The server names no last reply when the only one has been deleted.
+                if thread.replies == 0 { thread.lastReplyUUID = nil; thread.lastReplyDate = nil }
+                let hasLostReplies = thread.replies < previousReplies
                 let latestReplyChanged = thread.lastReplyUUID != previousLatestReplyUUID
                 let threadEdited = thread.editDate != previousEditDate
 
@@ -2282,12 +2281,12 @@ final class ConnectionController {
                         postUUID: message.uuid(forField: "wired.board.post")
                     )
                 } else {
-                    runtime.applyRemoteThreadActivity(to: thread, latestReplyChanged: latestReplyChanged)
+                    runtime.applyRemoteThreadActivity(to: thread, latestReplyChanged: latestReplyChanged && !hasLostReplies)
                 }
 
                 if shouldAutoRead {
                     runtime.markThreadAsRead(thread)
-                } else if latestReplyChanged && !isOwnPostEvent {
+                } else if latestReplyChanged && !isOwnPostEvent && !hasLostReplies {
                     let boardPath = message.string(forField: "wired.board.board") ?? thread.boardPath
                     self.triggerEvent(
                         .boardPostAdded,
@@ -2303,7 +2302,7 @@ final class ConnectionController {
                     runtime.selectedThreadUUID == thread.uuid &&
                     runtime.selectedBoardPath == thread.boardPath
 
-                if thread.postsLoaded, latestReplyChanged {
+                if thread.postsLoaded, latestReplyChanged, !hasLostReplies {
                     if let latestReplyUUID = thread.lastReplyUUID,
                        let pendingLocalUUID = runtime.pendingLocalPostUUID(forThread: thread.uuid),
                        let localPost = thread.posts.first(where: { $0.uuid == pendingLocalUUID }) {
@@ -2353,6 +2352,7 @@ final class ConnectionController {
                             )
                             post.editDate = message.date(forField: "wired.board.edit_date")
                             thread.posts.append(post)
+                            thread.receive(post)
                         }
                         runtime.clearPendingLocalPostUUID(forThread: thread.uuid)
                         if shouldAutoRead {
@@ -2369,7 +2369,7 @@ final class ConnectionController {
                         // did not show: its posts were kept from the first time.
                         thread.isStale = true
                     }
-                } else if thread.postsLoaded, threadEdited {
+                } else if thread.postsLoaded, threadEdited || hasLostReplies {
                     // Thread/post edits should refresh the currently visible post list.
                     if isViewingThread { return thread }
                     thread.isStale = true

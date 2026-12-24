@@ -19,6 +19,9 @@ public struct EditThreadView: View {
     @State private var attachments: [ComposerAttachmentItem] = []
     @State private var initialAttachmentReferenceKeys: [String] = []
     @State private var isSubmitting = false
+    @State private var submitError: Error?
+    /// The text there is now has arrived: before that, what one writes would replace it unseen.
+    @State private var isPrefilled = false
 
     init(thread: BoardThread) {
         self.thread = thread
@@ -28,7 +31,7 @@ public struct EditThreadView: View {
     private var canSubmit: Bool {
         !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !isSubmitting
+            && !isSubmitting && isPrefilled
     }
 
     private var attachmentReferencesChanged: Bool {
@@ -60,9 +63,10 @@ public struct EditThreadView: View {
                 text: $text,
                 attachments: $attachments,
                 onOptionEnter: save,
-                onAttachmentError: { runtime.lastError = $0 }
+                onAttachmentError: { submitError = $0 }
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .disabled(!isPrefilled)
 
             Divider()
 
@@ -80,20 +84,17 @@ public struct EditThreadView: View {
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
-        .task {
-            // Prefill body with currently loaded first post when available.
-            if let firstPost = thread.posts.first {
-                text = firstPost.text
-                let composerAttachments = firstPost.attachments.map(ComposerAttachmentItem.remote)
-                attachments = composerAttachments
-                initialAttachmentReferenceKeys = composerAttachments.map(Self.attachmentReferenceKey(for:))
-            } else {
-                try? await runtime.getPosts(forThread: thread)
-                text = thread.posts.first?.text ?? ""
-                let composerAttachments = (thread.posts.first?.attachments ?? []).map(ComposerAttachmentItem.remote)
-                attachments = composerAttachments
-                initialAttachmentReferenceKeys = composerAttachments.map(Self.attachmentReferenceKey(for:))
+        .postFailureAlert($submitError)
+        .task(id: thread.postsLoaded) {
+            guard !isPrefilled else { return }
+            guard thread.postsLoaded, let body = thread.body else {
+                do { try await runtime.getPosts(forThread: thread) } catch { submitError = error }
+                return
             }
+            text = body.text
+            attachments = body.attachments.map(ComposerAttachmentItem.remote)
+            initialAttachmentReferenceKeys = attachments.map(Self.attachmentReferenceKey(for:))
+            isPrefilled = true
         }
     }
 
@@ -109,11 +110,11 @@ public struct EditThreadView: View {
                     attachments: attachments,
                     sendAttachmentIDs: attachmentReferencesChanged
                 )
-                try await runtime.getPosts(forThread: thread)
+                try? await runtime.getPosts(forThread: thread)
                 await MainActor.run { dismiss() }
             } catch {
                 await MainActor.run {
-                    runtime.lastError = error
+                    submitError = error
                     isSubmitting = false
                 }
             }

@@ -73,16 +73,16 @@ struct MessageConversationDetailView: View {
             isEnabled: canSend,
             allowsEmptySubmit: conversation.kind == .direct && !draftAttachments.isEmpty,
             onSend: { text in
+                let files = conversation.kind == .direct ? runtime.takeMessageDraftAttachments(for: conversation.id) : []
                 do {
                     switch conversation.kind {
                     case .direct:
-                        try await runtime.sendPrivateMessage(text, in: conversation, attachments: draftAttachments)
-                        runtime.clearMessageDraftAttachments(for: conversation.id)
+                        try await runtime.sendPrivateMessage(text, in: conversation, attachments: files)
                     case .broadcast:
                         try await runtime.sendBroadcastMessage(text)
                     }
                 } catch {
-                    runtime.messageDrafts[conversation.id] = text
+                    runtime.giveBackDraft(text, files: files, to: conversation.id)
                     runtime.lastError = error
                 }
             }

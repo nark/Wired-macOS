@@ -37,3 +37,30 @@ struct SendingTests {
         #expect(runtime.lastError != nil)
     }
 }
+
+@MainActor
+struct GivenBackDraftTests {
+    @Test
+    func whatCouldNotBeSentComesBackWithoutErasingWhatWasWrittenSince() {
+        #expect(ConnectionRuntime.draft(givenBack: "Hello", before: nil) == "Hello")
+        #expect(ConnectionRuntime.draft(givenBack: "Hello", before: "And then") == "Hello\nAnd then")
+        #expect(ConnectionRuntime.draft(givenBack: "", before: "And then") == "And then")
+        #expect(ConnectionRuntime.draft(givenBack: "", before: nil) == nil)
+    }
+
+    @Test
+    func theFilesLeaveTheFieldAtOnceAndComeBackAfterAFailure() throws {
+        let runtime = ConnectionRuntime(id: UUID(), connectionController: ConnectionController(socketClient: SocketClient()))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let conversation = UUID()
+        try runtime.addMessageDraftAttachment(file, for: conversation)
+        let taken = runtime.takeMessageDraftAttachments(for: conversation)
+        #expect(taken.count == 1)
+        #expect(runtime.takeMessageDraftAttachments(for: conversation).isEmpty, "Return pressed twice")
+        runtime.giveBackDraft("Hello", files: taken, to: conversation)
+        #expect(runtime.messageDraftAttachments[conversation]?.count == 1)
+        #expect(runtime.messageDrafts[conversation] == "Hello")
+    }
+}

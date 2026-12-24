@@ -68,4 +68,15 @@ final class BoardPost: Identifiable {
         self.isThreadBody = isThreadBody
         self.attachments = attachments
     }
+
+    /// Takes what the server says of this post now, but for its reactions.
+    func update(from other: BoardPost) {
+        text = other.text
+        nick = other.nick
+        postDate = other.postDate
+        editDate = other.editDate
+        icon = other.icon
+        isOwn = other.isOwn
+        attachments = other.attachments
+    }
 }

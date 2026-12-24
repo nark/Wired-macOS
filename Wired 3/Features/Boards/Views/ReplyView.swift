@@ -110,7 +110,7 @@ struct ReplyView: View {
                 attachments: $attachments,
                 autoFocus: true,
                 onOptionEnter: reply,
-                onAttachmentError: { runtime.lastError = $0 }
+                onAttachmentError: { postError = $0 }
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 

@@ -78,12 +78,12 @@ struct ChatView: View {
             isEnabled: true,
             allowsEmptySubmit: !chatDraftAttachments.isEmpty,
             onSend: { text in
+                let files = runtime.takeChatDraftAttachments(for: chat.id)
                 await runtime.setChatTyping(chatID: chat.id, isTyping: false)
                 do {
-                    _ = try await runtime.sendChatMessage(chat.id, text, attachments: chatDraftAttachments)
-                    runtime.clearChatDraftAttachments(for: chat.id)
+                    _ = try await runtime.sendChatMessage(chat.id, text, attachments: files)
                 } catch {
-                    runtime.chatDrafts[chat.id] = text
+                    runtime.giveBackDraft(text, files: files, toChat: chat.id)
                     runtime.lastError = error
                 }
             },
@@ -543,7 +543,8 @@ struct ConversationComposer: View {
         }
 
         let finalText = value
-        Task { await onSend(finalText) }
+        // Begins before anything else can be typed or sent.
+        Task { @MainActor in await onSend(finalText) }
 
         if !finalText.isEmpty {
             messageHistory.append(finalText)
@@ -739,7 +740,7 @@ private struct ChatCommandSuggestionRow: View {
 #endif
 
 #if os(macOS)
-private struct ChatWindowInteractionObserver: NSViewRepresentable {
+struct ChatWindowInteractionObserver: NSViewRepresentable {
     let onWindowBecameKey: () -> Void
 
     func makeCoordinator() -> Coordinator {

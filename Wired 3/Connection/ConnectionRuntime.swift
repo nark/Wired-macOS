@@ -1365,6 +1365,8 @@ final class ConnectionRuntime: Identifiable {
                 conversation.unreadMessagesCount += other.unreadMessagesCount
                 let wasSelected = selectedMessageConversationID == other.id
                 messageConversations.removeAll { $0.id == other.id }
+                // What was being written to them goes on in the conversation that stays.
+                giveBackDraft(messageDrafts.removeValue(forKey: other.id) ?? "", files: messageDraftAttachments.removeValue(forKey: other.id) ?? [], to: conversation.id)
                 if wasSelected { selectedMessageConversationID = conversation.id }
             }
             conversation.participantLogin = login
@@ -1539,17 +1541,20 @@ final class ConnectionRuntime: Identifiable {
             )
         )
 
-        // Read at once only if the conversation is open in a window the user is looking at:
-        // the server may not be the one on screen.
-        let isSelected = selectedTab == .messages && selectedMessageConversationID == conversation.id
-            && connectionController.isBeingLookedAt(id)
-        if !isSelected {
+        if !isBeingRead(conversation) {
             conversation.unreadMessagesCount += 1
         }
 
         sortMessageConversations()
         connectionController.updateNotificationsBadge()
         persistMessages()
+    }
+
+    /// Read at once only if the conversation is open in a window the user is looking at: the server
+    /// may not be the one on screen.
+    private func isBeingRead(_ conversation: MessageConversation) -> Bool {
+        selectedTab == .messages && selectedMessageConversationID == conversation.id
+            && connectionController.isBeingLookedAt(id)
     }
 
     private func sortMessageConversations() {
@@ -2451,8 +2456,30 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    func clearChatDraftAttachments(for chatID: UInt32) {
-        chatDraftAttachments.removeValue(forKey: chatID)
+    /// The files leave the field with the text: left there while they are sent, Return pressed again
+    /// sent them twice.
+    func takeChatDraftAttachments(for chatID: UInt32) -> [ChatDraftAttachment] {
+        chatDraftAttachments.removeValue(forKey: chatID) ?? []
+    }
+
+    func takeMessageDraftAttachments(for conversationID: UUID) -> [ChatDraftAttachment] {
+        messageDraftAttachments.removeValue(forKey: conversationID) ?? []
+    }
+
+    /// What could not be sent comes back before what has been written since, which is kept.
+    static func draft(givenBack text: String, before current: String?) -> String? {
+        let parts = [text, current ?? ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
+    func giveBackDraft(_ text: String, files: [ChatDraftAttachment], toChat chatID: UInt32) {
+        chatDrafts[chatID] = Self.draft(givenBack: text, before: chatDrafts[chatID])
+        if !files.isEmpty { chatDraftAttachments[chatID] = files + (chatDraftAttachments[chatID] ?? []) }
+    }
+
+    func giveBackDraft(_ text: String, files: [ChatDraftAttachment], to conversationID: UUID) {
+        messageDrafts[conversationID] = Self.draft(givenBack: text, before: messageDrafts[conversationID])
+        if !files.isEmpty { messageDraftAttachments[conversationID] = files + (messageDraftAttachments[conversationID] ?? []) }
     }
 
     func addMessageDraftAttachment(_ fileURL: URL, for conversationID: UUID) throws {
@@ -2476,10 +2503,6 @@ final class ConnectionRuntime: Identifiable {
         } else {
             messageDraftAttachments[conversationID] = attachments
         }
-    }
-
-    func clearMessageDraftAttachments(for conversationID: UUID) {
-        messageDraftAttachments.removeValue(forKey: conversationID)
     }
 
     func imageData(for attachment: ChatAttachmentDescriptor) async throws -> Data {
@@ -3047,12 +3070,12 @@ final class ConnectionRuntime: Identifiable {
 
     func getPosts(forThread thread: BoardThread) async throws {
         try await withBoardNetworkActivity {
-            thread.postsLoaded = false
             thread.isStale = false
-            thread.posts.removeAll()
             let m = P7Message(withName: "wired.board.get_thread", spec: spec)
             m.addParameter(field: "wired.board.thread", value: thread.uuid)
-            _ = try await send(m)
+            if let response = try await send(m), response.name == "wired.error" {
+                throw WiredError(message: response)
+            }
         }
     }
 
@@ -3405,7 +3428,8 @@ final class ConnectionRuntime: Identifiable {
             m.addParameter(field: "wired.board.thread", value: uuid)
             m.addParameter(field: "wired.board.subject", value: subject)
             m.addParameter(field: "wired.board.text", value: payload.text)
-            if sendAttachmentIDs && !payload.attachmentIDs.isEmpty {
+            // An empty list too: it says that the last file has been taken out.
+            if sendAttachmentIDs {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
             if let response = try await send(m), response.name == "wired.error" {
@@ -3442,7 +3466,8 @@ final class ConnectionRuntime: Identifiable {
             m.addParameter(field: "wired.board.post", value: uuid)
             m.addParameter(field: "wired.board.subject", value: subject)
             m.addParameter(field: "wired.board.text", value: payload.text)
-            if sendAttachmentIDs && !payload.attachmentIDs.isEmpty {
+            // An empty list too: it says that the last file has been taken out.
+            if sendAttachmentIDs {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
             if let response = try await send(m), response.name == "wired.error" {
@@ -3709,11 +3734,9 @@ extension ConnectionRuntime {
                 attachments: []
             )
         )
-        conversation.unreadMessagesCount += 1
+        if !isBeingRead(conversation) { conversation.unreadMessagesCount += 1 }
         sortMessageConversations()
-        if selectedTab != .messages || !connectionController.isBeingLookedAt(self.id) {
-            connectionController.updateNotificationsBadge()
-        }
+        connectionController.updateNotificationsBadge()
         return (true, persistMessages())
     }
 

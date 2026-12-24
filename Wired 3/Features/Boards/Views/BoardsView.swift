@@ -1346,6 +1346,8 @@ struct BoardsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             runtime.markSelectedThreadAsReadIfVisible()
         }
+        // Another window of Wired was in front.
+        .background(ChatWindowInteractionObserver { runtime.markSelectedThreadAsReadIfVisible() })
         #endif
         #else
         List(selection: boardListSelection) {

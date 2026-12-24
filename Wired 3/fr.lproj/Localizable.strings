@@ -851,3 +851,5 @@
 "This file is no longer on the server. The files of a chat are only kept there for a while." = "Ce fichier n’est plus sur le serveur. Les fichiers d’une discussion n’y sont gardés qu’un certain temps.";
 "No longer on the server" = "N’est plus sur le serveur";
 "Click to try again" = "Cliquez pour réessayer";
+"The thread could not be moved" = "Le fil n’a pas pu être déplacé";
+"The settings of the server have not been received: nothing was saved. Open this page again." = "Les réglages du serveur n’ont pas été reçus : rien n’a été enregistré. Ouvrez de nouveau cette page.";

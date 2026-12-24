@@ -682,6 +682,8 @@ private struct GeneralServerSettingsView: View {
     @State private var isApplyingSettings = false
     @State private var isBootstrapping = false
     @State private var didLoadSettings = false
+    /// The page opens even when they do not come: saving then would replace them with nothing.
+    @State private var hasReceivedSettings = false
     @State private var permissionDeniedByServer = false
     @State private var lastError: Error?
     @State private var autoSaveTask: Task<Void, Never>?
@@ -1220,6 +1222,13 @@ private struct GeneralServerSettingsView: View {
 
     private func saveSettings() async {
         guard let connection = runtime.connection as? AsyncConnection else { return }
+        guard hasReceivedSettings else {
+            lastError = WiredError(
+                withTitle: NSLocalizedString("Server Settings", comment: ""),
+                message: NSLocalizedString("The settings of the server have not been received: nothing was saved. Open this page again.", comment: "")
+            )
+            return
+        }
 
         isSaving = true
         defer { isSaving = false }
@@ -1261,6 +1270,7 @@ private struct GeneralServerSettingsView: View {
 
     private func applySettings(from message: P7Message) {
         isApplyingSettings = true
+        hasReceivedSettings = true
         defer { isApplyingSettings = false }
 
         if let value = message.string(forField: "wired.info.name") {

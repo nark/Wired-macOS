@@ -16,6 +16,7 @@ public struct MoveThreadView: View {
 
     @State private var destinationPath: String
     @State private var isSubmitting = false
+    @State private var submitError: Error?
 
     init(thread: BoardThread) {
         self.thread = thread
@@ -76,6 +77,7 @@ public struct MoveThreadView: View {
             .padding()
         }
         .frame(width: 560, height: 280)
+        .postFailureAlert($submitError, title: "The thread could not be moved")
     }
 
     private func move() {
@@ -89,7 +91,7 @@ public struct MoveThreadView: View {
                 await MainActor.run { dismiss() }
             } catch {
                 await MainActor.run {
-                    runtime.lastError = error
+                    submitError = error
                     isSubmitting = false
                 }
             }

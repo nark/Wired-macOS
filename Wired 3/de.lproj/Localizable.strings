@@ -840,3 +840,5 @@
 "This file is no longer on the server. The files of a chat are only kept there for a while." = "Diese Datei ist nicht mehr auf dem Server. Dateien aus einem Chat bleiben dort nur eine Zeit lang.";
 "No longer on the server" = "Nicht mehr auf dem Server";
 "Click to try again" = "Zum erneuten Versuch klicken";
+"The thread could not be moved" = "Das Thema konnte nicht verschoben werden";
+"The settings of the server have not been received: nothing was saved. Open this page again." = "Die Einstellungen des Servers wurden nicht empfangen: Es wurde nichts gespeichert. Öffnen Sie diese Seite erneut.";

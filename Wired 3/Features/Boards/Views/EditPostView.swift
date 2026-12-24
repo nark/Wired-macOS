@@ -18,6 +18,7 @@ public struct EditPostView: View {
     @State private var text: String
     @State private var attachments: [ComposerAttachmentItem]
     @State private var isSubmitting = false
+    @State private var submitError: Error?
 
     private let initialAttachmentReferenceKeys: [String]
 
@@ -56,7 +57,7 @@ public struct EditPostView: View {
                 attachments: $attachments,
                 autoFocus: true,
                 onOptionEnter: save,
-                onAttachmentError: { runtime.lastError = $0 }
+                onAttachmentError: { submitError = $0 }
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -76,6 +77,7 @@ public struct EditPostView: View {
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
+        .postFailureAlert($submitError)
     }
 
     private func save() {
@@ -90,13 +92,12 @@ public struct EditPostView: View {
                     attachments: attachments,
                     sendAttachmentIDs: attachmentReferencesChanged
                 )
-                if let thread {
-                    try await runtime.getPosts(forThread: thread)
-                }
+                // Saved: whatever happens to the list, the sheet has done its work.
+                if let thread { try? await runtime.getPosts(forThread: thread) }
                 await MainActor.run { dismiss() }
             } catch {
                 await MainActor.run {
-                    runtime.lastError = error
+                    submitError = error
                     isSubmitting = false
                 }
             }

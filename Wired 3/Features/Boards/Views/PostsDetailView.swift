@@ -21,6 +21,7 @@ struct PostsDetailView: View {
     @State private var selectedImageSource: ChatImageQuickLookSource?
 #if os(macOS)
     @State private var quickLookController = ChatImageQuickLookController()
+    @State private var listEnd = ListEnd()
 #endif
 
     private struct ReplyComposerContext: Identifiable {
@@ -196,7 +197,7 @@ struct PostsDetailView: View {
                             .id(bottomAnchorID)
                     }
 #if os(macOS)
-                    .background(EndKeeper(startsAtEnd: runtime.pendingBoardPostScrollTarget?.threadUUID != threadUUID) { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+                    .background(EndKeeper(startsAtEnd: runtime.pendingBoardPostScrollTarget?.threadUUID != threadUUID, state: listEnd) { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
 #endif
                 }
                 .background(Color.boardsTextBackground)
@@ -212,17 +213,20 @@ struct PostsDetailView: View {
                         }
                     }
                 }
-                .onChange(of: thread.postsLoaded) { _, loaded in
-                    guard loaded else { return }
-                    if !scrollToPendingPostIfNeeded(proxy, animated: false) {
+                .onChange(of: thread.loadCount) { _, count in
+                    if !scrollToPendingPostIfNeeded(proxy, animated: false), count == 1 {
                         scrollToBottom(proxy)
                     }
                 }
-                .onChange(of: thread.posts.count) { _, _ in
-                    guard thread.postsLoaded else { return }
-                    if !scrollToPendingPostIfNeeded(proxy) {
-                        scrollToBottom(proxy, animated: true)
-                    }
+                // Whoever reads further up stays there when somebody else replies. At the end, the
+                // list follows by itself.
+                .onChange(of: thread.posts.count) { old, new in
+                    guard thread.postsLoaded, new > old, sortedPosts(thread.posts).last?.isOwn == true else { return }
+#if os(macOS)
+                    listEnd.follow()
+#else
+                    scrollToBottom(proxy, animated: true)
+#endif
                 }
             }
         }
@@ -263,7 +267,9 @@ struct PostsDetailView: View {
                 onEdit: { postToEdit = post },
                 onDelete: { postToDelete = post },
                 onToggleReaction: { emoji in
-                    Task { try? await runtime.toggleReaction(emoji: emoji, forPost: post) }
+                    Task {
+                        do { try await runtime.toggleReaction(emoji: emoji, forPost: post) } catch { runtime.lastError = error }
+                    }
                 },
                 onSelectImage: { source in
                     selectedImageSource = source

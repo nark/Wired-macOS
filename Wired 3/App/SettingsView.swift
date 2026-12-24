@@ -406,6 +406,7 @@ struct ChatSettingsView: View {
 
             Section("Pictures") {
                 Toggle("Always show pictures behind web links", isOn: $showsWebPictures)
+                // swiftlint:disable:next line_length
                 Text("The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

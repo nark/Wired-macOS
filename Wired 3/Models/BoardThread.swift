@@ -71,6 +71,10 @@ final class BoardThread: Identifiable, Equatable, Hashable {
 
     var posts: [BoardPost] = []
     var postsLoaded: Bool = false
+    /// The posts being received. Those on screen stay until all have arrived.
+    @ObservationIgnored private var incoming: [BoardPost]?
+    /// How many times the posts have been received whole.
+    private(set) var loadCount = 0
     /// Something changed while nobody was looking: the posts are asked for again when it shows.
     var isStale = false
 
@@ -91,6 +95,32 @@ final class BoardThread: Identifiable, Equatable, Hashable {
         self.postDate      = postDate
         self.replies       = replies
         self.isOwn         = isOwn
+    }
+
+    var body: BoardPost? { posts.first { $0.isThreadBody } }
+
+    func beginReceiving(_ body: BoardPost) { incoming = [body] }
+
+    /// One more post of the answer under way, or one that arrives by itself.
+    func receive(_ post: BoardPost) {
+        guard incoming?.contains(where: { $0.uuid == post.uuid }) == false else { return }
+        incoming?.append(post)
+    }
+
+    /// Puts what has arrived on screen. A post already there is changed rather than replaced: the
+    /// list keeps its place, and the post its reactions.
+    func endReceiving() {
+        if let incoming {
+            let known = Dictionary(posts.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
+            posts = incoming.map { new in
+                guard let old = known[new.uuid] else { return new }
+                old.update(from: new)
+                return old
+            }
+        }
+        incoming = nil
+        postsLoaded = true
+        loadCount += 1
     }
 
     func apply(_ message: P7Message) {

@@ -61,7 +61,7 @@ struct BoardReplyTests {
             .environment(runtime).environment(controller).environment(ErrorLogStore()).environment(ErrorToastCenter()))
         for _ in 0..<10 { try await Task.sleep(for: .milliseconds(30)); window.layoutIfNeeded() }
         #expect(!thread.isStale, "asked for again")
-        #expect(!thread.postsLoaded, "and waiting for the answer")
+        #expect(thread.posts.count == 1, "and still readable while the answer comes")
     }
 
     /// Looked at in the boards, but another section of the window is shown.
@@ -72,5 +72,66 @@ struct BoardReplyTests {
         runtime.selectedTab = .chats
         await controller.handleMessage(reply(to: threadUUID), connection: Connection(withSpec: spec), from: runtime.id)
         #expect(thread.isStale)
+    }
+
+    private func answer(_ controller: ConnectionController, _ runtime: ConnectionRuntime, body: String, posts: [(String, String)]) async {
+        let head = P7Message(withName: "wired.board.thread", spec: spec)
+        head.addParameter(field: "wired.board.thread", value: threadUUID)
+        head.addParameter(field: "wired.board.text", value: body)
+        await controller.handleMessage(head, connection: Connection(withSpec: spec), from: runtime.id)
+        for (uuid, text) in posts {
+            let post = P7Message(withName: "wired.board.post_list", spec: spec)
+            post.addParameter(field: "wired.board.thread", value: threadUUID)
+            post.addParameter(field: "wired.board.post", value: uuid)
+            post.addParameter(field: "wired.board.text", value: text)
+            post.addParameter(field: "wired.user.nick", value: "Hugo")
+            post.addParameter(field: "wired.board.post_date", value: Date())
+            await controller.handleMessage(post, connection: Connection(withSpec: spec), from: runtime.id)
+        }
+    }
+
+    private func end(_ controller: ConnectionController, _ runtime: ConnectionRuntime) async {
+        let done = P7Message(withName: "wired.board.post_list.done", spec: spec)
+        done.addParameter(field: "wired.board.thread", value: threadUUID)
+        await controller.handleMessage(done, connection: Connection(withSpec: spec), from: runtime.id)
+    }
+
+    /// The thread was emptied each time, and the list went back to its end.
+    @Test
+    func aThreadLoadedAgainKeepsItsPostsAndTheirReactions() async throws {
+        let (controller, runtime, thread) = makeController()
+        let kept = UUID().uuidString.lowercased(), gone = UUID().uuidString.lowercased(), new = UUID().uuidString.lowercased()
+        await answer(controller, runtime, body: "How?", posts: [(kept, "Like this"), (gone, "No")])
+        await end(controller, runtime)
+        #expect(thread.posts.map(\.text) == ["How?", "Like this", "No"])
+        let post = thread.posts[1]
+        post.reactions = [BoardReactionSummary(emoji: "👍", count: 1, isOwn: false)]
+        post.reactionsLoaded = true
+
+        await answer(controller, runtime, body: "How, please?", posts: [(kept, "Like that"), (new, "Yes")])
+        #expect(thread.posts.map(\.text) == ["How?", "Like this", "No"], "until all has arrived")
+        #expect(thread.postsLoaded)
+        await end(controller, runtime)
+        #expect(thread.posts.map(\.text) == ["How, please?", "Like that", "Yes"])
+        #expect(thread.posts[1] === post)
+        #expect(post.reactions.count == 1)
+    }
+
+    /// A reply deleted by somebody else stayed on screen, and its deletion was announced as a reply.
+    @Test
+    func aDeletedReplyIsNotANewOne() async {
+        let (controller, runtime, thread) = makeController()
+        runtime.selectedThreadUUID = other
+        await controller.handleMessage(reply(to: threadUUID), connection: Connection(withSpec: spec), from: runtime.id)
+        runtime.markThreadAsRead(thread)
+        thread.isStale = false
+        let message = P7Message(withName: "wired.board.thread_changed", spec: spec)
+        message.addParameter(field: "wired.board.thread", value: threadUUID)
+        message.addParameter(field: "wired.board.subject", value: "A question")
+        message.addParameter(field: "wired.board.replies", value: UInt32(0))
+        await controller.handleMessage(message, connection: Connection(withSpec: spec), from: runtime.id)
+        #expect(thread.isStale)
+        #expect(thread.lastReplyUUID == nil)
+        #expect(!thread.isUnreadThread)
     }
 }

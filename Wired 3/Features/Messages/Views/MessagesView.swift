@@ -216,6 +216,12 @@ struct MessagesView: View {
                 runtime.resetUnreads(conversation)
             }
         }
+        // Back in front of a conversation that went on meanwhile: it is read, as in the chats.
+        .background(ChatWindowInteractionObserver {
+            if let selectedConversation, selectedConversation.unreadMessagesCount > 0 {
+                runtime.resetUnreads(selectedConversation)
+            }
+        })
         .task(id: runtime.pendingBroadcastConversation) {
             guard runtime.pendingBroadcastConversation else { return }
             let conversation = runtime.ensureBroadcastConversation()
