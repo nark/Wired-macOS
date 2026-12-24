@@ -2,6 +2,29 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.26+53] — 2026-12-24
+
+### Bug Fixes
+- A second daemon no longer takes the place of the first, and unknown options are refused ([`08942aa`](https://github.com/nark/Wired-macOS/commit/08942aa93c619fe339a04d1b429a31d8ab5b7a97))
+
+- Chats, private messages and threads open at their end, and stay there while pictures arrive ([`8da94c4`](https://github.com/nark/Wired-macOS/commit/8da94c49724357a1ac1a57c748863ce24e9d2d5a))
+
+- Folder sync on Intel Macs, chats joined by hand after a lost connection, bans that can be lifted ([`436a457`](https://github.com/nark/Wired-macOS/commit/436a457dfc341c8c247f54582931e0f605818150))
+
+- A correspondent is found again after a reconnection, and guest identifies nobody ([`4a7ccc1`](https://github.com/nark/Wired-macOS/commit/4a7ccc1c17984a276412ccf9d0ca0ada0e405166))
+
+- The controller keeps its storage alive as long as it uses it ([`93e9b69`](https://github.com/nark/Wired-macOS/commit/93e9b69d0d71693177ea36a6c615221586378235))
+
+- A request sent while a server is being connected to again no longer stops the app ([`a98ac36`](https://github.com/nark/Wired-macOS/commit/a98ac367126ddaae468517d79bd6e27ad7130f31))
+
+
+### Documentation
+- What to know before installing 3.0 beta 26 ([`c45ff27`](https://github.com/nark/Wired-macOS/commit/c45ff273aa3fa829b94e545e3d068a7c625254a7))
+
+
+### Features
+- Wired Client updates itself with Sparkle ([`a1f8dc9`](https://github.com/nark/Wired-macOS/commit/a1f8dc9629f46463c1d03d51b2d37c88cd62e477))
+
 ## [3.0-beta.25+51] — 2026-12-23
 
 ### Bug Fixes
