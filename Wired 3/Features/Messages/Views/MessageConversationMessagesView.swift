@@ -19,6 +19,9 @@ struct MessageConversationMessagesView: View {
     @State private var selectedImageSource: ChatImageQuickLookSource?
 #if os(macOS)
     @State private var quickLookController = ChatImageQuickLookController()
+    @State private var end = ListEnd()
+    /// Messages that arrived below while the user was reading back.
+    @State private var unseenCount = 0
 #endif
     var bottomOverlayInset: CGFloat = 0
 
@@ -116,6 +119,10 @@ struct MessageConversationMessagesView: View {
         .onChange(of: conversation.id) {
             displayedMessageCount = maxDisplayedMessages
             selectedImageSource = nil
+#if os(macOS)
+            unseenCount = 0
+            end.follow()
+#endif
         }
         .onChange(of: maxDisplayedMessages) { _, newMax in
             if displayedMessageCount < newMax {
@@ -163,13 +170,23 @@ struct MessageConversationMessagesView: View {
                         .id(bottomAnchorID)
                 }
 #if os(macOS)
-                .background(EndKeeper { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+                .background(
+                    EndKeeper(state: end, onTop: { loadMoreMessages(with: proxy) }) {
+                        proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    }
+                )
 #endif
             }
             .background(.clear)
             .textSelection(.enabled)
             .frame(maxHeight: .infinity)
 #if os(macOS)
+            // Laid out from its end: the top never shows, nor asks for older messages.
+            .defaultScrollAnchor(.bottom)
+            .overlay(alignment: .bottom) {
+                GoToEndButton(end: end, unseenCount: $unseenCount)
+                    .padding(.bottom, bottomOverlayInset + 6)
+            }
             .chatQuickLookSpaceMonitor(isEnabled: selectedImageSource != nil) {
                 openSelectedImageQuickLook()
             }
@@ -178,6 +195,13 @@ struct MessageConversationMessagesView: View {
                 guard let lastMessage = conversation.messages.last else { return }
                 let isVisible = !isSearching || lastMessage.matchesSearch(normalizedSearchText)
                 guard isVisible else { return }
+#if os(macOS)
+                if lastMessage.isFromCurrentUser {
+                    end.follow()
+                } else if !end.isFollowed {
+                    unseenCount += 1
+                }
+#endif
 
                 DispatchQueue.main.async {
                     let lastID = lastMessage.id
@@ -193,31 +217,39 @@ struct MessageConversationMessagesView: View {
                             animatedNewMessageID = nil
                         }
                     }
-                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    goToEnd(with: proxy)
                 }
             }
             .onAppear {
                 displayedMessageCount = maxDisplayedMessages
                 DispatchQueue.main.async {
-                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    goToEnd(with: proxy)
                 }
             }
             .onChange(of: timestampInChat) {
                 DispatchQueue.main.async {
-                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    goToEnd(with: proxy)
                 }
             }
             .onChange(of: timestampEveryMin) {
                 DispatchQueue.main.async {
-                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    goToEnd(with: proxy)
                 }
             }
             .onChange(of: normalizedSearchText) {
                 DispatchQueue.main.async {
-                    proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    goToEnd(with: proxy)
                 }
             }
         }
+    }
+
+    /// Whoever reads back is left alone: the button is there to return.
+    private func goToEnd(with proxy: ScrollViewProxy) {
+#if os(macOS)
+        guard end.isFollowed else { return }
+#endif
+        proxy.scrollTo(bottomAnchorID, anchor: .bottom)
     }
 
     private func shouldInsertTimestamp(before message: MessageEvent, lastTimestampDate: Date?) -> Bool {
@@ -259,6 +291,8 @@ struct MessageConversationMessagesView: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 10)
+#if !os(macOS)
+        // On the Mac, EndKeeper tells when the user has come to the top.
         .task {
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
@@ -266,12 +300,16 @@ struct MessageConversationMessagesView: View {
                 loadMoreMessages(with: proxy)
             }
         }
+#endif
     }
 
     @MainActor
     private func loadMoreMessages(with proxy: ScrollViewProxy) {
         guard hasOlderMessages, !isLoadingMore else { return }
         isLoadingMore = true
+#if os(macOS)
+        end.letGo()
+#endif
 
         let anchorID = displayItems.first(where: { $0.messageEvent != nil })?.id
         displayedMessageCount = min(displayedMessageCount + 100, conversation.messages.count)

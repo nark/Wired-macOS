@@ -31,6 +31,9 @@ struct ChatMessagesView: View {
     @State private var selectedImageSource: ChatImageQuickLookSource?
 #if os(macOS)
     @State private var quickLookController = ChatImageQuickLookController()
+    @State private var end = ListEnd()
+    /// Messages that arrived below while the user was reading back.
+    @State private var unseenCount = 0
 #endif
 
     var chat: Chat
@@ -240,6 +243,10 @@ struct ChatMessagesView: View {
             displayedMessageCount = chatMaxMessages
             archiveBoundaryMessageID = nil
             selectedImageSource = nil
+#if os(macOS)
+            unseenCount = 0
+            end.follow()
+#endif
         }
         .onChange(of: chatMaxMessages) { _, newMax in
             if displayedMessageCount < newMax {
@@ -289,7 +296,11 @@ struct ChatMessagesView: View {
                 }
                 .padding(.horizontal, 10)
 #if os(macOS)
-                .background(EndKeeper { proxy.scrollTo(bottomAnchorID, anchor: .bottom) })
+                .background(
+                    EndKeeper(state: end, onTop: { loadMoreMessages(with: proxy) }) {
+                        proxy.scrollTo(bottomAnchorID, anchor: .bottom)
+                    }
+                )
 #endif
             }
 #if os(macOS)
@@ -303,6 +314,12 @@ struct ChatMessagesView: View {
             .textSelection(.enabled)
             .frame(maxHeight: .infinity)
 #if os(macOS)
+            // Laid out from its end: the top never shows, nor asks for older messages.
+            .defaultScrollAnchor(.bottom)
+            .overlay(alignment: .bottom) {
+                GoToEndButton(end: end, unseenCount: $unseenCount)
+                    .padding(.bottom, bottomOverlayInset + 6)
+            }
             .chatQuickLookSpaceMonitor(isEnabled: selectedImageSource != nil) {
                 openSelectedImageQuickLook()
             }
@@ -314,6 +331,13 @@ struct ChatMessagesView: View {
                 let isVisible = !isSearching || lastMessage.matchesSearch(normalizedSearchText)
                 if isVisible {
                     let lastID = lastMessage.id
+#if os(macOS)
+                    if lastMessage.user.id == runtime.userID && lastMessage.type != .join && lastMessage.type != .leave {
+                        end.follow()
+                    } else if !end.isFollowed {
+                        unseenCount += 1
+                    }
+#endif
                     let bridgeTyping =
                         liveSlotTypingUserID == lastMessage.user.id
                         && lastMessage.type == .say
@@ -473,8 +497,8 @@ struct ChatMessagesView: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 10)
-        // Auto-trigger when scrolled into view. Using .task so it's cancelled
-        // automatically if the view leaves the viewport (LazyVStack deallocation).
+#if !os(macOS)
+        // On the Mac, EndKeeper tells when the user has come to the top.
         .task {
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled else { return }
@@ -482,6 +506,7 @@ struct ChatMessagesView: View {
                 loadMoreMessages(with: proxy)
             }
         }
+#endif
     }
 
     private var archiveAvailableBanner: some View {
@@ -536,6 +561,9 @@ struct ChatMessagesView: View {
     private func loadMoreMessages(with proxy: ScrollViewProxy) {
         guard hasOlderMessages, !isLoadingMore else { return }
         isLoadingMore = true
+#if os(macOS)
+        end.letGo()
+#endif
 
         // Capture the ID of the topmost message item currently displayed so we can
         // restore the scroll position after the new (older) messages are prepended.
@@ -593,6 +621,10 @@ struct ChatMessagesView: View {
         animated: Bool = false,
         delays: [TimeInterval] = [0.0]
     ) {
+#if os(macOS)
+        // Whoever reads back is left alone: the button is there to return.
+        guard end.isFollowed else { return }
+#endif
         scrollToBottomTask?.cancel()
         scrollToBottomTask = Task { @MainActor in
             for delay in delays {

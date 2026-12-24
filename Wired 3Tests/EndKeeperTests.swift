@@ -38,18 +38,37 @@ struct EndKeeperTests {
 
     @Test
     func readingBackIsLeftAlone() {
-        for isUserScrolling in [true, false] {
-            var follower = EndFollower(follows: true)
-            _ = follower.update(Extent(offset: 900, end: 900, visible: 400), isUserScrolling: false)
-            // Scrolling up measures more rows: the end moves at the same time.
-            #expect(bringsBack(&follower, Extent(offset: 700, end: 960, visible: 400), isUserScrolling) == false)
-            #expect(bringsBack(&follower, Extent(offset: 700, end: 1_300, visible: 400), false) == false)
-            #expect(!follower.follows)
-            // Back at the end, it is followed again.
-            _ = bringsBack(&follower, Extent(offset: 1_290, end: 1_300, visible: 400), isUserScrolling)
-            #expect(follower.follows)
-            #expect(bringsBack(&follower, Extent(offset: 1_290, end: 1_500, visible: 400), false) == true)
-        }
+        var follower = EndFollower(follows: true)
+        _ = follower.update(Extent(offset: 900, end: 900, visible: 400), isUserScrolling: false)
+        // Scrolling up measures more rows: the end moves at the same time.
+        #expect(bringsBack(&follower, Extent(offset: 700, end: 960, visible: 400), true) == false)
+        #expect(bringsBack(&follower, Extent(offset: 700, end: 1_300, visible: 400), false) == false)
+        #expect(!follower.follows)
+        // Back at the end, it is followed again.
+        _ = bringsBack(&follower, Extent(offset: 1_290, end: 1_300, visible: 400), true)
+        #expect(follower.follows)
+        #expect(bringsBack(&follower, Extent(offset: 1_290, end: 1_500, visible: 400), false) == true)
+    }
+
+    /// Seen in beta 26 on coming back from another server: the list jumped up with nobody touching it.
+    @Test
+    func aListThatJumpsUpByItselfIsBroughtBack() {
+        var follower = EndFollower(follows: true)
+        _ = follower.update(Extent(offset: 11_255, end: 11_255, visible: 600), isUserScrolling: false)
+        #expect(bringsBack(&follower, Extent(offset: 10_323, end: 11_255, visible: 600), false))
+        #expect(follower.follows)
+    }
+
+    @Test
+    func aListLetGoAtItsEndStaysWhereItIs() {
+        var follower = EndFollower(follows: true)
+        _ = follower.update(Extent(offset: 900, end: 900, visible: 400), isUserScrolling: false)
+        follower.letGo()
+        #expect(!bringsBack(&follower, Extent(offset: 900, end: 900, visible: 400), false))
+        // Older messages are added above.
+        #expect(!bringsBack(&follower, Extent(offset: 900, end: 4_000, visible: 400), false))
+        follower.follow()
+        #expect(bringsBack(&follower, Extent(offset: 900, end: 4_000, visible: 400), false))
     }
 
     /// Rows whose height is only known once they show, and some that grow later, like pictures.
