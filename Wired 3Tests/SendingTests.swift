@@ -64,3 +64,22 @@ struct GivenBackDraftTests {
         #expect(runtime.messageDrafts[conversation] == "Hello")
     }
 }
+
+struct EmojiLibraryTests {
+    /// Fire, sparkles, books and three hundred others could not be chosen nor found.
+    @Test
+    func everyEmojiIsThereOnce() {
+        let known = Set(EmojiLibrary.categories.flatMap(\.emojis).map { $0.replacingOccurrences(of: "\u{FE0F}", with: "") })
+        let missing = (0x203C...0x1FAFF).compactMap(Unicode.Scalar.init).filter { scalar in
+            let properties = scalar.properties
+            guard properties.isEmoji, !properties.isEmojiModifier, let age = properties.age, age.major < 15 || (age.major == 15 && age.minor == 0) else { return false }
+            // Letters of flags, and hair that only serves to make others.
+            return !(0x1F1E6...0x1F1FF).contains(scalar.value) && !(0x1F9B0...0x1F9B3).contains(scalar.value)
+        }.map { String(Character($0)) }.filter { !known.contains($0) }
+        #expect(missing == [])
+        for section in EmojiLibrary.categories {
+            #expect(Set(section.emojis).count == section.emojis.count, "\(section.id): the list draws each once")
+        }
+        #expect("🔥".emojiSearchTerms.contains("fire"))
+    }
+}
