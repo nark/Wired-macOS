@@ -40,8 +40,23 @@ private final class FileLabelDotView: NSView {
 private final class QuickLookTableView: NSTableView {
     var onQuickLook: (() -> Void)?
     var onDraggingExited: (() -> Void)?
+    /// To the column on the left (-1) or on the right (1).
+    var onMove: ((Int) -> Void)?
+    /// Clicked, on a row or beside, or reached with the keyboard.
+    var onActivate: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        onActivate?()
+    }
 
     override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]),
+           event.keyCode == 123 || event.keyCode == 124 {
+            onMove?(event.keyCode == 123 ? -1 : 1)
+            return
+        }
+
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
            event.keyCode == 49 {
             onQuickLook?()
@@ -192,6 +207,9 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
     let savedScrollOffset: CGFloat
     let onScrollOffsetChange: (CGFloat) -> Void
     let onDesiredWidthChange: (CGFloat) -> Void
+    let navigator: ColumnsNavigator
+    let onMove: (Int) -> Void
+    let onActivate: () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -222,6 +240,9 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
         tableView.onQuickLook = { [weak coordinator = context.coordinator] in
             coordinator?.presentQuickLook()
         }
+        tableView.onMove = { [weak coordinator = context.coordinator] in coordinator?.parent.onMove($0) }
+        tableView.onActivate = { [weak coordinator = context.coordinator] in coordinator?.parent.onActivate() }
+        navigator.register(tableView, for: column.id)
         tableView.onDraggingExited = { [weak coordinator = context.coordinator] in
             coordinator?.clearDropState()
         }
@@ -516,6 +537,11 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 cell.toolTip = NSLocalizedString("Sync inactive", comment: "")
             }
             return cell
+        }
+
+        /// Typing the first letters goes to the item.
+        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+            items.indices.contains(row) ? items[row].name : nil
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {

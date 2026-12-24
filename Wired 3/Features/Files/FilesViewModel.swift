@@ -237,7 +237,8 @@ final class FilesViewModel: ObservableObject {
         await syncDirectorySubscriptions()
     }
 
-    func loadColumn(for item: FileItem) async -> FileColumn? {
+    /// `isStillWanted` is asked once the listing is there: the user may have gone elsewhere meanwhile.
+    func loadColumn(for item: FileItem, isStillWanted: ((FileColumn) -> Bool)? = nil) async -> FileColumn? {
         guard let connection = runtime?.connection as? AsyncConnection,
               let fileService else {
             return nil
@@ -262,6 +263,7 @@ final class FilesViewModel: ObservableObject {
                 items: files
             )
 
+            if let isStillWanted, !isStillWanted(column) { return nil }
             columns.append(column)
             await syncDirectorySubscriptions()
             return column
@@ -625,11 +627,21 @@ final class FilesViewModel: ObservableObject {
 
     @MainActor
     func selectColumnItem(
-        id: UUID,
+        id: UUID?,
         at index: Int,
         onColumnAppended: @escaping (FileColumn) -> Void
     ) {
         handleSelection(id, in: index, onColumnAppended: onColumnAppended)
+    }
+
+    /// The keyboard goes back to the column on the left: this one stays, without a selection.
+    @MainActor
+    func leaveColumn(at index: Int) {
+        guard columns.indices.contains(index), index > 0 else { return }
+        columns[index].selection = nil
+        columns = Array(columns.prefix(index + 1))
+        treeSelectionPath = columns[index].path
+        Task { @MainActor in await self.syncDirectorySubscriptions() }
     }
 
     @MainActor
@@ -1191,19 +1203,14 @@ extension FilesViewModel {
         treeSelectionPath = item.path
 
         Task {
-            let previousColumnCount = self.columns.count
-            let newColumn = await loadColumn(for: item)
-
-            if let column = newColumn {
-                if column.items.isEmpty {
-                    // In column mode, keep preview directly adjacent to the current
-                    // directory column when the selected folder is empty.
-                    self.columns = Array(self.columns.prefix(previousColumnCount))
-                    await self.syncDirectorySubscriptions()
-                } else {
-                    onColumnAppended(column)
-                }
+            let columnID = columns[index].id
+            let newColumn = await loadColumn(for: item) { [weak self] column in
+                guard let self, columns.count == index + 1, columns[index].id == columnID, columns[index].selection == id else { return false }
+                // Nothing beside for an empty folder: the preview stays next to the column in use.
+                return !column.items.isEmpty
             }
+
+            if let column = newColumn { onColumnAppended(column) }
             await self.expandTreeAncestors(for: item.path, includeSelf: true)
         }
     }

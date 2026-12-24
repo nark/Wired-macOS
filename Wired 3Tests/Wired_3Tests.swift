@@ -1359,7 +1359,7 @@ private enum TestData {
 }
 
 @MainActor
-private final class TestFileService: @preconcurrency FileServiceProtocol {
+class TestFileService: @preconcurrency FileServiceProtocol {
     var listedDirectories: [String: [FileItem]] = [:]
     var listErrors: [String: Error] = [:]
     var searchResults: [FileItem] = []

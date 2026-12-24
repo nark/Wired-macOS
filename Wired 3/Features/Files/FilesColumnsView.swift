@@ -37,6 +37,10 @@ struct FilesColumnsView: View {
     @State private var columnWidths: [UUID: CGFloat] = [:]
     @State private var multiSelectionPathsByColumn: [UUID: Set<String>] = [:]
     @State private var previewWidth: CGFloat = 320
+#if os(macOS)
+    @State private var navigator = ColumnsNavigator()
+    @State private var activeColumnID: UUID?
+#endif
 
     private var platformBackgroundColor: Color {
         #if os(macOS)
@@ -70,6 +74,7 @@ struct FilesColumnsView: View {
                 .onChange(of: filesViewModel.columns.count) { _, _ in
                     syncColumnSelections()
                     notifySelectionItemsChanged()
+#if !os(macOS)
                     guard let last = filesViewModel.columns.last else { return }
                     Task { @MainActor in
                         await Task.yield()
@@ -77,7 +82,15 @@ struct FilesColumnsView: View {
                             proxy.scrollTo(last.id, anchor: .trailing)
                         }
                     }
+#endif
                 }
+#if os(macOS)
+                // The last column itself, not how many there are: one may take the place of another.
+                .onChange(of: filesViewModel.columns.last?.id, initial: true) {
+                    revealActiveColumn()
+                }
+                .onChange(of: columnWidths) { revealActiveColumn() }
+#endif
             }
         }
         .background(colorScheme == .light ? Color.white : platformBackgroundColor)
@@ -86,10 +99,41 @@ struct FilesColumnsView: View {
         }
     }
 
-    private func columnView(_ column: FileColumn, at index: Int, proxy: ScrollViewProxy) -> some View {
-        let onAppend: (FileColumn) -> Void = { appended in
-            proxy.scrollTo(appended.id, anchor: .trailing)
+#if os(macOS)
+    /// Shows the column in use, and what its selection opens.
+    private func revealActiveColumn() {
+        // Once laid out: a column that has just been added has no place yet.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            let columns = filesViewModel.columns
+            guard !columns.isEmpty else { return }
+            // Without a column in use (a path opened from elsewhere), the one that holds the last selection.
+            let index = columns.firstIndex { $0.id == activeColumnID }
+                ?? columns.lastIndex { $0.selection != nil } ?? columns.count - 1
+            navigator.reveal(columns[index].id, next: columns.indices.contains(index + 1) ? columns[index + 1].id : nil)
         }
+    }
+
+    private func move(from columnID: UUID, by step: Int) {
+        let columns = filesViewModel.columns
+        guard let index = columns.firstIndex(where: { $0.id == columnID }), columns.indices.contains(index + step) else { return }
+        let target = columns[index + step]
+        if step < 0 {
+            // The folder on the left is the selection again, and what it holds stays in sight.
+            filesViewModel.leaveColumn(at: index)
+            multiSelectionPathsByColumn[columnID] = nil
+            let selected = target.items.first { $0.id == target.selection }
+            onPrimarySelectionChange(selected?.path)
+            notifySelectionItemsChanged()
+        }
+        activeColumnID = target.id
+        navigator.focus(target.id)
+        if step > 0 { navigator.selectFirstRow(of: target.id) }
+        revealActiveColumn()
+    }
+#endif
+
+    private func columnView(_ column: FileColumn, at index: Int, proxy: ScrollViewProxy) -> some View {
 #if os(macOS)
         return AppKitFileColumnTableView(
             bookmarkID: connectionID,
@@ -104,19 +148,14 @@ struct FilesColumnsView: View {
             column: column,
             selectedPaths: selectionPaths(for: column),
             onSelectionChange: { paths, primaryPath in
+                activeColumnID = column.id
                 multiSelectionPathsByColumn[column.id] = paths
                 onPrimarySelectionChange(primaryPath)
+                // One item opens beside; none, or several, close what the previous one had opened.
+                let opened = paths.count == 1 ? column.items.first(where: { $0.path == primaryPath }) : nil
+                filesViewModel.selectColumnItem(id: opened?.id, at: index, onColumnAppended: { _ in })
                 notifySelectionItemsChanged()
-                guard let primaryPath,
-                      let primaryItem = column.items.first(where: { $0.path == primaryPath }) else { return }
-
-                if paths.count == 1 {
-                    filesViewModel.selectColumnItem(
-                        id: primaryItem.id,
-                        at: index,
-                        onColumnAppended: onAppend
-                    )
-                }
+                revealActiveColumn()
             },
             onDownloadSingleFile: { item in
                 guard canDownloadForItem(item) else { return }
@@ -151,12 +190,21 @@ struct FilesColumnsView: View {
                 if abs((columnWidths[column.id] ?? 240) - clamped) > 2 {
                     columnWidths[column.id] = clamped
                 }
+            },
+            navigator: navigator,
+            onMove: { move(from: column.id, by: $0) },
+            onActivate: {
+                activeColumnID = column.id
+                revealActiveColumn()
             }
         )
         .frame(width: width(for: column))
         .background(Color.clear)
         .id(column.id)
 #else
+        let onAppend: (FileColumn) -> Void = { appended in
+            proxy.scrollTo(appended.id, anchor: .trailing)
+        }
         return List(column.items, id: \.path) { item in
             Button {
                 let paths: Set<String> = [item.path]
@@ -215,16 +263,18 @@ struct FilesColumnsView: View {
     }
 
     private func notifySelectionItemsChanged() {
-        var selected: [FileItem] = []
-        for column in filesViewModel.columns {
-            let selectedPaths = selectionPaths(for: column)
-            for item in column.items where selectedPaths.contains(item.path) {
-                selected.append(item)
-            }
+        onSelectionItemsChange(Self.selectedItems(in: filesViewModel.columns, paths: selectionPaths(for:)))
+    }
+
+    /// What is selected, for the toolbar: the selection of the last column that has one. The items
+    /// selected before it are only the folders that lead there.
+    static func selectedItems(in columns: [FileColumn], paths: (FileColumn) -> Set<String>) -> [FileItem] {
+        for column in columns.reversed() {
+            let selected = paths(column)
+            let items = column.items.filter { selected.contains($0.path) }
+            if !items.isEmpty { return items }
         }
-        var seen: Set<String> = []
-        let unique = selected.filter { seen.insert($0.path).inserted }
-        onSelectionItemsChange(unique)
+        return []
     }
 
     private func selectionPaths(for column: FileColumn) -> Set<String> {

@@ -127,6 +127,7 @@
 		AA200015FA00000100213277 /* FilePreviewColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200014FA00000100213277 /* FilePreviewColumn.swift */; };
 		AA200017FA00000100213277 /* FinderFileIconView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200016FA00000100213277 /* FinderFileIconView.swift */; };
 		AA200019FA00000100213277 /* ColumnResizeHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA200018FA00000100213277 /* ColumnResizeHandle.swift */; };
+		D775596D352245EB925AD3EA /* ColumnsNavigator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D6A991516B4F2AA1F8B516 /* ColumnsNavigator.swift */; };
 		AA20001BFA00000100213277 /* RemoteItemIconSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20001AFA00000100213277 /* RemoteItemIconSupport.swift */; };
 		AA20001DFA00000100213277 /* FileDragAndDropSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20001CFA00000100213277 /* FileDragAndDropSupport.swift */; };
 		AA20001FFA00000100213277 /* FileSyncSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20001EFA00000100213277 /* FileSyncSupport.swift */; };
@@ -288,6 +289,7 @@
 		AA200014FA00000100213277 /* FilePreviewColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePreviewColumn.swift; sourceTree = "<group>"; };
 		AA200016FA00000100213277 /* FinderFileIconView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderFileIconView.swift; sourceTree = "<group>"; };
 		AA200018FA00000100213277 /* ColumnResizeHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColumnResizeHandle.swift; sourceTree = "<group>"; };
+		36D6A991516B4F2AA1F8B516 /* ColumnsNavigator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColumnsNavigator.swift; sourceTree = "<group>"; };
 		AA20001AFA00000100213277 /* RemoteItemIconSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteItemIconSupport.swift; sourceTree = "<group>"; };
 		AA20001CFA00000100213277 /* FileDragAndDropSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragAndDropSupport.swift; sourceTree = "<group>"; };
 		AA20001EFA00000100213277 /* FileSyncSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSyncSupport.swift; sourceTree = "<group>"; };
@@ -498,6 +500,7 @@
 				AA200014FA00000100213277 /* FilePreviewColumn.swift */,
 				AA200016FA00000100213277 /* FinderFileIconView.swift */,
 				AA200018FA00000100213277 /* ColumnResizeHandle.swift */,
+				36D6A991516B4F2AA1F8B516 /* ColumnsNavigator.swift */,
 				AA20001AFA00000100213277 /* RemoteItemIconSupport.swift */,
 				AA20001CFA00000100213277 /* FileDragAndDropSupport.swift */,
 				AA20001EFA00000100213277 /* FileSyncSupport.swift */,
@@ -977,6 +980,7 @@
 				AA200015FA00000100213277 /* FilePreviewColumn.swift in Sources */,
 				AA200017FA00000100213277 /* FinderFileIconView.swift in Sources */,
 				AA200019FA00000100213277 /* ColumnResizeHandle.swift in Sources */,
+				D775596D352245EB925AD3EA /* ColumnsNavigator.swift in Sources */,
 				AA20001BFA00000100213277 /* RemoteItemIconSupport.swift in Sources */,
 				AA20001DFA00000100213277 /* FileDragAndDropSupport.swift in Sources */,
 				AA20001FFA00000100213277 /* FileSyncSupport.swift in Sources */,
