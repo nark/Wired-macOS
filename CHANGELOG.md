@@ -2,6 +2,29 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.27+54] — 2026-12-24
+
+### Bug Fixes
+- A new thread shows whole at the top of the list ([`ac621fd`](https://github.com/nark/Wired-macOS/commit/ac621fd0b513cab4ef8f1eb94e38e0f24647f467))
+
+- A reply that arrives while its thread is out of sight shows when it is opened ([`ea591b2`](https://github.com/nark/Wired-macOS/commit/ea591b299471270b43e039e8a61d1782ed23569c))
+
+- A short chat still begins at the top ([`df0646c`](https://github.com/nark/Wired-macOS/commit/df0646cff4e23fdd0fc4e113503c44debfb6d00f))
+
+- The chats no longer freeze when the window and the connection change of chat at once ([`cdbad1b`](https://github.com/nark/Wired-macOS/commit/cdbad1bfc9079e58572ed0b15d73ba4a65268d55))
+
+- Long chats stay at their end, and a button goes back to it ([`8a829dc`](https://github.com/nark/Wired-macOS/commit/8a829dc214123c0a4402eda0391949b64423807c))
+
+
+### Documentation
+- What to know before installing 3.0 beta 27 ([`9ea3054`](https://github.com/nark/Wired-macOS/commit/9ea30543fe38bb29f048329aacd9574c96f21646))
+
+
+### Features
+- One writes in a floating bar, with buttons to attach, to choose an emoji and to send ([`1dc4781`](https://github.com/nark/Wired-macOS/commit/1dc478113bda76a24895dde0ac8bb4a13ae2ea72))
+
+- The columns are used with the arrow keys and follow the one in use, as in the Finder ([`ad26173`](https://github.com/nark/Wired-macOS/commit/ad26173191e00ee12680a7cf80744371bf39b4e4))
+
 ## [3.0-beta.26+53] — 2026-12-24
 
 ### Bug Fixes
