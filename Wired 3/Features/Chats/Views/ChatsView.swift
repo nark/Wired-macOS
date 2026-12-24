@@ -20,7 +20,6 @@ struct ChatsView: View {
 
     @State var showCreatePublicChatSheet = false
     @State private var searchText: String = ""
-    @State private var isShowingSearchProgress = false
     @State var showEditPublicChatSheet = false
     @State var showDeletePublicChatConfirm = false
     @State private var chatIDToDelete: UInt32?
@@ -207,20 +206,6 @@ struct ChatsView: View {
                         Text("Are you sure you want to delete this public chat? This action cannot be undone.")
                     }
                     .listStyle(.plain)
-
-                    Divider()
-
-                    HStack {
-                        Spacer()
-
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 14, height: 14)
-                            .opacity(isShowingSearchProgress ? 1 : 0)
-                            .animation(.easeInOut(duration: 0.15), value: isShowingSearchProgress)
-                            .help("Updating chat search results")
-                    }
-                    .padding(9)
                 }
                 .frame(width: chatListWidth)
 
@@ -304,20 +289,6 @@ struct ChatsView: View {
             }
         }
         .navigationSubtitle(selectedChat?.name ?? "")
-        .onChange(of: normalizedSearchText) { _, query in
-            guard !query.isEmpty else {
-                isShowingSearchProgress = false
-                return
-            }
-
-            isShowingSearchProgress = true
-
-            DispatchQueue.main.async {
-                if normalizedSearchText == query {
-                    isShowingSearchProgress = false
-                }
-            }
-        }
         .sheet(isPresented: $showCreatePublicChatSheet) {
             PublicChatFormView()
                 .environment(runtime)

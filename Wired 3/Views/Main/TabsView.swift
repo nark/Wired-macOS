@@ -504,13 +504,16 @@ private struct WindowSelectionsSync: ViewModifier {
             .onChange(of: frontToken) { _, _ in publish() }
             .onChange(of: selections.chatID) { _, _ in publish() }
             .onChange(of: selections.conversationID) { _, _ in publish() }
-            .onChange(of: runtime.selectedChatID) { _, newValue in
-                guard newValue != selections.chatID, adopts else { return }
-                selections.chatID = newValue
+            // What the connection holds now, never the value the change came with: when both sides
+            // change at once, publish() has just replaced it. Taking the old one made the two hand
+            // each other their previous value for ever, and the application stopped answering.
+            .onChange(of: runtime.selectedChatID) { _, _ in
+                guard runtime.selectedChatID != selections.chatID, adopts else { return }
+                selections.chatID = runtime.selectedChatID
             }
-            .onChange(of: runtime.selectedMessageConversationID) { _, newValue in
-                guard newValue != selections.conversationID, adopts else { return }
-                selections.conversationID = newValue
+            .onChange(of: runtime.selectedMessageConversationID) { _, _ in
+                guard runtime.selectedMessageConversationID != selections.conversationID, adopts else { return }
+                selections.conversationID = runtime.selectedMessageConversationID
             }
     }
 }

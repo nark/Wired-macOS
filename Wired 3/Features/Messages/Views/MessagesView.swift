@@ -11,7 +11,6 @@ struct MessagesView: View {
     private var scope: SelectionScope { SelectionScope(runtime: runtime, window: windowSelections) }
     @State private var conversationIDPendingDeletion: UUID?
     @State private var searchText: String = ""
-    @State private var isShowingSearchProgress = false
 
     private var normalizedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -165,21 +164,6 @@ struct MessagesView: View {
                 }
                 }
 
-                Divider()
-
-                HStack {
-                    Spacer()
-
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 14, height: 14)
-                        .opacity(isShowingSearchProgress ? 1 : 0)
-                        .animation(.easeInOut(duration: 0.15), value: isShowingSearchProgress)
-                        .help("Updating message search results")
-                }
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
-                .padding(.bottom, 7)
             }
             .frame(width: 260)
 
@@ -218,20 +202,6 @@ struct MessagesView: View {
         .wiredSearchFieldFocus()
         .toolbar { messagesToolbar }
         .navigationSubtitle(selectedConversation?.title ?? "")
-        .onChange(of: normalizedSearchText) { _, query in
-            guard !query.isEmpty else {
-                isShowingSearchProgress = false
-                return
-            }
-
-            isShowingSearchProgress = true
-
-            DispatchQueue.main.async {
-                if normalizedSearchText == query {
-                    isShowingSearchProgress = false
-                }
-            }
-        }
         .onAppear {
             _ = runtime.ensureBroadcastConversation()
             if scope.conversationID == nil {
