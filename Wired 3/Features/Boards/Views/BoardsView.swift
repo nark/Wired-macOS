@@ -641,6 +641,16 @@ struct BoardsView: View {
         .onAppear {
             restoreSelectionFromRuntime()
         }
+        .onChange(of: runtime.requestedBoardPost, initial: true) { _, request in
+            guard let request else { return }
+            runtime.requestedBoardPost = nil
+            searchText = ""
+            // After the selection of last time has been put back.
+            Task {
+                try? await Task.sleep(for: .milliseconds(60))
+                showPost(request.postUUID, ofThread: request.threadUUID, in: request.boardPath)
+            }
+        }
     }
 
     @ViewBuilder
@@ -837,15 +847,19 @@ struct BoardsView: View {
     }
 
     private func revealSearchResultInBoard(_ result: BoardSearchResult) {
+        commitBoardSearchSelectionIfNeeded()
+        showPost(result.postUUID, ofThread: result.threadUUID, in: result.boardPath)
+    }
+
+    private func showPost(_ postUUID: String?, ofThread threadUUID: String, in boardPath: String) {
         Task {
-            commitBoardSearchSelectionIfNeeded()
             selectedSmartBoardID = nil
 
-            if runtime.board(path: result.boardPath) == nil {
+            if runtime.board(path: boardPath) == nil {
                 await runtime.reloadBoardsAndThreads()
             }
 
-            guard let board = runtime.board(path: result.boardPath) else {
+            guard let board = runtime.board(path: boardPath) else {
                 return
             }
 
@@ -856,15 +870,15 @@ struct BoardsView: View {
                 await runtime.ensureThreadsLoaded(for: board)
             }
 
-            guard let thread = runtime.thread(boardPath: board.path, uuid: result.threadUUID)
-                ?? runtime.thread(uuid: result.threadUUID) else {
+            guard let thread = runtime.thread(boardPath: board.path, uuid: threadUUID)
+                ?? runtime.thread(uuid: threadUUID) else {
                 return
             }
 
             selectedThreadUUID = thread.uuid
             runtime.selectedThreadUUID = thread.uuid
 
-            if let postUUID = result.postUUID {
+            if let postUUID {
                 runtime.pendingBoardPostScrollTarget = PendingBoardPostScrollTarget(
                     threadUUID: thread.uuid,
                     postUUID: postUUID
@@ -873,7 +887,7 @@ struct BoardsView: View {
                 runtime.pendingBoardPostScrollTarget = nil
             }
 
-            if !thread.postsLoaded || result.postUUID != nil {
+            if !thread.postsLoaded || postUUID != nil {
                 try? await runtime.getPosts(forThread: thread)
             }
         }

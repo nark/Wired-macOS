@@ -41,6 +41,11 @@ final class Board: Identifiable, Equatable, Hashable {
         return threadsUnread + childrenUnread
     }
 
+    /// Threads with something new that names the user.
+    var unreadMentionsCount: Int {
+        threads.reduce(0) { $0 + ($1.hasUnreadMention ? 1 : 0) } + (children ?? []).reduce(0) { $0 + $1.unreadMentionsCount }
+    }
+
     var name: String { (path as NSString).lastPathComponent }
     var parentPath: String { (path as NSString).deletingLastPathComponent }
 

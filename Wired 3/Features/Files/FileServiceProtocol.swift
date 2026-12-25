@@ -114,6 +114,7 @@ protocol FileServiceProtocol {
 
     func searchFiles(
         query: String,
+        in folder: String?,
         connection: AsyncConnection
     ) -> AsyncThrowingStream<FileItem, Error>
 }
@@ -475,10 +476,13 @@ final class FileService: FileServiceProtocol {
 
     func searchFiles(
         query: String,
+        in folder: String?,
         connection: AsyncConnection
     ) -> AsyncThrowingStream<FileItem, Error> {
         let message = P7Message(withName: "wired.file.search", spec: spec)
         message.addParameter(field: "wired.file.query", value: query)
+        // Known since 3.5. Earlier servers read the message without it, and search everywhere.
+        if let folder { message.addParameter(field: "wired.file.path", value: folder) }
 
         return AsyncThrowingStream { continuation in
             Task {

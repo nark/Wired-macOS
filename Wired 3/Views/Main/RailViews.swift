@@ -138,6 +138,8 @@ struct ServerLens: View {
     let isSelected: Bool
     let status: LensStatus
     let unread: Int
+    /// Unread messages that name the user.
+    var mentions = 0
     /// Shared by the lenses of a rail: the mark of the selected one glides from lens to lens.
     var selectionNamespace: Namespace.ID?
 
@@ -204,11 +206,24 @@ struct ServerLens: View {
                     .offset(x: -4, y: 4)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if mentions > 0 {
+                Text(verbatim: "@")
+                    .font(.system(size: 11, weight: .heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 19, height: 19)
+                    .background(Circle().fill(Color.mention))
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .offset(x: -3, y: 1)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
         .animation(.snappy(duration: 0.2), value: unread)
+        .animation(.snappy(duration: 0.2), value: mentions)
         .contentShape(Circle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
-        .accessibilityValue(unread > 0 ? Text("\(unread) unread") : Text(""))
+        .accessibilityValue(unread == 0 ? Text("") : mentions > 0 ? Text("\(unread) unread, \(mentions) mentions") : Text("\(unread) unread"))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -402,6 +417,7 @@ struct SectionRow: View {
     let title: LocalizedStringKey
     let systemImage: String
     var badge: Int = 0
+    var mentions: Int = 0
     let isSelected: Bool
     let action: () -> Void
 
@@ -413,6 +429,7 @@ struct SectionRow: View {
                 Text(title)
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                MentionBadge(count: mentions, isMarkOnly: true)
                 UnreadCountBadge(count: badge)
             }
             .padding(.horizontal, 10)

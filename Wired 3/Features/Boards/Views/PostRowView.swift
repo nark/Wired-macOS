@@ -39,6 +39,8 @@ struct PostRowView: View {
     let post: BoardPost
     let highlightQuery: String?
     let availableContentWidth: CGFloat
+    /// Set off where the post names the user.
+    var mentionedNick: String?
     let canReply: Bool
     let canEdit: Bool
     let canDelete: Bool
@@ -70,6 +72,10 @@ struct PostRowView: View {
     }
 
     private func renderedText(for text: String) -> AttributedString {
+        plainRenderedText(for: text).markingMentions(of: post.isOwn ? nil : mentionedNick)
+    }
+
+    private func plainRenderedText(for text: String) -> AttributedString {
         text.renderingBoardAttachmentReferences().attributedWithMarkdownAndDetectedLinks(
             linkColor: .blue,
             highlightQuery: highlightQuery

@@ -317,8 +317,19 @@ struct ChatMessagesView: View {
             // Laid out from its end: the top never shows, nor asks for older messages.
             .startsAtItsEnd()
             .overlay(alignment: .bottom) {
-                GoToEndButton(end: end, unseenCount: $unseenCount)
-                    .padding(.bottom, bottomOverlayInset + 6)
+                HStack(spacing: 8) {
+                    NextMentionButton(count: chat.mentionsToSee.count) {
+                        if let next = chat.mentionsToSee.first { show(next, with: proxy) }
+                    }
+                    GoToEndButton(end: end, unseenCount: $unseenCount)
+                }
+                .animation(.snappy(duration: 0.2), value: chat.mentionsToSee.isEmpty)
+                .padding(.bottom, bottomOverlayInset + 6)
+            }
+            .onChange(of: chat.messageToShow, initial: true) { _, id in
+                guard let id else { return }
+                chat.messageToShow = nil
+                show(id, with: proxy)
             }
             .chatQuickLookSpaceMonitor(isEnabled: selectedImageSource != nil) {
                 openSelectedImageQuickLook()
@@ -556,6 +567,23 @@ struct ChatMessagesView: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
     }
+
+#if os(macOS)
+    /// Brings a message of this chat to the middle of the list, and stays there.
+    @MainActor
+    private func show(_ id: UUID, with proxy: ScrollViewProxy) {
+        guard let index = chat.messages.lastIndex(where: { $0.id == id }) else { return chat.hasSeenMention(id) }
+        displayedMessageCount = max(displayedMessageCount, chat.messages.count - index + 20)
+        Task { @MainActor in
+            // The list may only have just appeared, and goes to its end by itself.
+            try? await Task.sleep(for: .milliseconds(150))
+            end.letGo()
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("message-\(id.uuidString)", anchor: .center) }
+            try? await Task.sleep(for: .milliseconds(400))
+            chat.hasSeenMention(id)
+        }
+    }
+#endif
 
     @MainActor
     private func loadMoreMessages(with proxy: ScrollViewProxy) {

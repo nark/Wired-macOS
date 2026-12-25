@@ -28,6 +28,20 @@ final class Chat: Identifiable {
 
     var unreadMessagesCount: Int = 0
     var unreadReactionCount: Int = 0
+    /// Among the unread messages, those that name the user.
+    var unreadMentionsCount: Int = 0
+    /// Messages that name the user and have not been on screen yet, the oldest first.
+    private(set) var mentionsToSee: [UUID] = []
+    /// Asked for by a notification.
+    var messageToShow: UUID?
+
+    func addMentionToSee(_ message: ChatEvent) {
+        mentionsToSee = (mentionsToSee + [message.id]).suffix(99)
+    }
+
+    func hasSeenMention(_ id: UUID) {
+        if mentionsToSee.contains(id) { mentionsToSee.removeAll { $0 == id } }
+    }
 
     var totalUnreadCount: Int {
         unreadMessagesCount + unreadReactionCount

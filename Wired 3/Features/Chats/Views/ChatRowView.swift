@@ -40,6 +40,7 @@ struct ChatRowView: View {
 
             Spacer()
 
+            MentionBadge(count: chat.unreadMentionsCount)
             UnreadCountBadge(count: chat.totalUnreadCount)
         }
         .contentShape(Rectangle())

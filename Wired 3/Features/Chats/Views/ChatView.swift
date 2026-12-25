@@ -77,6 +77,7 @@ struct ChatView: View {
             placeholder: chatDraftAttachments.isEmpty ? "Chat here…" : "Add a message or press Return to send…",
             isEnabled: true,
             allowsEmptySubmit: !chatDraftAttachments.isEmpty,
+            nicks: { runtime.nicksToComplete(in: chat) },
             onSend: { text in
                 let files = runtime.takeChatDraftAttachments(for: chat.id)
                 await runtime.setChatTyping(chatID: chat.id, isTyping: false)
@@ -400,6 +401,8 @@ struct ConversationComposer: View {
     let placeholder: String
     let isEnabled: Bool
     var allowsEmptySubmit: Bool = false
+    /// Whose nicknames may complete what is typed.
+    var nicks: () -> [String] = { [] }
     let onSend: (String) async -> Void
     var onTextChanged: ((String) -> Void)?
     var onDisappear: (() -> Void)?
@@ -411,6 +414,9 @@ struct ConversationComposer: View {
     @State private var inputHeight: CGFloat = 28
     @State private var commandSuggestions: [ChatCommand] = []
     @State private var selectedSuggestionIndex: Int = 0
+#if os(macOS)
+    @State private var nickCompleter = NickCompleter()
+#endif
 
     @AppStorage("SubstituteEmoji") private var substituteEmoji: Bool = true
     @AppStorageCodable(key: "EmojiSubstitutions", defaultValue: [
@@ -442,6 +448,12 @@ struct ConversationComposer: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
+                if nickCompleter.completion != nil {
+                    NickSuggestionsView(completer: nickCompleter)
+                        .padding(.horizontal, 5)
+                        .padding(.bottom, 2)
+                }
+
                 HStack(alignment: .bottom, spacing: 2) {
                     ZStack(alignment: .leading) {
                         ChatInputField(
@@ -470,7 +482,9 @@ struct ConversationComposer: View {
                             onSuggestionDismiss: {
                                 commandSuggestions = []
                             },
-                            hasSuggestions: !commandSuggestions.isEmpty
+                            hasSuggestions: !commandSuggestions.isEmpty,
+                            nickCompleter: nickCompleter,
+                            nicks: nicks
                         )
 
                         if text.isEmpty {
@@ -836,6 +850,8 @@ private struct ChatInputField: NSViewRepresentable {
     var onSuggestionSelect: (() -> Void)?
     var onSuggestionDismiss: (() -> Void)?
     var hasSuggestions: Bool = false
+    var nickCompleter: NickCompleter?
+    var nicks: () -> [String] = { [] }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -882,6 +898,8 @@ private struct ChatInputField: NSViewRepresentable {
         textView.string = text
         textView.delegate = context.coordinator
         context.coordinator.textView = textView
+        context.coordinator.nickCompleter = nickCompleter
+        nickCompleter?.textView = textView
         context.coordinator.isEnabled = isEnabled
         scrollView.focusTarget = textView
 
@@ -903,12 +921,15 @@ private struct ChatInputField: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
         context.coordinator.textBinding = $text
+        nickCompleter?.nicks = nicks
         guard let textView = context.coordinator.textView else { return }
         if let container = textView.textContainer {
             container.containerSize = NSSize(width: max(nsView.contentSize.width, 1), height: CGFloat.greatestFiniteMagnitude)
         }
         if textView.string != text {
             textView.string = text
+            // Sent, or brought back from what was sent: nobody is typing.
+            nickCompleter?.dismiss()
             // History navigation can change text in one state update; force layout on next runloop too.
             DispatchQueue.main.async {
                 context.coordinator.recomputeHeight()
@@ -955,6 +976,7 @@ private struct ChatInputField: NSViewRepresentable {
         var hasSuggestions: Bool = false
         var isEnabled: Bool = true
         weak var textView: NSTextView?
+        weak var nickCompleter: NickCompleter?
         private let minimumLineCount: CGFloat = 1
         private let maximumLineCount: CGFloat = 5
         private let minimumHeight: CGFloat = 28
@@ -976,6 +998,16 @@ private struct ChatInputField: NSViewRepresentable {
             textBinding.wrappedValue = textView.string
             applyTypingStyle()
             recomputeHeight()
+            nickCompleter?.update()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            // Going elsewhere closes the list; typing opens it.
+            if nickCompleter?.completion != nil { nickCompleter?.update() }
+        }
+
+        func textDidEndEditing(_ notification: Notification) {
+            nickCompleter?.dismiss()
         }
 
         func textDidBeginEditing(_ notification: Notification) {
@@ -1018,6 +1050,7 @@ private struct ChatInputField: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            if !hasSuggestions, nickCompleter?.handles(commandSelector) == true { return true }
             guard let event = NSApp.currentEvent else { return false }
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
 

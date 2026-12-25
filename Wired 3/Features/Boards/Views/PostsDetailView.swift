@@ -257,6 +257,7 @@ struct PostsDetailView: View {
                 post: post,
                 highlightQuery: highlightQuery,
                 availableContentWidth: availableContentWidth,
+                mentionedNick: runtime.currentNick,
                 canReply: canReplyToThread,
                 canEdit: canEditPost(post),
                 canDelete: canDeletePost(post),

@@ -485,6 +485,8 @@ final class ConnectionRuntime: Identifiable {
     var boardsLoaded: Bool = false
     var selectedBoardPath: String?
     var selectedThreadUUID: String?
+    /// A post asked for from outside the boards, by a notification.
+    var requestedBoardPost: BoardPostRequest?
     var selectedSmartBoardID: String?
     var boardSearchResults: [BoardSearchResult] = []
     var isSearchingBoards: Bool = false
@@ -955,6 +957,7 @@ final class ConnectionRuntime: Identifiable {
 
     func refreshThreadUnreadState(for thread: BoardThread, updateBadge: Bool = true) {
         thread.isUnreadThread = isThreadUnread(thread)
+        if !thread.isUnreadThread { thread.hasUnreadMention = false }
 
         var unreadCount = 0
         for post in thread.posts {
@@ -3486,6 +3489,7 @@ final class ConnectionRuntime: Identifiable {
     public func resetUnreads(_ chat: Chat) {
         chat.unreadMessagesCount = 0
         chat.unreadReactionCount = 0
+        chat.unreadMentionsCount = 0
         connectionController.updateNotificationsBadge()
     }
 

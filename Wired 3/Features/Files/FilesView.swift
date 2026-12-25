@@ -1015,34 +1015,7 @@ struct FilesView: View {
 #endif
 
             if filesViewModel.isSearchMode {
-                HStack(spacing: 6) {
-                    if filesViewModel.isSearching {
-                        ProgressView()
-                            .scaleEffect(0.7)
-                            .frame(width: 14, height: 14)
-                        Text("Searching…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Image(systemName: "magnifyingglass")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        let count = filesViewModel.columns.first?.items.count ?? 0
-                        Group {
-                            if count == 1 {
-                                Text("1 result for \"\(filesViewModel.searchText)\"")
-                            } else {
-                                Text("\(count) results for \"\(filesViewModel.searchText)\"")
-                            }
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
-                .background(.bar)
+                FileSearchBar(files: filesViewModel) { triggerSearch() }
 
                 Divider()
             }
@@ -1279,4 +1252,64 @@ struct FilesView: View {
         }
     }
 
+}
+
+/// Where the search looks and what it found, above the results.
+struct FileSearchBar: View {
+    @ObservedObject var files: FilesViewModel
+    let onScopeChange: () -> Void
+
+    private var folderName: String? {
+        files.searchFolder.map { path in
+            let name = (path as NSString).lastPathComponent
+            return name.count > 28 ? "\(name.prefix(14))…\(name.suffix(12))" : name
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if let folderName {
+                Picker(selection: $files.searchesFolderOnly) {
+                    Text("Whole Server").tag(false)
+                    Text("“\(folderName)”").tag(true)
+                } label: {
+                    Text("Search:")
+                }
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .fixedSize()
+                .help(files.searchFolder ?? "")
+                .onChange(of: files.searchesFolderOnly) { onScopeChange() }
+            }
+
+            Group {
+                if files.isSearching {
+                    ProgressView().controlSize(.small).scaleEffect(0.8).frame(width: 14, height: 14)
+                    Text("Searching…")
+                } else {
+                    let count = files.columns.first?.items.count ?? 0
+                    if count == 1 {
+                        Text("1 result for \"\(files.searchText)\"")
+                    } else {
+                        Text("\(count) results for \"\(files.searchText)\"")
+                    }
+                    if let limit = files.searchLimit {
+                        Label("Incomplete: 1,000 results at most", systemImage: "exclamationmark.circle")
+                            .help(limit == .reached
+                                  ? "The server gives 1,000 at most: say more, or choose a folder."
+                                  : "This server searches everywhere and gives 1,000 results at most: some of this folder may be missing.")
+                    }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(.bar)
+    }
 }

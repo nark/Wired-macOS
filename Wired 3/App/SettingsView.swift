@@ -342,6 +342,12 @@ struct ChatHighlightRule: Identifiable, Codable, Equatable {
     var keyword: String
     var color: CodableColor
 
+    static let storageKey = "ChatHighlightRules"
+
+    static func stored(in defaults: UserDefaults = .standard) -> [ChatHighlightRule] {
+        defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode([ChatHighlightRule].self, from: $0) } ?? []
+    }
+
     init(id: UUID = UUID(), keyword: String, color: CodableColor) {
         self.id = id
         self.keyword = keyword
@@ -882,7 +888,7 @@ struct EventsSettingsView: View {
                                     Image(systemName: eventSymbol(for: tag))
                                         .frame(width: 14, alignment: .center)
                                         .foregroundStyle(.secondary)
-                                    Text(tag.title)
+                                    Text(LocalizedStringKey(tag.title))
                                 }
                                 .padding(.leading, 14)
                             } else {
@@ -989,7 +995,7 @@ struct EventsSettingsView: View {
         let connection: [WiredEventTag] = [.serverConnected, .serverDisconnected, .error]
         let activity: [WiredEventTag] = [
             .userJoined, .userChangedNick, .userChangedStatus, .userLeft,
-            .chatReceived, .chatSent, .chatReactionReceived, .highlightedChatReceived, .chatInvitationReceived,
+            .mentioned, .mentionedOnBoard, .chatReceived, .chatSent, .chatReactionReceived, .highlightedChatReceived, .chatInvitationReceived,
             .messageReceived, .broadcastReceived, .boardPostAdded, .boardReactionReceived
         ]
         let transfers: [WiredEventTag] = [.transferStarted, .transferFinished]
@@ -1006,7 +1012,7 @@ struct EventsSettingsView: View {
 
     private func supportsPostInChat(tag: WiredEventTag) -> Bool {
         switch tag {
-        case .userJoined, .userChangedNick, .userChangedStatus, .userLeft:
+        case .userJoined, .userChangedNick, .userChangedStatus, .userLeft, .mentioned, .mentionedOnBoard:
             return true
         default:
             return false
@@ -1090,7 +1096,8 @@ struct EventsSettingsView: View {
         case .chatReceived: return "message"
         case .chatSent: return "paperplane"
         case .chatReactionReceived: return "face.smiling"
-        case .highlightedChatReceived: return "text.bubble"
+        case .highlightedChatReceived: return "highlighter"
+        case .mentioned, .mentionedOnBoard: return "at"
         case .chatInvitationReceived: return "person.2.badge.plus"
         case .messageReceived: return "envelope.badge"
         case .broadcastReceived: return "megaphone"
@@ -1108,5 +1115,17 @@ struct EventsSettingsView: View {
         sound.volume = Float(max(0.0, min(eventsVolume, 1.0)))
         sound.play()
 #endif
+    }
+}
+
+extension [ChatHighlightRule] {
+    /// The rule that colours this text, if any: what is coloured and what is told of are the same.
+    func first(matching text: String) -> ChatHighlightRule? {
+        guard !isEmpty else { return nil }
+        let text = text.lowercased()
+        return first { rule in
+            let keyword = rule.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return !keyword.isEmpty && text.contains(keyword)
+        }
     }
 }

@@ -30,6 +30,7 @@ final class AppTerminationDelegate: NSObject, NSApplicationDelegate {
         if let fileMenu = NSApp.mainMenu?.item(withTitle: "File") {
             fileMenu.title = "Connection"
         }
+        NotificationRouter.shared.start()
     }
 
     func applicationShouldSaveApplicationState(_ sender: NSApplication) -> Bool {
@@ -1150,6 +1151,7 @@ private struct AppRootView: View {
 #if os(macOS)
                 appTerminationDelegate.transferManager = transfers
                 appTerminationDelegate.connectionController = connectionController
+                NotificationRouter.shared.controller = connectionController
 #endif
 
                 UNUserNotificationCenter.current().requestAuthorization(
