@@ -397,6 +397,12 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
     private var receivedData = Data()
     private var expectedContentLength: Int64 = NSURLSessionTransferSizeUnknown
     private var didStart = false
+    /// Asked for by a click: shown as such, and carried on when the list moves the picture out of sight.
+    private(set) var isAskedByClick = false
+    /// What was asked for by a click since the launch: a view made again goes on, without another click.
+    private static var asked: Set<URL> = []
+
+    static func wasAsked(_ url: URL) -> Bool { asked.contains(url) }
 
     init(url: URL) {
         self.url = url
@@ -429,8 +435,27 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         }
     }
 
+    /// A click. It shows at once, before anything is read or sent, and also tries again what failed.
+    func ask() {
+        switch phase {
+        case .waiting, .failure: break
+        case .idle, .loading, .success: return
+        }
+        isAskedByClick = true
+        Self.asked.insert(url)
+        phase = .loading(progress: nil)
+        didStart = false
+        load(isAsked: true)
+    }
+
+    private func fail() {
+        Self.asked.remove(url)
+        phase = .failure
+    }
+
     /// Gone from the screen before the end: it is not a failure, and can be asked for again.
     func cancel() {
+        guard !isAskedByClick else { return }
         dataTask?.cancel()
         dataTask = nil
         session?.invalidateAndCancel()
@@ -466,12 +491,12 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         guard session === self.session else { return .cancel }
         if let mimeType = response.mimeType?.lowercased(),
            !mimeType.hasPrefix("image/") {
-            phase = .failure
+            fail()
             return .cancel
         }
 
         guard response.expectedContentLength <= Int64(WebPictures.largestSize) else {
-            phase = .failure
+            fail()
             return .cancel
         }
 
@@ -483,7 +508,7 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard session === self.session else { return }
         guard receivedData.count + data.count <= WebPictures.largestSize else {
-            phase = .failure
+            fail()
             dataTask.cancel()
             return
         }
@@ -500,13 +525,13 @@ final class ChatRemoteImageLoader: NSObject, ObservableObject, @preconcurrency U
         }
 
         guard error == nil else {
-            phase = .failure
+            fail()
             return
         }
 
         guard !receivedData.isEmpty,
               let image = AppImageCodec.platformImage(from: receivedData) else {
-            phase = .failure
+            fail()
             return
         }
 
@@ -574,7 +599,8 @@ struct ChatRemoteImageBubbleView: View {
         isSelected: Bool = false,
         onSelect: (() -> Void)? = nil,
         onOpenQuickLook: (() -> Void)? = nil,
-        chatEvent: ChatEvent? = nil
+        chatEvent: ChatEvent? = nil,
+        loader: ChatRemoteImageLoader? = nil
     ) {
         self.url = url
         self.isFromYou = isFromYou
@@ -585,7 +611,7 @@ struct ChatRemoteImageBubbleView: View {
         self.onSelect = onSelect
         self.onOpenQuickLook = onOpenQuickLook
         self.chatEvent = chatEvent
-        _loader = StateObject(wrappedValue: ChatRemoteImageLoader(url: url))
+        _loader = StateObject(wrappedValue: loader ?? ChatRemoteImageLoader(url: url))
     }
 
     private func resolvedSize(for image: PlatformImage) -> CGSize {
@@ -605,7 +631,8 @@ struct ChatRemoteImageBubbleView: View {
         if case .success(let image) = loader.phase {
             return resolvedSize(for: image)
         }
-        if case .waiting = loader.phase { return CGSize(width: min(maxBubbleWidth, 260), height: 64) }
+        // The same size from the click to the picture: nothing moves under the pointer.
+        if isCompact { return CGSize(width: min(maxBubbleWidth, 260), height: 64) }
         return placeholderSize
     }
 
@@ -632,15 +659,15 @@ struct ChatRemoteImageBubbleView: View {
             }
         }
         .onTapGesture {
-            if isWaiting { loader.load(isAsked: true) } else { onSelect?() }
+            if !isCompact { onSelect?() }
         }
         .onTapGesture(count: 2) {
-            guard !isWaiting else { return }
+            guard !isCompact else { return }
             onSelect?()
             onOpenQuickLook?()
         }
         .onAppear {
-            loader.load(isAsked: WebPictures.loadsByItself(url, alwaysShows: alwaysShows))
+            loader.load(isAsked: ChatRemoteImageLoader.wasAsked(url) || WebPictures.loadsByItself(url, alwaysShows: alwaysShows))
         }
         .onChange(of: alwaysShows) { _, alwaysShows in
             if isWaiting, WebPictures.loadsByItself(url, alwaysShows: alwaysShows) { loader.load(isAsked: true) }
@@ -655,29 +682,63 @@ struct ChatRemoteImageBubbleView: View {
         return false
     }
 
-    /// The link, whole in its tooltip, and what a click does.
-    private var waitingOverlay: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "photo")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Show Picture")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(Color.accentColor)
-                Text(url.host ?? url.absoluteString)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 0)
+    /// A button in place of the picture: to be asked for, on its way after a click, or failed.
+    private var isCompact: Bool {
+        switch loader.phase {
+        case .waiting, .failure: true
+        case .loading: loader.isAskedByClick
+        case .idle, .success: false
         }
-        .padding(.horizontal, 16)
+    }
+
+    /// The link, whole in its tooltip, and what a click does. A real button: a tap gesture lost the
+    /// clicks that lasted or moved a little, to those around it.
+    private var askButton: some View {
+        Button { loader.ask() } label: {
+            HStack(spacing: 10) {
+                Group {
+                    switch loader.phase {
+                    case .loading: ProgressView().controlSize(.small)
+                    case .failure: Image(systemName: "photo.badge.exclamationmark").font(.title3)
+                    default: Image(systemName: "photo").font(.title3)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    askTitle
+                    Text(url.host ?? url.absoluteString)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AskButtonStyle())
         .help(url.absoluteString)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { loader.load(isAsked: true) }
+    }
+
+    @ViewBuilder
+    private var askTitle: some View {
+        switch loader.phase {
+        case .loading:
+            Text("Loading Picture…").font(.callout.weight(.medium)).foregroundStyle(.secondary)
+        case .failure:
+            Text("Picture Not Loaded. Try Again").font(.callout.weight(.medium)).foregroundStyle(Color.accentColor).lineLimit(1).minimumScaleFactor(0.8)
+        default:
+            Text("Show Picture").font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
+        }
+    }
+
+    private struct AskButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.background(Color.primary.opacity(configuration.isPressed ? 0.12 : 0))
+        }
     }
 
     private var canAddReaction: Bool {
@@ -736,15 +797,12 @@ struct ChatRemoteImageBubbleView: View {
                 endPoint: .bottomTrailing
             )
 
-            switch loader.phase {
-            case .idle, .loading:
-                loadingOverlay
-            case .waiting:
-                waitingOverlay
-            case .success(let image):
+            if case .success(let image) = loader.phase {
                 imageView(image)
-            case .failure:
-                failureOverlay
+            } else if isCompact {
+                askButton
+            } else {
+                loadingOverlay
             }
         }
         .frame(width: currentSize.width, height: currentSize.height)
@@ -809,24 +867,6 @@ struct ChatRemoteImageBubbleView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-    }
-
-    private var failureOverlay: some View {
-        ZStack {
-            Rectangle()
-                .fill(Color.secondary.opacity(0.08))
-
-            VStack(spacing: 8) {
-                Image(systemName: "photo.badge.exclamationmark")
-                    .font(.title3)
-                Text(url.lastPathComponent.isEmpty ? (url.host ?? "Image") : url.lastPathComponent)
-                    .font(.caption)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-            .foregroundStyle(.secondary)
-            .padding(16)
         }
     }
 }

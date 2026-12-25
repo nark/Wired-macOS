@@ -20,7 +20,8 @@ private final class CountingSite: @unchecked Sendable {
     private var heard: [String] = []
     let picture: Data
 
-    init() throws {
+    /// Answers after `delay` seconds, and refuses the first `refusals` requests.
+    init(delay: TimeInterval = 0, refusals: Int = 0) throws {
         let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 40, pixelsHigh: 30, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                       isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         picture = bitmap.representation(using: .png, properties: [:])!
@@ -31,9 +32,15 @@ private final class CountingSite: @unchecked Sendable {
             guard let self else { return }
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 8_192) { data, _, _, _ in
-                self.lock.withLock { self.heard.append(String(decoding: data ?? Data(), as: UTF8.self)) }
+                let count = self.lock.withLock { self.heard.append(String(decoding: data ?? Data(), as: UTF8.self)); return self.heard.count }
+                if count <= refusals {
+                    let refusal = "HTTP/1.1 503 Busy\r\nContent-Type: text/plain\r\nContent-Length: 4\r\nConnection: close\r\n\r\nBusy"
+                    return connection.send(content: Data(refusal.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                }
                 let head = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nSet-Cookie: who=you\r\nContent-Length: \(self.picture.count)\r\nConnection: close\r\n\r\n"
-                connection.send(content: Data(head.utf8) + self.picture, completion: .contentProcessed { _ in connection.cancel() })
+                DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                    connection.send(content: Data(head.utf8) + self.picture, completion: .contentProcessed { _ in connection.cancel() })
+                }
             }
         }
         listener.start(queue: .global())
@@ -62,6 +69,69 @@ struct WebPicturesTests {
 
     private func wait(_ window: NSWindow) async throws {
         for _ in 0..<20 { try await Task.sleep(for: .milliseconds(50)); window.layoutIfNeeded() }
+    }
+
+    /// The picture last in a list that stays at its end, as in a chat.
+    private func showInAChat(_ url: URL, _ loader: ChatRemoteImageLoader? = nil) -> NSWindow {
+        let runtime = ConnectionRuntime(id: UUID(), connectionController: ConnectionController(socketClient: SocketClient()))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(0..<40, id: \.self) { Text(verbatim: "Line \($0)").frame(height: 20) }
+                ChatRemoteImageBubbleView(url: url, isFromYou: false, showsTail: true, loader: loader)
+            }
+        }.defaultScrollAnchor(.bottom).environment(runtime))
+        window.layoutIfNeeded()
+        return window
+    }
+
+    private func isKept(_ url: URL, _ window: NSWindow) async throws -> Bool {
+        for _ in 0..<80 {
+            if await ChatRemoteImageCache.shared.data(for: url) != nil { return true }
+            try await Task.sleep(for: .milliseconds(50))
+            window.layoutIfNeeded()
+        }
+        return false
+    }
+
+    /// Several clicks were needed: nothing said that the first one had been heard.
+    @Test
+    func aClickShowsAtOnceAndIsEnoughWhenTheSiteIsSlow() async throws {
+        let site = try CountingSite(delay: 1)
+        defer { site.stop() }
+        let url = try await site.url("slow")
+        let loader = ChatRemoteImageLoader(url: url)
+        let window = showInAChat(url, loader)
+        defer { window.close() }
+        try await wait(window)
+        loader.ask()
+        guard case .loading = loader.phase else { Issue.record("\(loader.phase)"); return }
+        // Clicked again, or moved out of sight by the list, it goes on.
+        loader.ask()
+        loader.cancel()
+        #expect(try await isKept(url, window))
+        #expect(site.requests.count == 1)
+    }
+
+    /// Nothing could be done any more once a picture had failed.
+    @Test
+    func aPictureThatFailedCanBeAskedForAgain() async throws {
+        let site = try CountingSite(refusals: 1)
+        defer { site.stop() }
+        let url = try await site.url("refused")
+        let loader = ChatRemoteImageLoader(url: url)
+        let window = showInAChat(url, loader)
+        defer { window.close() }
+        try await wait(window)
+        loader.ask()
+        try await wait(window)
+        guard case .failure = loader.phase else { Issue.record("\(loader.phase)"); return }
+        // It does not ask again by itself.
+        #expect(!ChatRemoteImageLoader.wasAsked(url) && site.requests.count == 1)
+        loader.ask()
+        #expect(try await isKept(url, window))
+        #expect(site.requests.count == 2)
     }
 
     @Test

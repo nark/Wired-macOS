@@ -839,6 +839,8 @@
 "Go to the latest message" = "Go to the latest message";
 "A file" = "A file";
 "Show Picture" = "Show Picture";
+"Loading Picture…" = "Loading Picture…";
+"Picture Not Loaded. Try Again" = "Picture Not Loaded. Try Again";
 "Pictures" = "Pictures";
 "Always show pictures behind web links" = "Always show pictures behind web links";
 "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server.";

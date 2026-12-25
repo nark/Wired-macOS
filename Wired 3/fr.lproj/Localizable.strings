@@ -844,6 +844,8 @@
 "Go to the latest message" = "Aller au dernier message";
 "A file" = "Un fichier";
 "Show Picture" = "Afficher l’image";
+"Loading Picture…" = "Chargement de l’image…";
+"Picture Not Loaded. Try Again" = "Image non chargée. Réessayer";
 "Pictures" = "Images";
 "Always show pictures behind web links" = "Toujours afficher les images des liens web";
 "The site that holds a picture learns that you look at it, when, and from which address. Off, a click shows a picture. Files attached to messages are not concerned: they are on the server." = "Le site qui héberge une image apprend que vous la regardez, quand, et depuis quelle adresse. Si ce réglage est désactivé, un clic affiche l’image. Les fichiers joints aux messages ne sont pas concernés : ils sont sur le serveur.";
