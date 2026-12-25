@@ -125,5 +125,8 @@
     "keychainaccess": "named by the project, linked by nothing",
     "preferences": "named by the project, linked by nothing",
     "reachability.swift": "named by the project, linked by nothing"
+  },
+  "vendored_not_shipped": {
+    "WiredSwift/Vendor/Zlib": "used by the library on Windows only"
   }
 }
