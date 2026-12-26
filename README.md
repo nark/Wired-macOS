@@ -335,4 +335,4 @@ If you contribute to the macOS client, good areas to test include:
 
 ## License
 
-This project is distributed under the BSD license. See [LICENSE](LICENSE).
+This project is distributed under the BSD 2-Clause license, free for personal and commercial use. See [LICENSE](LICENSE).
