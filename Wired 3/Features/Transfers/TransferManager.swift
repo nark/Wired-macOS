@@ -104,7 +104,7 @@ final class TransferManager: ObservableObject {
                 // Never restore live connections.
                 t.connection = nil
                 t.transferConnection = nil
-                t.speedCalculator = SpeedCalculator()
+                t.speedCalculator = SpeedCalculator(length: Transfer.speedSamples)
             }
 
             persist()

@@ -120,7 +120,7 @@ actor TransferWorker {
                 NSLog("[WiredTransfer] %@, resuming", Self.describe(lost))
                 await MainActor.run { self.transfer.transferConnection }?.disconnect()
                 await mutate {
-                    $0.state = .waiting
+                    $0.advance(to: .waiting)
                     $0.speed = 0
                 }
                 let end = ContinuousClock.now + Self.retryDelays[attempt]
@@ -265,7 +265,7 @@ actor TransferWorker {
             throw WiredError(withTitle: "Download Error", message: "Missing local path")
         }
 
-        await mutate { $0.state = .listing }
+        await mutate { $0.advance(to: .listing) }
         await mutate { $0.totalFiles = 0 }
         await mutate { $0.transferredFiles = 0 }
         await mutate { $0.createdDirectories = 0 }
@@ -306,7 +306,7 @@ actor TransferWorker {
         await mutate { $0.size = files.reduce(0) { $0 + $1.size } }
 
         // Create directories
-        await mutate { $0.state = .creatingDirectories }
+        await mutate { $0.advance(to: .creatingDirectories) }
         for dir in directories.sorted() {
             if let term = await terminationReason() { throw term }
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true, attributes: nil)
@@ -347,7 +347,7 @@ actor TransferWorker {
         // Read the root folder Finder label upfront.
         let rootFinderLabel = readFinderLabel(atPath: localRoot)
 
-        await mutate { $0.state = .listing }
+        await mutate { $0.advance(to: .listing) }
         await mutate { $0.totalFiles = 0 }
         await mutate { $0.transferredFiles = 0 }
         await mutate { $0.createdDirectories = 0 }
@@ -362,7 +362,7 @@ actor TransferWorker {
         await mutate { $0.size = enumeration.files.reduce(0) { $0 + $1.size } }
 
         // Create remote directories (including the folder itself)
-        await mutate { $0.state = .creatingDirectories }
+        await mutate { $0.advance(to: .creatingDirectories) }
         for dirRemotePath in enumeration.directories {
             if let term = await terminationReason() { throw term }
             try await uploadDirectory(remotePath: dirRemotePath, connection: control)
@@ -488,7 +488,7 @@ actor TransferWorker {
         await resetProgress(resumedAt: dataOffset + rsrcOffset)
 
         // Send download request
-        await mutate { $0.state = .waiting }
+        await mutate { $0.advance(to: .waiting) }
         if !tconn.send(message: downloadFileMessage(remotePath: remotePath, dataOffset: UInt64(clamping: dataOffset), rsrcOffset: UInt64(clamping: rsrcOffset))) {
             throw ConnectionLost(reason: "cannot send download request")
         }
@@ -496,7 +496,7 @@ actor TransferWorker {
         let runMessage = try await waitForMessage(on: tconn, untilReceivingMessageName: "wired.transfer.download")
 
         // Now we're effectively running.
-        await mutate { $0.state = .running }
+        await mutate { $0.advance(to: .running) }
 
         var data = true
         let announcedDataLength: UInt64 = runMessage.uint64(forField: "wired.transfer.data") ?? 0
@@ -747,7 +747,7 @@ actor TransferWorker {
         transfer.speedCalculator.add(bytes: 0, time: 0)
         await mutate { $0.speed = 0 }
 
-        await mutate { $0.state = .waiting }
+        await mutate { $0.advance(to: .waiting) }
 
         // Send upload_file
         if !tconn.send(message: uploadFileMessage(
@@ -768,7 +768,7 @@ actor TransferWorker {
         }
         awaitsConfirmation = false
 
-        await mutate { $0.state = .running }
+        await mutate { $0.advance(to: .running) }
 
         let dataOffset = ready.uint64(forField: "wired.transfer.data_offset") ?? 0
 
@@ -881,6 +881,8 @@ actor TransferWorker {
         if let term = await terminationReason() { throw term }
 
         // The server only answers once the file is complete on its disk, or reports an error.
+        // When it limits uploads, it may still have some to read: nothing leaves this Mac any more.
+        await mutate { $0.speed = 0 }
         awaitsConfirmation = true
         guard tconn.send(message: P7Message(withName: "wired.send_ping", spec: spec)) else {
             throw ConnectionLost(reason: "upload not confirmed")
@@ -932,13 +934,8 @@ actor TransferWorker {
 
             if message.name == "wired.transfer.queue" {
                 let position = Int(message.uint32(forField: "wired.transfer.queue_position") ?? 0)
-                await mutate { $0.queuePosition = position }
-                if position > 0 {
-                    await mutate { $0.state = .queued }
-                } else if await readState() == .queued {
-                    // slot acquired
-                    await mutate { $0.state = .waiting }
-                }
+                // At zero, the place is ours and the transfer is about to start.
+                await mutate { $0.advance(to: position > 0 ? .queued : .waiting, queuePosition: position) }
                 continue
             }
 

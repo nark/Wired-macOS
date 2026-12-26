@@ -70,7 +70,10 @@ public final class Transfer {
     @Transient var file: FileItem?
     /// For folder transfers, the worker updates this to point to the currently processed local file.
     @Transient var currentLocalFilePath: String?
-    @Transient var speedCalculator: SpeedCalculator = SpeedCalculator()
+    @Transient var speedCalculator: SpeedCalculator = SpeedCalculator(length: Transfer.speedSamples)
+
+    /// A sample is taken every third of a second: the speed shown is that of the last five seconds.
+    static let speedSamples = 15
 
     init(name: String, type: TransferType, connection: AsyncConnection? = nil) {
         self.id = UUID()
@@ -94,6 +97,14 @@ public final class Transfer {
     public func isStopped() -> Bool {
         return (state == .paused || state == .stopped ||
                 state == .disconnected || state == .finished)
+    }
+
+    /// What the worker does next. It does not undo a pause or a stop asked for meanwhile: messages of the
+    /// server, such as a new position in its queue, may still arrive after it.
+    func advance(to next: TransferState, queuePosition position: Int = 0) {
+        guard isWorking() else { return }
+        state = next
+        queuePosition = position
     }
 
     public func transferStatus() -> String {
