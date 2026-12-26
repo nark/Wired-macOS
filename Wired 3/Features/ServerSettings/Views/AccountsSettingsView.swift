@@ -1441,6 +1441,25 @@ private struct AccountPermissionsForm: View {
                                         .labelsHidden()
                                         .pickerStyle(.menu)
                                         .frame(width: 150, alignment: .trailing)
+                                    } else if SpeedLimit.isSpeedLimit(key) {
+                                        TextField(
+                                            "",
+                                            value: Binding(
+                                                get: { SpeedLimit(bytesPerSecond: editor.privilegesUInt32[key] ?? 0).kilobytesPerSecond },
+                                                set: { newValue in
+                                                    var limit = SpeedLimit(bytesPerSecond: editor.privilegesUInt32[key] ?? 0)
+                                                    limit.kilobytesPerSecond = newValue
+                                                    onSetUInt32(key, limit.bytesPerSecond)
+                                                }
+                                            ),
+                                            format: .number
+                                        )
+                                        .frame(width: 90)
+                                        .multilineTextAlignment(.trailing)
+                                        .textFieldStyle(.roundedBorder)
+                                        Text("KB/s")
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(.secondary)
                                     } else {
                                         TextField(
                                             "",

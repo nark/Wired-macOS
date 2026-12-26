@@ -670,8 +670,8 @@ private struct GeneralServerSettingsView: View {
     @State private var bannerData: Data?
     @State private var maxDownloads: Int = 10
     @State private var maxUploads: Int = 10
-    @State private var downloadSpeedLimit: Int = 0
-    @State private var uploadSpeedLimit: Int = 0
+    @State private var downloadSpeedLimit = SpeedLimit()
+    @State private var uploadSpeedLimit = SpeedLimit()
     @State private var registerWithTrackers: Bool = false
     @State private var trackers: [TrackerRow] = [TrackerRow(host: "wired.read-write.fr")]
     @State private var trackerEnabled: Bool = false
@@ -902,11 +902,11 @@ private struct GeneralServerSettingsView: View {
         Grid(horizontalSpacing: 16, verticalSpacing: 10) {
             GridRow {
                 settingsNumericRow("Concurrent Downloads", value: $maxDownloads)
-                speedLimitRow("DL Speed", value: $downloadSpeedLimit)
+                speedLimitRow("DL Speed", value: $downloadSpeedLimit.kilobytesPerSecond)
             }
             GridRow {
                 settingsNumericRow("Concurrent Uploads", value: $maxUploads)
-                speedLimitRow("UL Speed", value: $uploadSpeedLimit)
+                speedLimitRow("UL Speed", value: $uploadSpeedLimit.kilobytesPerSecond)
             }
         }
     }
@@ -1239,8 +1239,8 @@ private struct GeneralServerSettingsView: View {
             message.addParameter(field: "wired.info.description", value: serverDescription)
             message.addParameter(field: "wired.info.downloads", value: UInt32(clamping: maxDownloads))
             message.addParameter(field: "wired.info.uploads", value: UInt32(clamping: maxUploads))
-            message.addParameter(field: "wired.info.download_speed", value: UInt32(clamping: max(0, downloadSpeedLimit * 1024)))
-            message.addParameter(field: "wired.info.upload_speed", value: UInt32(clamping: max(0, uploadSpeedLimit * 1024)))
+            message.addParameter(field: "wired.info.download_speed", value: downloadSpeedLimit.bytesPerSecond)
+            message.addParameter(field: "wired.info.upload_speed", value: uploadSpeedLimit.bytesPerSecond)
             message.addParameter(field: "wired.settings.register_with_trackers", value: registerWithTrackers)
             message.addParameter(
                 field: "wired.settings.trackers",
@@ -1291,10 +1291,10 @@ private struct GeneralServerSettingsView: View {
             maxUploads = Int(value)
         }
         if let value = message.uint32(forField: "wired.info.download_speed") {
-            downloadSpeedLimit = Int(value / 1024)
+            downloadSpeedLimit = SpeedLimit(bytesPerSecond: value)
         }
         if let value = message.uint32(forField: "wired.info.upload_speed") {
-            uploadSpeedLimit = Int(value / 1024)
+            uploadSpeedLimit = SpeedLimit(bytesPerSecond: value)
         }
         if let value = message.bool(forField: "wired.settings.register_with_trackers") {
             registerWithTrackers = value

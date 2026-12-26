@@ -44,6 +44,7 @@
 		4C0C2E292EFDB90A00213277 /* ConnectionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E282EFDB90A00213277 /* ConnectionState.swift */; };
 		4C0C2E2B2EFDB92200213277 /* Chat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E2A2EFDB92100213277 /* Chat.swift */; };
 		4C0C2E2D2EFDB93B00213277 /* Topic.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E2C2EFDB93A00213277 /* Topic.swift */; };
+		4C29A0012F10000000290001 /* SpeedLimit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C29A0022F10000000290001 /* SpeedLimit.swift */; };
 		4C0C2E2F2EFDB95100213277 /* User.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E2E2EFDB95000213277 /* User.swift */; };
 		4C0C2E312EFDB97300213277 /* ChatEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E302EFDB97200213277 /* ChatEvent.swift */; };
 		4C0C2E332EFDBA9E00213277 /* ChatMeMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E322EFDBA9E00213277 /* ChatMeMessageView.swift */; };
@@ -205,6 +206,7 @@
 		4C0C2E282EFDB90A00213277 /* ConnectionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionState.swift; sourceTree = "<group>"; };
 		4C0C2E2A2EFDB92100213277 /* Chat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chat.swift; sourceTree = "<group>"; };
 		4C0C2E2C2EFDB93A00213277 /* Topic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Topic.swift; sourceTree = "<group>"; };
+		4C29A0022F10000000290001 /* SpeedLimit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedLimit.swift; sourceTree = "<group>"; };
 		4C0C2E2E2EFDB95000213277 /* User.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = User.swift; sourceTree = "<group>"; };
 		4C0C2E302EFDB97200213277 /* ChatEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatEvent.swift; sourceTree = "<group>"; };
 		4C0C2E322EFDBA9E00213277 /* ChatMeMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMeMessageView.swift; sourceTree = "<group>"; };
@@ -487,6 +489,7 @@
 				4C0C2E2A2EFDB92100213277 /* Chat.swift */,
 				4C0C2E282EFDB90A00213277 /* ConnectionState.swift */,
 				4C0C2E2C2EFDB93A00213277 /* Topic.swift */,
+				4C29A0022F10000000290001 /* SpeedLimit.swift */,
 				4C0C2E2E2EFDB95000213277 /* User.swift */,
 				4C8D13112F30000300213277 /* UserDragPayload.swift */,
 				4CA1B0112F70000100213277 /* BoardDragPayload.swift */,
@@ -979,6 +982,7 @@
 				4C0C2E4A2F09AB0600213277 /* String.swift in Sources */,
 				4C0C2E502F0EDB6400213277 /* ServerInfoView.swift in Sources */,
 				4C0C2E5E2F14029C00213277 /* FilesViewModel.swift in Sources */,
+				4C29A0012F10000000290001 /* SpeedLimit.swift in Sources */,
 				4C0C2E2F2EFDB95100213277 /* User.swift in Sources */,
 				4C8D13012F30000300213277 /* UserDragPayload.swift in Sources */,
 				4CA1B0012F70000100213277 /* BoardDragPayload.swift in Sources */,
