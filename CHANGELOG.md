@@ -2,6 +2,31 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.28+55] — 2026-12-25
+
+### Bug Fixes
+- The picture behind a link answers to the first click, says that it loads, and can be tried again ([`6bce2dc`](https://github.com/nark/Wired-macOS/commit/6bce2dc3fa02a847513617a75482eb273e481d4c))
+
+- A file gone from the server says so, one's own are found without it, and a picture can be asked for again ([`f1c761b`](https://github.com/nark/Wired-macOS/commit/f1c761baa5466ba9f9f9d84b4d0c5b8f40c88d15))
+
+- The columns are in place even when nobody sees the window ([`934c401`](https://github.com/nark/Wired-macOS/commit/934c401a93f3cb43c5c315f01162259e603da747))
+
+- The emoji picker has them all, once each ([`5dbe00b`](https://github.com/nark/Wired-macOS/commit/5dbe00bf8960cfb06bf8170543b68e5707468b69))
+
+- A thread keeps its place, a read message is read, and nothing written is lost ([`3062598`](https://github.com/nark/Wired-macOS/commit/3062598c3788ba1ca7187b18f09ee0b049dd3086))
+
+- What was seen or sent stays visible until the application quits ([`c99e730`](https://github.com/nark/Wired-macOS/commit/c99e7308555c0b168c4064003a898eb276fce4a7))
+
+
+### Documentation
+- The licence covers the present years ([`49ee20c`](https://github.com/nark/Wired-macOS/commit/49ee20c17928f0ac252ac3a42ce33cc8c4342f99))
+
+
+### Features
+- The licences come with the application and open from the Help menu ([`c67463b`](https://github.com/nark/Wired-macOS/commit/c67463bb0b4cd149df28b0f5ddadddef7beeef20))
+
+- Pictures behind web links are shown on request ([`17276dd`](https://github.com/nark/Wired-macOS/commit/17276dd73f69f91fbcbad8894774f3cdfcad37ac))
+
 ## [3.0-beta.27+54] — 2026-12-24
 
 ### Bug Fixes
