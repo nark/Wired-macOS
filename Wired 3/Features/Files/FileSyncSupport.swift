@@ -90,7 +90,7 @@ enum WiredSyncDaemonIPC {
     static let launchAgentPath = (FileManager.default.homeDirectoryForCurrentUser.path as NSString)
         .appendingPathComponent("Library/LaunchAgents/\(launchAgentLabel).plist")
 
-    static let expectedDaemonVersion = "32"
+    static let expectedDaemonVersion = "33"
 
     static func addPair(
         remotePath: String,

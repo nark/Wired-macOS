@@ -672,20 +672,26 @@ final class SyncPairWorker {
     }
 
     private func waitForTransferMessage(connection: AsyncConnection, expected: String) throws -> P7Message {
+        try Self.awaitTransferMessage(expected, reading: { try connection.readMessage() }, answering: { _ = connection.send(message: $0) })
+    }
+
+    /// Reads until `expected` comes. The server may first make the transfer wait for its turn, for hours if it
+    /// must: it then tells a position from time to time, which is also when a cancellation is noticed.
+    static func awaitTransferMessage(_ expected: String, reading: () throws -> P7Message, answering: (P7Message) -> Void) throws -> P7Message {
         while true {
             try Task.checkCancellation()
-            let message = try connection.readMessage()
+            let message = try reading()
 
             if message.name == expected {
                 return message
             }
 
             if message.name == "wired.send_ping" || message.name == "wired.transfer.send_ping" {
-                let reply = P7Message(withName: "wired.ping", spec: connection.spec)
+                let reply = P7Message(withName: "wired.ping", spec: message.spec)
                 if let transaction = message.uint32(forField: "wired.transaction") {
                     reply.addParameter(field: "wired.transaction", value: transaction)
                 }
-                _ = connection.send(message: reply)
+                answering(reply)
                 continue
             }
 
