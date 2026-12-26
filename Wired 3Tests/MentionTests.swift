@@ -85,6 +85,21 @@ struct MentionTests {
         #expect(chat.messages.last?.mentionedNick == "Nark")
     }
 
+    /// The boards are fetched again after a reconnection, and their threads made anew.
+    @Test
+    func theMarkOfAThreadOutlivesAReconnection() {
+        let (_, runtime, _) = makeController()
+        func thread() -> BoardThread { BoardThread(uuid: "t-\(runtime.id)", boardPath: "a", subject: "s", nick: "Marc", postDate: Date()) }
+        let first = thread(), again = thread(), last = thread()
+        runtime.applyBoardThreadListState(to: first)
+        runtime.markMention(in: first)
+        runtime.applyBoardThreadListState(to: again)
+        #expect(again.hasUnreadMention)
+        runtime.markThreadAsRead(again)
+        runtime.applyBoardThreadListState(to: last)
+        #expect(!again.hasUnreadMention && !last.hasUnreadMention)
+    }
+
     @Test
     func whatIsNoMentionTellsNothing() async throws {
         let (controller, runtime, told) = makeController()

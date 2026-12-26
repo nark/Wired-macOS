@@ -2712,9 +2712,12 @@ final class ConnectionController {
         let target = NotificationTarget(connectionID: runtime.id, boardPath: thread.boardPath, threadUUID: thread.uuid, postUUID: postUUID)
         var events: [ToldEvent] = []
         if runtime.nickNamed(in: text.withoutQuotedLines, by: nick, among: runtime.chat(withID: 1)?.users ?? []) != nil {
-            thread.hasUnreadMention = true
+            runtime.markMention(in: thread)
+            // The text of a new thread begins with its subject, which the notification already shows.
+            let isNewThread = text.hasPrefix(thread.subject + "\n") && text.count > thread.subject.count + 1
+            let body = isNewThread ? String(text.dropFirst(thread.subject.count + 1)) : text
             events.append(ToldEvent(tag: .mentionedOnBoard, title: String(format: String(localized: "%@ mentioned you"), nick),
-                                    subtitle: "\(thread.subject) · \(runtimeDisplayName(runtime))", body: text.withoutQuotedLines.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    subtitle: "\(thread.subject) · \(runtimeDisplayName(runtime))", body: body.withoutQuotedLines.trimmingCharacters(in: .whitespacesAndNewlines),
                                     chatText: String(format: String(localized: "%1$@ mentioned you on the boards, in “%2$@”."), nick, thread.subject),
                                     target: target, showsInFront: true))
         }

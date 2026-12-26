@@ -481,6 +481,8 @@ final class ConnectionRuntime: Identifiable {
     private var pendingReactionAnimations: [String: [String: Set<String>]] = [:]
     @ObservationIgnored
     private(set) var boardReadIDs: Set<String> = []
+    /// The threads where something not read yet names the user.
+    private var mentionedThreads: Set<String> = []
     var allBoardThreadsLoaded: Bool = false
     var boardsLoaded: Bool = false
     var selectedBoardPath: String?
@@ -910,8 +912,20 @@ final class ConnectionRuntime: Identifiable {
         return "BoardReadIDs|\(key)"
     }
 
+    func markMention(in thread: BoardThread) {
+        mentionedThreads.insert(thread.uuid)
+        thread.hasUnreadMention = true
+        persistMentionedThreads()
+    }
+
+    private func persistMentionedThreads() {
+        guard let key = persistenceKey() else { return }
+        defaults.set(Array(mentionedThreads), forKey: "BoardMentions|\(key)")
+    }
+
     private func loadPersistedBoardReadIDs() {
         guard let key = persistedBoardReadIDsKey() else { return }
+        if let key = persistenceKey() { mentionedThreads = Set(defaults.stringArray(forKey: "BoardMentions|\(key)") ?? []) }
         guard let data = defaults.data(forKey: key) else {
             boardReadIDs = []
             return
@@ -957,7 +971,12 @@ final class ConnectionRuntime: Identifiable {
 
     func refreshThreadUnreadState(for thread: BoardThread, updateBadge: Bool = true) {
         thread.isUnreadThread = isThreadUnread(thread)
-        if !thread.isUnreadThread { thread.hasUnreadMention = false }
+        if !thread.isUnreadThread, mentionedThreads.contains(thread.uuid) {
+            mentionedThreads.remove(thread.uuid)
+            persistMentionedThreads()
+        }
+        // The threads are made anew each time the boards are fetched, after a reconnection for example.
+        thread.hasUnreadMention = mentionedThreads.contains(thread.uuid)
 
         var unreadCount = 0
         for post in thread.posts {

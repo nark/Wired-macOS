@@ -135,10 +135,8 @@ struct NextMentionButton: View {
     var body: some View {
         if count > 0 {
             Button(action: action) {
-                HStack(spacing: 5) {
-                    Text(verbatim: "@ \(count)").font(.callout.weight(.semibold)).monospacedDigit()
-                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .semibold))
-                }
+                // No arrow: the next mention may be above as well as below.
+                Text(verbatim: "@ \(count)").font(.callout.weight(.semibold)).monospacedDigit()
                     .foregroundStyle(Color.mentionText)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 34)
