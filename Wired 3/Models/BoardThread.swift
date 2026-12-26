@@ -68,6 +68,8 @@ final class BoardThread: Identifiable, Equatable, Hashable {
     var unreadPostsCount: Int = 0
     /// Number of new reactions received from other users since this thread was last marked read.
     var unreadReactionCount: Int = 0
+    /// Among what came since the thread was last read, something names the user.
+    var hasUnreadMention = false
 
     var posts: [BoardPost] = []
     var postsLoaded: Bool = false

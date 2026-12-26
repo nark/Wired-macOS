@@ -12,6 +12,7 @@
 		4C5A2602300000A100213277 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; platformFilters = (macos, ); productRef = 4C5A2601300000A100213277 /* Sparkle */; };
 		4C5A2604300000A100213277 /* AppUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5A2603300000A100213277 /* AppUpdater.swift */; };
 		E26E4D0000000000000000A2 /* EndKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A1 /* EndKeeper.swift */; };
+		E26E4D0000000000000000A4 /* NickCompleter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A3 /* NickCompleter.swift */; };
 		09384B2E75CDFD4041BA5425 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = D313D2D267BF39158BC11A99 /* Localizable.strings */; };
 		4C0C2DDF2EF4372200213277 /* WiredSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 4C0C2DDE2EF4372200213277 /* WiredSwift */; };
 		4C0C2DE62EF437DE00213277 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4C0C2DE02EF437DE00213277 /* Assets.xcassets */; };
@@ -28,6 +29,7 @@
 		4C0C2E002EF5649C00213277 /* ConnectionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */; };
 		4C0C2E072EF5C84000213277 /* ConnectionRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */; };
 		ADF76E2204004F22BC588226 /* AttachmentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */; };
+		E26E4D0000000000000000A6 /* Mentioning.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A5 /* Mentioning.swift */; };
 		4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */; };
 		4C0C2E092EF7F68F00213277 /* ChatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E082EF7F68F00213277 /* ChatsView.swift */; };
 		4C0C2E132EF9E19700213277 /* Image+Data.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E122EF9E19700213277 /* Image+Data.swift */; };
@@ -188,6 +190,7 @@
 		4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRowView.swift; sourceTree = "<group>"; };
 		4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRuntime.swift; sourceTree = "<group>"; };
 		AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentStore.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000A5 /* Mentioning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mentioning.swift; sourceTree = "<group>"; };
 		4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+ChatReactions.swift"; sourceTree = "<group>"; };
 		4C0C2E082EF7F68F00213277 /* ChatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsView.swift; sourceTree = "<group>"; };
 		4C0C2E122EF9E19700213277 /* Image+Data.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Image+Data.swift"; sourceTree = "<group>"; };
@@ -207,6 +210,7 @@
 		4C0C2E322EFDBA9E00213277 /* ChatMeMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMeMessageView.swift; sourceTree = "<group>"; };
 		4C5A2603300000A100213277 /* AppUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUpdater.swift; sourceTree = "<group>"; };
 		E26E4D0000000000000000A1 /* EndKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EndKeeper.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000A3 /* NickCompleter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NickCompleter.swift; sourceTree = "<group>"; };
 		4C0C2E342EFDBD4000213277 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		4C0C2E392F00421F00213277 /* ChatUsersList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatUsersList.swift; sourceTree = "<group>"; };
 		4C0C2E3B2F0042FA00213277 /* ChatMessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatMessagesView.swift; sourceTree = "<group>"; };
@@ -393,6 +397,7 @@
 				4C0C2DF62EF4872600213277 /* ConnectionController.swift */,
 				4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */,
 				AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */,
+				E26E4D0000000000000000A5 /* Mentioning.swift */,
 				4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */,
 			);
 			path = Connection;
@@ -442,6 +447,7 @@
 			isa = PBXGroup;
 			children = (
 				E26E4D0000000000000000A1 /* EndKeeper.swift */,
+				E26E4D0000000000000000A3 /* NickCompleter.swift */,
 				4C62A7752F6852F200FB42E3 /* BackgroundEdgeFade.swift */,
 				4C0C2E6A2F17ADC700213277 /* TimeInterval.swift */,
 				4C0C2E492F09AB0500213277 /* String.swift */,
@@ -982,6 +988,7 @@
 				4C0C2DE72EF437DE00213277 /* MainView.swift in Sources */,
 				4C5A2604300000A100213277 /* AppUpdater.swift in Sources */,
 				E26E4D0000000000000000A2 /* EndKeeper.swift in Sources */,
+				E26E4D0000000000000000A4 /* NickCompleter.swift in Sources */,
 				4C0C2E352EFDBD4000213277 /* SettingsView.swift in Sources */,
 				4CBF0A292F8CD448004196FD /* FilesServerInfos.swift in Sources */,
 				4C0C2E3A2F00421F00213277 /* ChatUsersList.swift in Sources */,
@@ -1027,6 +1034,7 @@
 				4C8D11052F30000100213277 /* StoredMessageSelection.swift in Sources */,
 				4C0C2E072EF5C84000213277 /* ConnectionRuntime.swift in Sources */,
 				ADF76E2204004F22BC588226 /* AttachmentStore.swift in Sources */,
+				E26E4D0000000000000000A6 /* Mentioning.swift in Sources */,
 				4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */,
 				AB1000033000000100213277 /* ChatAttachmentViews.swift in Sources */,
 				4C0C2E1E2EFD7C6300213277 /* ChatSayMessageView.swift in Sources */,

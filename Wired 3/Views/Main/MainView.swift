@@ -992,6 +992,10 @@ struct MainView: View {
         if let section = connectionController.runtime(for: requested)?.selectedTab {
             sectionByConnection[requested] = section
         }
+        if let chat = connectionController.requestedChat, chat.connectionID == requested {
+            selectionStore.selections(for: requested, runtime: connectionController.runtime(for: requested)).chatID = chat.chatID
+        }
+        connectionController.requestedChat = nil
 #endif
         selectConnection(requested)
     }
@@ -1827,6 +1831,7 @@ extension MainView {
             isSelected: isSelected,
             status: lensStatus(for: id),
             unread: runtime?.totalUnreadNotifications ?? 0,
+            mentions: runtime?.totalUnreadMentions ?? 0,
             selectionNamespace: reduceMotion ? nil : railNamespace
         )
         .onTapGesture(perform: select)
@@ -1986,7 +1991,7 @@ extension MainView {
 
         VStack(spacing: 2) {
             SectionRow(title: "Chats", systemImage: "text.bubble",
-                       badge: runtime?.totalUnreadChatMessages ?? 0, isSelected: selected == .chats) {
+                       badge: runtime?.totalUnreadChatMessages ?? 0, mentions: runtime?.totalUnreadChatMentions ?? 0, isSelected: selected == .chats) {
                 select(.chats, for: id)
             }
             SectionRow(title: "Messages", systemImage: "ellipsis.message",
@@ -1994,7 +1999,7 @@ extension MainView {
                 select(.messages, for: id)
             }
             SectionRow(title: "Boards", systemImage: "newspaper",
-                       badge: runtime?.totalUnreadBoardPosts ?? 0, isSelected: selected == .boards) {
+                       badge: runtime?.totalUnreadBoardPosts ?? 0, mentions: runtime?.totalUnreadBoardMentions ?? 0, isSelected: selected == .boards) {
                 select(.boards, for: id)
             }
             SectionRow(title: "Files", systemImage: "folder", isSelected: selected == .files) {

@@ -54,6 +54,15 @@ final class FilesViewModel: ObservableObject {
     @Published var isSearchMode: Bool = false
     @Published var isSearching: Bool = false
     @Published var searchText: String = ""
+    /// Kept from one search to the next, as long as the window shows these files.
+    @Published var searchesFolderOnly = false
+    /// The folder that was shown, or selected, when the search began. Nil at the top, where it is the whole server.
+    @Published private(set) var searchFolder: String?
+    @Published private(set) var searchLimit: SearchLimit?
+    private var searchCount = 0
+
+    /// The server gave as many items as it can.
+    enum SearchLimit { case reached, reachedElsewhere }
     @Published private(set) var fileNetworkActivityCount: Int = 0
 
     @Published var error: Error? {
@@ -103,7 +112,7 @@ final class FilesViewModel: ObservableObject {
     }
 
     @MainActor
-    func search(query: String) async {
+    func search(query: String, from shownFolder: String? = nil) async {
         guard let connection = runtime?.connection as? AsyncConnection,
               let fileService else { return }
 
@@ -116,28 +125,37 @@ final class FilesViewModel: ObservableObject {
                 selectionPath: treeSelectionPath
             )
             isSearchMode = true
+            searchFolder = FileSearch.prefix(ofFolder: shownFolder).map { String($0.dropLast()) }
         }
 
         isSearching = true
+        searchCount += 1
+        let number = searchCount
+        let folder = searchesFolderOnly ? searchFolder : nil
         var results: [FileItem] = []
+        var received = 0
 
         do {
             try await withFileNetworkActivity {
-                for try await file in fileService.searchFiles(query: query, connection: connection) {
-                    results.append(file)
+                for try await file in fileService.searchFiles(query: query, in: folder, connection: connection) {
+                    received += 1
+                    if FileSearch.keeps(file.path, query: query, in: folder) { results.append(file) }
                 }
             }
         } catch is CancellationError {
-            isSearching = false
+            if number == searchCount { isSearching = false }
             return
         } catch {
+            guard number == searchCount else { return }
             self.error = error
             isSearching = false
             return
         }
 
-        guard isSearchMode else { return }
+        // Another search has begun since, or was cancelled: what came is not its answer.
+        guard isSearchMode, number == searchCount, !Task.isCancelled else { return }
 
+        searchLimit = received < FileSearch.maximumResults ? nil : received == results.count ? .reached : .reachedElsewhere
         columns = [FileColumn(path: "/", items: results)]
         treeChildrenByPath = ["/": results]
         treeRootPath = "/"
@@ -151,6 +169,9 @@ final class FilesViewModel: ObservableObject {
     func clearSearch() async {
         isSearchMode = false
         isSearching = false
+        searchCount += 1
+        searchLimit = nil
+        searchFolder = nil
 
         if let saved = savedBrowseState {
             columns = saved.columns

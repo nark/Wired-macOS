@@ -68,6 +68,9 @@ final class ChatEvent: Identifiable {
     /// correlate reactions back to the message.
     var serverMessageID: String?
 
+    /// The nickname of the user, when this message named them as it came. Nil for their own and for old ones.
+    var mentionedNick: String?
+
     /// Reaction summaries for this message. Only populated on 3.2 servers
     /// after a `wired.chat.get_reactions` round-trip or an incoming
     /// `wired.chat.reaction_added`/`reaction_removed` broadcast.

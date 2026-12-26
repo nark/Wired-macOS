@@ -332,17 +332,20 @@ private extension AttributedString {
 struct ChatFormattedText: View {
     let text: String
     var linkColor: Color?
+    /// Set off where the text names the user.
+    var mentionedNick: String?
+    var hasOwnColors = false
 
     var body: some View {
         let pieces = text.chatPieces()
         if pieces.count == 1, case .text = pieces[0] {
-            Text(text.attributedForChat(linkColor: linkColor))
+            Text(text.attributedForChat(linkColor: linkColor).markingMentions(of: mentionedNick, inOwnColors: hasOwnColors))
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
                     switch piece {
                     case .text(let part):
-                        Text(part.attributedForChat(linkColor: linkColor))
+                        Text(part.attributedForChat(linkColor: linkColor).markingMentions(of: mentionedNick, inOwnColors: hasOwnColors))
                     case .code(let code):
                         Text(code)
                             .font(.system(.callout, design: .monospaced))

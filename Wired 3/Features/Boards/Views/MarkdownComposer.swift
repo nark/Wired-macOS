@@ -140,6 +140,8 @@ struct MarkdownComposer: View {
     @State private var selectedRange: NSRange = NSRange(location: 0, length: 0)
     @State private var showPreview = false
     @State private var isAttachmentDropTargeted = false
+    @Environment(ConnectionRuntime.self) private var runtime: ConnectionRuntime?
+    @State private var nickCompleter = NickCompleter()
 
     init(
         text: Binding<String>,
@@ -276,9 +278,18 @@ struct MarkdownComposer: View {
                 text: $text,
                 selectedRange: $selectedRange,
                 autoFocus: autoFocus,
-                onOptionEnter: onOptionEnter
+                onOptionEnter: onOptionEnter,
+                nickCompleter: nickCompleter
             )
             .frame(minHeight: minHeight, maxHeight: .infinity)
+            .overlay(alignment: .bottomLeading) {
+                if nickCompleter.completion != nil {
+                    NickSuggestionsView(completer: nickCompleter)
+                        .frame(maxWidth: 260)
+                        .padding(8)
+                }
+            }
+            .onAppear { nickCompleter.nicks = { [weak runtime] in runtime?.nicksToCompleteOnBoards() ?? [] } }
         }
     }
 
@@ -487,6 +498,7 @@ private struct MarkdownTextView: NSViewRepresentable {
     @Binding var selectedRange: NSRange
     var autoFocus: Bool = false
     var onOptionEnter: (() -> Void)?
+    var nickCompleter: NickCompleter?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text, selectedRange: $selectedRange, onOptionEnter: onOptionEnter)
@@ -545,6 +557,8 @@ private struct MarkdownTextView: NSViewRepresentable {
 
         scroll.documentView = textView
         context.coordinator.textView = textView
+        context.coordinator.nickCompleter = nickCompleter
+        nickCompleter?.textView = textView
         context.coordinator.didAutoFocus = false
 
         return scroll
@@ -583,6 +597,7 @@ private struct MarkdownTextView: NSViewRepresentable {
         @Binding var selectedRange: NSRange
         var onOptionEnter: (() -> Void)?
         weak var textView: NSTextView?
+        weak var nickCompleter: NickCompleter?
         var isProgrammaticChange = false
         var didAutoFocus = false
 
@@ -596,11 +611,21 @@ private struct MarkdownTextView: NSViewRepresentable {
             guard !isProgrammaticChange, let textView else { return }
             text = textView.string
             selectedRange = textView.selectedRange()
+            nickCompleter?.update()
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !isProgrammaticChange, let textView else { return }
             selectedRange = textView.selectedRange()
+            if nickCompleter?.completion != nil { nickCompleter?.update() }
+        }
+
+        func textDidEndEditing(_ notification: Notification) {
+            nickCompleter?.dismiss()
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            nickCompleter?.handles(commandSelector) == true
         }
     }
 }

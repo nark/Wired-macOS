@@ -45,6 +45,7 @@ struct ThreadRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .layoutPriority(1)
                     Spacer(minLength: 6)
+                    MentionBadge(count: thread.hasUnreadMention ? 1 : 0, isMarkOnly: true)
                     UnreadCountBadge(count: thread.unreadPostsCount + thread.unreadReactionCount)
                 }
 

@@ -17,6 +17,7 @@ struct BoardRowView: View {
                 .foregroundStyle(board.writable ? .primary : .secondary)
             Text(board.name)
             Spacer(minLength: 8)
+            MentionBadge(count: board.unreadMentionsCount)
             UnreadCountBadge(count: board.unreadPostsCount)
         }
     }

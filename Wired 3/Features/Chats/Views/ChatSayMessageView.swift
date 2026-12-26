@@ -59,7 +59,7 @@ struct ChatSayMessageView: View {
 
     var body: some View {
         let isFromYou = message.isFromCurrentUser ?? (message.user.id == runtime.userID)
-        let matchedRule = matchedHighlightRule(in: message.text)
+        let matchedRule = highlightRules.first(matching: message.text)
         let bubbleFillColor = matchedRule?.color.swiftUIColor
         let bubbleTextColor = matchedRule?.color.contrastTextColor
         let linkColor = bubbleTextColor ?? (isFromYou ? .white : .blue)
@@ -136,6 +136,7 @@ struct ChatSayMessageView: View {
             }
         }
         .padding(.bottom, reactionMessageBottomSpacing)
+        .mentionMark(of: message)
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
         .id(message.id)
@@ -144,15 +145,6 @@ struct ChatSayMessageView: View {
         .animation(nil, value: isGroupedWithNext)
         .onHover { isHover in
             isHovered = isHover
-        }
-    }
-
-    private func matchedHighlightRule(in text: String) -> ChatHighlightRule? {
-        let loweredText = text.lowercased()
-        return highlightRules.first { rule in
-            let keyword = rule.keyword.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !keyword.isEmpty else { return false }
-            return loweredText.contains(keyword)
         }
     }
 
@@ -170,7 +162,7 @@ struct ChatSayMessageView: View {
                     .padding(.horizontal, 4)
                     .chatReactionGesture(for: message, allowDoubleClick: true)
             } else if shouldShowTextBubble {
-                ChatFormattedText(text: message.text, linkColor: linkColor)
+                ChatFormattedText(text: message.text, linkColor: linkColor, mentionedNick: message.mentionedNick, hasOwnColors: bubbleFillColor != nil)
                     .messageBubbleStyle(
                         isFromYou: isFromYou,
                         customFillColor: bubbleFillColor,

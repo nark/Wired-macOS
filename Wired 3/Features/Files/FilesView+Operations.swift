@@ -198,8 +198,10 @@ extension FilesView {
     func triggerSearch() {
         guard filesViewModel.searchText.count >= 3 else { return }
         currentSearchTask?.cancel()
+        // The folder shown, or that of the file selected, until the search ends.
+        let folder = filesViewModel.isSearchMode ? nil : directoryPath(from: breadcrumbPath)
         currentSearchTask = Task {
-            await filesViewModel.search(query: filesViewModel.searchText)
+            await filesViewModel.search(query: filesViewModel.searchText, from: folder)
         }
     }
 

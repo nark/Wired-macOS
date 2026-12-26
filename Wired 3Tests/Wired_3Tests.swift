@@ -1362,6 +1362,7 @@ private enum TestData {
 class TestFileService: @preconcurrency FileServiceProtocol {
     var listedDirectories: [String: [FileItem]] = [:]
     var listErrors: [String: Error] = [:]
+    var searchedFolders: [String?] = []
     var searchResults: [FileItem] = []
     var searchError: Error?
     var subscribedPaths: [String] = []
@@ -1481,8 +1482,10 @@ class TestFileService: @preconcurrency FileServiceProtocol {
 
     func searchFiles(
         query: String,
+        in folder: String?,
         connection: AsyncConnection
     ) -> AsyncThrowingStream<FileItem, Error> {
+        searchedFolders.append(folder)
         let results = searchResults
         let error = searchError
         return AsyncThrowingStream { continuation in

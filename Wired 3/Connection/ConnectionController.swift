@@ -47,7 +47,12 @@ enum WiredEventTag: Int, CaseIterable, Codable, Identifiable {
     case chatReceived = 7
     case chatSent = 16
     case chatReactionReceived = 18
+    /// A message that holds one of the words coloured in Settings, Chat, Highlights.
     case highlightedChatReceived = 14
+    /// Named in a chat.
+    case mentioned = 19
+    /// Named on a board.
+    case mentionedOnBoard = 20
     case chatInvitationReceived = 15
     case messageReceived = 8
     case broadcastReceived = 10
@@ -76,6 +81,8 @@ enum WiredEventTag: Int, CaseIterable, Codable, Identifiable {
         case .transferFinished: return "Transfer Finished"
         case .userChangedStatus: return "User Changed Status"
         case .highlightedChatReceived: return "Highlighted Chat Received"
+        case .mentioned: return "Mentioned in a Chat"
+        case .mentionedOnBoard: return "Mentioned on a Board"
         case .chatInvitationReceived: return "Private Chat Invitation Received"
         case .chatSent: return "Chat Sent"
         }
@@ -89,6 +96,8 @@ enum WiredEventTag: Int, CaseIterable, Codable, Identifiable {
         .userChangedNick,
         .userChangedStatus,
         .userLeft,
+        .mentioned,
+        .mentionedOnBoard,
         .chatReceived,
         .chatSent,
         .chatReactionReceived,
@@ -133,6 +142,10 @@ struct WiredEventConfiguration: Codable, Sendable, Equatable {
 
 enum WiredEventsStore {
     static let configurationsKey = "WiredEventsConfigurations"
+    /// Those of beta 29. Apart from the others: an earlier version, met with an event it does not know, forgets
+    /// every setting.
+    static let mentionsKey = "WiredEventsMentions"
+    private static let mentionTags: Set<WiredEventTag> = [.mentioned, .mentionedOnBoard]
     static let volumeKey = "WiredEventsVolume"
     static let defaultSoundName = "Basso"
     static let availableSounds: [String] = [
@@ -147,6 +160,9 @@ enum WiredEventsStore {
                 return WiredEventConfiguration(tag: tag, postInChat: true)
             case .userChangedStatus:
                 return WiredEventConfiguration(tag: tag, postInChat: false)
+            case .mentioned, .mentionedOnBoard:
+                // With the sound the system gives to notifications, which is quiet when the user asks for quiet.
+                return WiredEventConfiguration(tag: tag, notificationCenter: true)
             default:
                 return WiredEventConfiguration(tag: tag)
             }
@@ -154,21 +170,31 @@ enum WiredEventsStore {
     }
 
     static func loadConfigurations(defaults: UserDefaults = .standard) -> [WiredEventConfiguration] {
-        guard let data = defaults.data(forKey: configurationsKey),
-              let decoded = try? JSONDecoder().decode([WiredEventConfiguration].self, from: data) else {
-            return defaultConfigurations()
+        func stored(_ key: String) -> [WiredEventConfiguration]? {
+            defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([WiredEventConfiguration].self, from: $0) }
         }
-
         var byTag = Dictionary(uniqueKeysWithValues: defaultConfigurations().map { ($0.tag, $0) })
-        for config in decoded {
-            byTag[config.tag] = config
+        let known = stored(configurationsKey) ?? []
+        for config in known { byTag[config.tag] = config }
+
+        if let mentions = stored(mentionsKey) {
+            for config in mentions where mentionTags.contains(config.tag) { byTag[config.tag] = config }
+        } else if let former = known.first(where: { $0.tag == .highlightedChatReceived }),
+                  former.playSound || former.bounceInDock || former.notificationCenter {
+            // Until beta 28, this event was the one that told of a nickname in a chat: what was chosen for it goes on.
+            for tag in mentionTags {
+                byTag[tag] = WiredEventConfiguration(tag: tag, playSound: former.playSound, sound: former.sound, bounceInDock: former.bounceInDock,
+                                                     postInChat: former.postInChat, notificationCenter: former.notificationCenter)
+            }
         }
         return WiredEventTag.menuOrder.compactMap { byTag[$0] }
     }
 
     static func saveConfigurations(_ configurations: [WiredEventConfiguration], defaults: UserDefaults = .standard) {
-        guard let data = try? JSONEncoder().encode(configurations) else { return }
+        guard let data = try? JSONEncoder().encode(configurations.filter { !mentionTags.contains($0.tag) }),
+              let mentions = try? JSONEncoder().encode(configurations.filter { mentionTags.contains($0.tag) }) else { return }
         defaults.set(data, forKey: configurationsKey)
+        defaults.set(mentions, forKey: mentionsKey)
     }
 
     static func configuration(for tag: WiredEventTag, defaults: UserDefaults = .standard) -> WiredEventConfiguration {
@@ -331,6 +357,10 @@ final class ConnectionController {
     var requestedSelectionID: UUID?
     /// The requested connection is meant for a window being opened, not for the one in front.
     var requestedSelectionOpensWindow: Bool = false
+    /// Takes the place of the sounds and the notifications, for the tests.
+    @ObservationIgnored var tells: ((Telling) -> Void)?
+    /// The chat to show with the connection asked for, by the window that takes it.
+    @ObservationIgnored var requestedChat: (connectionID: UUID, chatID: UInt32)?
     var activeConnectionID: UUID?
     var didPerformInitialLaunchFlow: Bool = false
     var connectionIssueRevision: UInt64 = 0
@@ -1767,6 +1797,7 @@ final class ConnectionController {
                                     runtime.clearIncomingChatTyping(chatID: chatID, userID: userID)
                                     let event = ChatEvent(chat: chat, user: user, type: .say, text: say, attachments: attachments)
                                     event.serverMessageID = serverMessageID
+                                    if userID != runtime.userID { event.mentionedNick = runtime.nickNamed(in: say, by: user.nick, among: chat.users) }
                                     appendChatMessage(
                                         event,
                                         to: chat,
@@ -1774,27 +1805,7 @@ final class ConnectionController {
                                     )
 
                                     if userID != runtime.userID {
-                                        if self.shouldIncrementUnreadForChatMessage(in: runtime, chatID: chat.id) {
-                                            chat.unreadMessagesCount += 1
-                                            updateNotificationsBadge()
-                                        }
-                                        self.triggerEvent(
-                                            .chatReceived,
-                                            runtime: runtime,
-                                            subtitle: user.nick,
-                                            body: say,
-                                            chatText: "[\(chat.name)] <\(user.nick)> \(say)"
-                                        )
-                                        if self.isHighlightedChat(text: say, runtime: runtime) {
-                                            // TODO: Match legacy Wired highlight rules (keywords/regexes) once highlight settings are ported.
-                                            self.triggerEvent(
-                                                .highlightedChatReceived,
-                                                runtime: runtime,
-                                                subtitle: user.nick,
-                                                body: say,
-                                                chatText: "[\(chat.name)] Highlighted chat from \(user.nick): \(say)"
-                                            )
-                                        }
+                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.name)] <\(user.nick)> \(say)")
                                     } else {
                                         self.triggerEvent(
                                             .chatSent,
@@ -1822,6 +1833,7 @@ final class ConnectionController {
                                     runtime.clearIncomingChatTyping(chatID: chatID, userID: userID)
                                     let event = ChatEvent(chat: chat, user: user, type: .me, text: say, attachments: attachments)
                                     event.serverMessageID = serverMessageID
+                                    if userID != runtime.userID { event.mentionedNick = runtime.nickNamed(in: say, by: user.nick, among: chat.users) }
                                     appendChatMessage(
                                         event,
                                         to: chat,
@@ -1829,27 +1841,7 @@ final class ConnectionController {
                                     )
 
                                     if userID != runtime.userID {
-                                        if self.shouldIncrementUnreadForChatMessage(in: runtime, chatID: chat.id) {
-                                            chat.unreadMessagesCount += 1
-                                            updateNotificationsBadge()
-                                        }
-                                        self.triggerEvent(
-                                            .chatReceived,
-                                            runtime: runtime,
-                                            subtitle: user.nick,
-                                            body: say,
-                                            chatText: "[\(chat.name)] * \(user.nick) \(say)"
-                                        )
-                                        if self.isHighlightedChat(text: say, runtime: runtime) {
-                                            // TODO: Match legacy Wired highlight rules (keywords/regexes) once highlight settings are ported.
-                                            self.triggerEvent(
-                                                .highlightedChatReceived,
-                                                runtime: runtime,
-                                                subtitle: user.nick,
-                                                body: say,
-                                                chatText: "[\(chat.name)] Highlighted chat from \(user.nick): \(say)"
-                                            )
-                                        }
+                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.name)] * \(user.nick) \(say)")
                                     } else {
                                         self.triggerEvent(
                                             .chatSent,
@@ -2197,13 +2189,9 @@ final class ConnectionController {
                         runtime.markOwnThreadAsRead(thread)
                     } else {
                         runtime.applyBoardThreadListState(to: thread)
-                        self.triggerEvent(
-                            .boardPostAdded,
-                            runtime: runtime,
-                            subtitle: nick,
-                            body: "\(subject) (\(boardPath))",
-                            chatText: "Board post added in \(boardPath): \(subject) by \(nick)"
-                        )
+                        // Servers before beta 29 do not say the text: the subject may still name somebody.
+                        self.tellOfPost(in: thread, by: nick, text: [subject, message.string(forField: "wired.board.text") ?? ""].joined(separator: "\n"),
+                                        chatText: "Board post added in \(boardPath): \(subject) by \(nick)", runtime: runtime)
                     }
                     board.threads.append(thread)
                 }
@@ -2250,13 +2238,9 @@ final class ConnectionController {
                         if self.shouldAutoMarkBoardThreadAsRead(in: runtime, thread: thread) {
                             runtime.markThreadAsRead(thread)
                         } else if latestReplyChanged && !isOwnPostEvent {
-                            self.triggerEvent(
-                                .boardPostAdded,
-                                runtime: runtime,
-                                subtitle: nick,
-                                body: "\(subject) (\(boardPath))",
-                                chatText: "Board activity in \(boardPath): \(subject)"
-                            )
+                            self.tellOfPost(in: thread, by: nick, text: message.string(forField: "wired.board.text") ?? "",
+                                            postUUID: message.uuid(forField: "wired.board.post"),
+                                            chatText: "Board activity in \(boardPath): \(subject)", runtime: runtime)
                         }
                     }
                     return nil
@@ -2288,13 +2272,9 @@ final class ConnectionController {
                     runtime.markThreadAsRead(thread)
                 } else if latestReplyChanged && !isOwnPostEvent && !hasLostReplies {
                     let boardPath = message.string(forField: "wired.board.board") ?? thread.boardPath
-                    self.triggerEvent(
-                        .boardPostAdded,
-                        runtime: runtime,
-                        subtitle: message.string(forField: "wired.user.nick") ?? thread.nick,
-                        body: "\(thread.subject) (\(boardPath))",
-                        chatText: "Board activity in \(boardPath): \(thread.subject)"
-                    )
+                    self.tellOfPost(in: thread, by: message.string(forField: "wired.user.nick") ?? thread.nick,
+                                    text: message.string(forField: "wired.board.text") ?? "", postUUID: message.uuid(forField: "wired.board.post"),
+                                    chatText: "Board activity in \(boardPath): \(thread.subject)", runtime: runtime)
                 }
 
                 let isViewingThread =
@@ -2652,38 +2632,94 @@ final class ConnectionController {
         body: String? = nil,
         chatText: String? = nil
     ) {
-        let config = WiredEventsStore.configuration(for: tag)
-        let effectiveSubtitle = subtitle ?? runtimeDisplayName(runtime)
-        let effectiveBody = body ?? tag.title
-        let volume = WiredEventsStore.loadVolume()
+        triggerEvents([ToldEvent(tag: tag, subtitle: subtitle ?? runtimeDisplayName(runtime), body: body ?? tag.title, chatText: chatText)], runtime: runtime, chat: chat)
+    }
 
-        if config.playSound {
-            playConfiguredSound(name: config.sound, volume: volume)
-        }
+    /// One way of telling something: the same message may be a mention, hold a coloured word, and be a message.
+    struct ToldEvent {
+        let tag: WiredEventTag
+        var title: String?
+        var subtitle: String
+        var body: String
+        var chatText: String?
+        var target: NotificationTarget?
+        var showsInFront = false
+    }
 
-#if os(macOS)
-        if config.bounceInDock {
-            NSApp.requestUserAttention(.informationalRequest)
-        }
-#endif
+    /// What is to be done for one thing that happened: each way of telling it once, as the first event that wants it says.
+    struct Telling {
+        var sound: String?
+        var bounces = false
+        var notification: ToldEvent?
+        var lines: [String] = []
 
-        if config.notificationCenter {
-            sendNotification(title: tag.title, subtitle: effectiveSubtitle, text: effectiveBody)
-        }
-
-        if config.postInChat, let runtime, let chatText {
-            postEventInChat(text: chatText, chat: chat, runtime: runtime)
-        }
-
-        if config.showAlert {
-            // TODO: Implement per-event in-app alert dialog behavior equivalent to legacy WiredClient WCEventsShowDialog.
+        init(_ events: [ToldEvent], configuration: (WiredEventTag) -> WiredEventConfiguration) {
+            for event in events {
+                let config = configuration(event.tag)
+                if config.playSound, sound == nil { sound = config.sound ?? WiredEventsStore.defaultSoundName }
+                if config.bounceInDock { bounces = true }
+                if config.notificationCenter, notification == nil { notification = event }
+                if config.postInChat, let line = event.chatText { lines.append(line) }
+            }
         }
     }
 
     @MainActor
-    private func isHighlightedChat(text: String, runtime: ConnectionRuntime) -> Bool {
-        guard let nick = runtime.currentNick, !nick.isEmpty else { return false }
-        return text.range(of: nick, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+    private func triggerEvents(_ events: [ToldEvent], runtime: ConnectionRuntime?, chat: Chat? = nil) {
+        let telling = Telling(events) { WiredEventsStore.configuration(for: $0) }
+        if let tells { return tells(telling) }
+        if let sound = telling.sound { playConfiguredSound(name: sound, volume: WiredEventsStore.loadVolume()) }
+#if os(macOS)
+        if telling.bounces { NSApp.requestUserAttention(.informationalRequest) }
+#endif
+        // The sound chosen for the event takes the place of that of the notification.
+        if let event = telling.notification { sendNotification(event, isSilent: telling.sound != nil) }
+        // An alert for each event (`showAlert`) was never written; the stored value is kept.
+        if let runtime { for line in telling.lines { postEventInChat(text: line, chat: chat, runtime: runtime) } }
+    }
+
+    /// A message of somebody else has come in a chat.
+    @MainActor
+    private func tell(of event: ChatEvent, in chat: Chat, runtime: ConnectionRuntime, chatText: String) {
+        // On screen in the window in front: the user sees it.
+        let isAway = shouldIncrementUnreadForChatMessage(in: runtime, chatID: chat.id)
+        if isAway {
+            chat.unreadMessagesCount += 1
+            if event.mentionedNick != nil { chat.unreadMentionsCount += 1 }
+            updateNotificationsBadge()
+        }
+        if event.mentionedNick != nil { chat.addMentionToSee(event) }
+
+        let target = NotificationTarget(connectionID: runtime.id, chatID: chat.id, messageID: event.id)
+        let nick = event.user.nick
+        var events: [ToldEvent] = []
+        if event.mentionedNick != nil, isAway {
+            events.append(ToldEvent(tag: .mentioned, title: String(format: String(localized: "%@ mentioned you"), nick),
+                                    subtitle: "\(chat.name) · \(runtimeDisplayName(runtime))", body: event.text,
+                                    chatText: chat.id == 1 ? nil : String(format: String(localized: "%1$@ mentioned you in “%2$@”: %3$@"), nick, chat.name, event.text),
+                                    target: target, showsInFront: true))
+        }
+        if ChatHighlightRule.stored().first(matching: event.text) != nil {
+            events.append(ToldEvent(tag: .highlightedChatReceived, subtitle: nick, body: event.text, target: target))
+        }
+        events.append(ToldEvent(tag: .chatReceived, subtitle: nick, body: event.text, chatText: chatText, target: target))
+        triggerEvents(events, runtime: runtime)
+    }
+
+    /// Something of somebody else has come on the boards, and its thread is not on screen.
+    @MainActor
+    private func tellOfPost(in thread: BoardThread, by nick: String, text: String, postUUID: String? = nil, chatText: String, runtime: ConnectionRuntime) {
+        let target = NotificationTarget(connectionID: runtime.id, boardPath: thread.boardPath, threadUUID: thread.uuid, postUUID: postUUID)
+        var events: [ToldEvent] = []
+        if runtime.nickNamed(in: text.withoutQuotedLines, by: nick, among: runtime.chat(withID: 1)?.users ?? []) != nil {
+            thread.hasUnreadMention = true
+            events.append(ToldEvent(tag: .mentionedOnBoard, title: String(format: String(localized: "%@ mentioned you"), nick),
+                                    subtitle: "\(thread.subject) · \(runtimeDisplayName(runtime))", body: text.withoutQuotedLines.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    chatText: String(format: String(localized: "%1$@ mentioned you on the boards, in “%2$@”."), nick, thread.subject),
+                                    target: target, showsInFront: true))
+        }
+        events.append(ToldEvent(tag: .boardPostAdded, subtitle: nick, body: "\(thread.subject) (\(thread.boardPath))", chatText: chatText, target: target))
+        triggerEvents(events, runtime: runtime)
     }
 
     @MainActor
@@ -2799,20 +2835,17 @@ final class ConnectionController {
 #endif
     }
 
-    private func sendNotification(title: String, subtitle: String, text: String) {
+    private func sendNotification(_ event: ToldEvent, isSilent: Bool) {
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.subtitle = subtitle
-        content.body = text
-        content.sound = .default
-
-        let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
-            content: content,
-            trigger: nil
-        )
-
-        UNUserNotificationCenter.current().add(request)
+        content.title = event.title ?? NSLocalizedString(event.tag.title, comment: "")
+        content.subtitle = event.subtitle
+        content.body = event.body
+        content.sound = isSilent ? nil : .default
+        content.userInfo = event.target?.userInfo ?? [:]
+#if os(macOS)
+        if event.showsInFront { content.userInfo[NotificationRouter.showsInFrontKey] = true }
+#endif
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
     func runtimeDisplayName(_ runtime: ConnectionRuntime?) -> String {

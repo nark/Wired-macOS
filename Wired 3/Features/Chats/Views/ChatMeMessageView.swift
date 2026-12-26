@@ -40,7 +40,7 @@ struct ChatMeMessageView: View {
                 (
                     Text("**\(message.user.nick)** ")
                     +
-                    Text(message.text.attributedWithDetectedLinks(linkColor: .blue))
+                    Text(message.text.attributedWithDetectedLinks(linkColor: .blue).markingMentions(of: message.mentionedNick))
                 )
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -96,6 +96,7 @@ struct ChatMeMessageView: View {
 
             ChatReactionBarView(event: message)
         }
+        .mentionMark(of: message)
         .listRowSeparator(.hidden)
         .id(message.id)
     }
