@@ -64,6 +64,36 @@ struct BoardReplyTests {
         #expect(thread.posts.count == 1, "and still readable while the answer comes")
     }
 
+    /// A notification clicked while the boards are not on screen, or show another board or none.
+    @Test(arguments: [nil, "Garden", "Help"] as [String?])
+    func aNotificationOpensItsThread(from shown: String?) async throws {
+        let (controller, runtime, thread) = makeController()
+        let garden = Board(path: "Garden"), old = BoardThread(uuid: UUID().uuidString.lowercased(), boardPath: "Garden", subject: "Seeds", nick: "Hugo", postDate: Date())
+        old.postsLoaded = true
+        garden.threads = [old]
+        garden.threadsLoaded = true
+        runtime.boardsByPath["Garden"] = garden
+        runtime.boards = [garden, try #require(runtime.boardsByPath["Help"])]
+        runtime.boardsLoaded = true
+        runtime.selectedBoardPath = shown
+        runtime.selectedThreadUUID = shown.map { $0 == "Garden" ? old.uuid : other }
+        runtime.selectedTab = .chats
+
+        controller.open(NotificationTarget(connectionID: runtime.id, boardPath: "Help", threadUUID: threadUUID))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: BoardsView().environment(runtime).environment(controller).environment(ErrorLogStore()).environment(ErrorToastCenter()))
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(30)); window.layoutIfNeeded() }
+        #expect(runtime.selectedBoardPath == "Help")
+        #expect(runtime.selectedThreadUUID == thread.uuid)
+
+        // The same with the boards already on screen.
+        runtime.requestedBoardPost = BoardPostRequest(boardPath: "Garden", threadUUID: old.uuid, postUUID: nil)
+        for _ in 0..<20 { try await Task.sleep(for: .milliseconds(30)); window.layoutIfNeeded() }
+        #expect(runtime.selectedBoardPath == "Garden" && runtime.selectedThreadUUID == old.uuid)
+    }
+
     /// Looked at in the boards, but another section of the window is shown.
     @Test
     func aReplyWhileAnotherSectionShowsIsNotMissed() async {

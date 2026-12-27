@@ -1292,8 +1292,11 @@ struct BoardsView: View {
                 commitBoardSearchSelectionIfNeeded()
             }
             runtime.selectedBoardPath = selectedBoardPath
-            runtime.selectedThreadUUID = nil
-            selectedThreadUUID = nil
+            // This comes after the change: a notification or a search has already chosen a thread of the new board.
+            if selectedThreadUUID.flatMap({ runtime.thread(uuid: $0) })?.boardPath != selectedBoardPath || selectedBoardPath == nil {
+                selectedThreadUUID = nil
+            }
+            runtime.selectedThreadUUID = selectedThreadUUID
             if selectedBoardPath != nil {
                 selectedSmartBoardID = nil
                 runtime.selectedSmartBoardID = nil
