@@ -949,7 +949,8 @@
 "Accounts seen" = "Comptes venus";
 "%lld of %lld" = "%1$lld sur %2$lld";
 "Most often here" = "Le plus souvent là";
-"Sent and received" = "Envoyé et reçu";
+"Sent" = "Envoyé";
+"Received" = "Reçu";
 "%lld wrong passwords in 24 hours, for %@" = "%1$lld mauvais mots de passe en 24 heures, pour %2$@";
 
 /* Administration: moderation */

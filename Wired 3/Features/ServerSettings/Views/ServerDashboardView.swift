@@ -36,6 +36,7 @@ struct ServerDashboardView: View {
     private static let bytes: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
+        formatter.allowsNonnumericFormatting = false
         return formatter
     }()
 
@@ -361,8 +362,8 @@ struct ServerDashboardView: View {
                 DashboardFact(label: "Most downloaded", value: summary.topDownloader.map {
                     "\($0.login) · \(Self.bytes.string(fromByteCount: $0.bytes))"
                 } ?? "—")
-                DashboardFact(label: "Sent and received", value:
-                    "↑ \(Self.bytes.string(fromByteCount: summary.uploadedBytes))   ↓ \(Self.bytes.string(fromByteCount: summary.downloadedBytes))")
+                DashboardFact(label: "Sent", value: "↑ \(Self.bytes.string(fromByteCount: summary.uploadedBytes))")
+                DashboardFact(label: "Received", value: "↓ \(Self.bytes.string(fromByteCount: summary.downloadedBytes))")
             }
             if canListBans, let bansCount {
                 DashboardFact(label: "Bans", value: "\(bansCount)")

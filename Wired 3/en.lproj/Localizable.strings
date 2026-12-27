@@ -942,7 +942,8 @@
 "Accounts seen" = "Accounts seen";
 "%lld of %lld" = "%lld of %lld";
 "Most often here" = "Most often here";
-"Sent and received" = "Sent and received";
+"Sent" = "Sent";
+"Received" = "Received";
 "%lld wrong passwords in 24 hours, for %@" = "%lld wrong passwords in 24 hours, for %@";
 
 /* Administration: moderation */
