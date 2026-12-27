@@ -802,8 +802,10 @@ struct AccountsSettingsView: View {
 #if os(macOS)
             .toolbar { accountsToolbar }
 #endif
-            .task {
+            // Asked for once the account is known to have the right, given later perhaps: the server would only refuse.
+            .task(id: runtime.hasPrivilege("wired.account.account.list_accounts")) {
                 viewModel.configure(runtime: runtime)
+                guard viewModel.canListAccounts else { return }
                 await viewModel.loadAccountsIfNeeded()
                 await viewModel.subscribeToAccountChangesIfNeeded()
             }
@@ -920,7 +922,7 @@ struct AccountsSettingsView: View {
             ToolbarAction("Reload", systemImage: "arrow.clockwise") {
                 Task { await viewModel.reloadAccounts() }
             }
-            .disabled(isBusy)
+            .disabled(isBusy || !viewModel.canListAccounts)
         }
 
         ToolbarItem {
@@ -1128,9 +1130,10 @@ struct AccountsSettingsView: View {
     @ViewBuilder
     private var detailView: some View {
         if !viewModel.canListAccounts {
-            ContentUnavailableView("Access Denied", systemImage: "lock", description: Text("Required permission: wired.account.account.list_accounts"))
+            AccessDeniedView("Required permission: wired.account.account.list_accounts")
         } else if viewModel.filteredAccounts.isEmpty {
             ContentUnavailableView("No Accounts", systemImage: "person.2")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let editor = viewModel.editor {
             VStack(spacing: 12) {
                 Picker("", selection: $viewModel.selectedDetailTab) {
@@ -1173,6 +1176,7 @@ struct AccountsSettingsView: View {
             }
         } else {
             ContentUnavailableView("Select an Account", systemImage: "person.crop.square")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 

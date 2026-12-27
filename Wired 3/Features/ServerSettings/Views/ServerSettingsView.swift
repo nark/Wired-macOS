@@ -158,6 +158,18 @@ struct ServerSettingsView: View {
     }
 }
 
+/// In place of a section the account may not see, in the middle of the room it would take.
+struct AccessDeniedView: View {
+    let requirement: LocalizedStringKey
+
+    init(_ requirement: LocalizedStringKey) { self.requirement = requirement }
+
+    var body: some View {
+        ContentUnavailableView("Access Denied", systemImage: "lock", description: Text(requirement))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 private enum ServerMonitorTransferFilter: String, CaseIterable, Identifiable {
     case all
     case downloading
@@ -257,11 +269,7 @@ private struct ServerMonitorSettingsView: View {
     var body: some View {
         Group {
             if !canViewMonitor || permissionDeniedByServer {
-                ContentUnavailableView(
-                    "Access Denied",
-                    systemImage: "lock",
-                    description: Text("Required permission: wired.account.user.get_users")
-                )
+                AccessDeniedView("Required permission: wired.account.user.get_users")
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     summaryView
@@ -697,17 +705,14 @@ private struct GeneralServerSettingsView: View {
     var body: some View {
         Group {
             if permissionDeniedByServer {
-                ContentUnavailableView(
-                    "Access Denied",
-                    systemImage: "lock",
-                    description: Text("Required permission: wired.account.settings.get_settings")
-                )
+                AccessDeniedView("Required permission: wired.account.settings.get_settings")
             } else if isBootstrapping && !didLoadSettings && !isLoading {
                 ContentUnavailableView(
                     "Loading Settings",
                     systemImage: "gearshape",
                     description: Text("Retrieving server permissions and settings…")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 settingsContent
             }
@@ -1473,11 +1478,7 @@ private struct BansSettingsView: View {
     var body: some View {
         Group {
             if !canListBans {
-                ContentUnavailableView(
-                    "Access Denied",
-                    systemImage: "lock",
-                    description: Text("Required permission: wired.account.banlist.get_bans")
-                )
+                AccessDeniedView("Required permission: wired.account.banlist.get_bans")
             } else {
                 content
             }
@@ -2008,11 +2009,7 @@ private struct ServerEventsSettingsView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !canViewEvents {
-                ContentUnavailableView(
-                    "Access Denied",
-                    systemImage: "lock",
-                    description: Text("Required permission: wired.account.events.view_events")
-                )
+                AccessDeniedView("Required permission: wired.account.events.view_events")
             } else {
                 content
             }
@@ -2336,11 +2333,7 @@ private struct ServerLogSettingsView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !canViewLog {
-                ContentUnavailableView(
-                    "Access Denied",
-                    systemImage: "lock",
-                    description: Text("Required permission: wired.account.log.view_log")
-                )
+                AccessDeniedView("Required permission: wired.account.log.view_log")
             } else {
                 content
             }
