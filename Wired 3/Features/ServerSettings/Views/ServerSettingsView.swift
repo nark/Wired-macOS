@@ -1738,10 +1738,11 @@ private enum EventArchiveScope: Hashable, Identifiable {
     func title(calendar: Calendar) -> String {
         switch self {
         case .current:
-            return "Recent Events"
+            return NSLocalizedString("Latest Events", comment: "")
         case .archive(let date):
             let weekStart = calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? date
-            return "Week of \(weekStart.formatted(date: .abbreviated, time: .omitted))"
+            return String(format: NSLocalizedString("Week of %@", comment: ""),
+                          weekStart.formatted(date: .abbreviated, time: .omitted))
         }
     }
 
@@ -1764,6 +1765,8 @@ private final class ServerEventsSettingsViewModel: ObservableObject {
     @Published var selectedLogin: String?
     @Published var selectedIP: String?
     @Published var selectedCategory: WiredServerEventCategory?
+    /// Looking at a folder, a board or the log: hidden unless asked for, they drown what happened.
+    @Published var showsConsultations = false
     @Published var searchText = ""
     @Published var firstEventDate: Date?
     @Published var isLoading = false
@@ -1807,6 +1810,7 @@ private final class ServerEventsSettingsViewModel: ObservableObject {
                 if let selectedLogin, event.login != selectedLogin { return false }
                 if let selectedIP, event.ip != selectedIP { return false }
                 if let selectedCategory, event.category != selectedCategory { return false }
+                if !showsConsultations, event.isConsultation { return false }
 
                 let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !query.isEmpty {
@@ -1814,8 +1818,8 @@ private final class ServerEventsSettingsViewModel: ObservableObject {
                         event.nick,
                         event.login,
                         event.ip,
-                        event.messageText,
-                        event.protocolName
+                        event.localizedText,
+                        event.messageText
                     ]
                     .joined(separator: " ")
                     if !haystack.localizedStandardContains(query) {
@@ -1846,7 +1850,9 @@ private final class ServerEventsSettingsViewModel: ObservableObject {
     }
 
     var availableCategories: [WiredServerEventCategory] {
-        Array(Set(activeEvents.map(\.category))).sorted { $0.title < $1.title }
+        Array(Set(activeEvents.map(\.category))).sorted {
+            $0.localizedTitle.localizedStandardCompare($1.localizedTitle) == .orderedAscending
+        }
     }
 
     func loadIfNeeded() async {
@@ -1952,6 +1958,20 @@ private final class ServerEventsSettingsViewModel: ObservableObject {
         return uniqueValues.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    /// Whether a filter of the bar is set, to offer clearing them all at once.
+    var hasFilters: Bool {
+        selectedNick != nil || selectedLogin != nil || selectedIP != nil || selectedCategory != nil
+            || !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func clearFilters() {
+        selectedNick = nil
+        selectedLogin = nil
+        selectedIP = nil
+        selectedCategory = nil
+        searchText = ""
+    }
+
     private func normalizeFilters() {
         if let selectedNick, !availableNicks.contains(selectedNick) {
             self.selectedNick = nil
@@ -1972,6 +1992,8 @@ private struct ServerEventsSettingsView: View {
     let runtime: ConnectionRuntime
 
     @StateObject private var viewModel = ServerEventsSettingsViewModel()
+    @State private var addressToBan: String?
+    @State private var selectedEventIDs = Set<WiredServerEventRecord.ID>()
 
     private var hasResolvedPrivileges: Bool {
         !runtime.privileges.isEmpty
@@ -2019,6 +2041,28 @@ private struct ServerEventsSettingsView: View {
             serverName: nil,
             connectionID: runtime.id
         )
+        .confirmationDialog(
+            String(format: NSLocalizedString("Ban %@?", comment: ""), addressToBan ?? ""),
+            isPresented: Binding(get: { addressToBan != nil }, set: { if !$0 { addressToBan = nil } }),
+            presenting: addressToBan
+        ) { address in
+            Button("Ban for 1 Day") { ban(address, for: 86_400) }
+            Button("Ban for 1 Week") { ban(address, for: 7 * 86_400) }
+            Button("Ban Permanently", role: .destructive) { ban(address, for: nil) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Nobody will be able to connect from this address until the ban ends. You can lift it in Bans.")
+        }
+    }
+
+    private func ban(_ address: String, for duration: TimeInterval?) {
+        Task {
+            do {
+                try await runtime.addBan(ipPattern: address, expirationDate: duration.map { Date().addingTimeInterval($0) })
+            } catch {
+                viewModel.error = error
+            }
+        }
     }
 
     private var content: some View {
@@ -2040,121 +2084,183 @@ private struct ServerEventsSettingsView: View {
     }
 
     private var filtersBar: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Picker("Period", selection: $viewModel.selectedScope) {
-                    ForEach(viewModel.availableScopes) { scope in
-                        Text(scope.title(calendar: .current)).tag(scope)
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            // Every control on one line, the same height, labels hidden: what is chosen says what it is.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { filterControls }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { periodAndCategory }
+                    HStack(spacing: 8) { personAndAddress }
                 }
-                .frame(maxWidth: 260)
-
-                Spacer()
-
-#if os(iOS)
-                Button {
+            }
+            HStack(spacing: 12) {
+                TextField("Search the events", text: $viewModel.searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 180, maxWidth: 320)
+                Toggle("Show consultations", isOn: $viewModel.showsConsultations)
+                    .toggleStyle(.checkbox)
+                    .help("Opening a folder, a board, the log… Hidden by default: they drown what happened.")
+                Spacer(minLength: 8)
+                Text(String(format: NSLocalizedString("%lld events", comment: ""), viewModel.filteredEvents.count))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                if viewModel.hasFilters {
+                    Button("Clear Filters") { viewModel.clearFilters() }
+                }
+            }
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+#if os(macOS)
+        .toolbar {
+            ToolbarItem {
+                ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
                     Task {
                         await viewModel.refresh(forceScopeReload: true)
                         await viewModel.loadSelectedScopeIfNeeded()
                     }
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .disabled(viewModel.isLoading)
-#endif
-            }
-#if os(macOS)
-            .toolbar {
-                ToolbarItem {
-                    ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
-                        Task {
-                            await viewModel.refresh(forceScopeReload: true)
-                            await viewModel.loadSelectedScopeIfNeeded()
-                        }
-                    }
-                    .disabled(viewModel.isLoading)
-                }
-            }
-#endif
-
-            HStack(spacing: 10) {
-                Picker("Nick", selection: $viewModel.selectedNick) {
-                    Text("All Nicks").tag(Optional<String>.none)
-                    ForEach(viewModel.availableNicks, id: \.self) { nick in
-                        Text(nick).tag(Optional(nick))
-                    }
-                }
-                .frame(maxWidth: 180)
-
-                Picker("Login", selection: $viewModel.selectedLogin) {
-                    Text("All Logins").tag(Optional<String>.none)
-                    ForEach(viewModel.availableLogins, id: \.self) { login in
-                        Text(login).tag(Optional(login))
-                    }
-                }
-                .frame(maxWidth: 180)
-
-                Picker("IP", selection: $viewModel.selectedIP) {
-                    Text("All IPs").tag(Optional<String>.none)
-                    ForEach(viewModel.availableIPs, id: \.self) { ip in
-                        Text(ip).tag(Optional(ip))
-                    }
-                }
-                .frame(maxWidth: 160)
-
-                Picker("New Category", selection: $viewModel.selectedCategory) {
-                    Text("All Categories").tag(Optional<WiredServerEventCategory>.none)
-                    ForEach(viewModel.availableCategories, id: \.self) { category in
-                        Text(category.title).tag(Optional(category))
-                    }
-                }
-                .frame(maxWidth: 160)
-
-                TextField("Search", text: $viewModel.searchText)
-                    .textFieldStyle(.roundedBorder)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
+#endif
+    }
+
+    @ViewBuilder
+    private var filterControls: some View {
+        periodAndCategory
+        personAndAddress
+        Spacer(minLength: 0)
+    }
+
+    @ViewBuilder
+    private var periodAndCategory: some View {
+        Picker("Period", selection: $viewModel.selectedScope) {
+            ForEach(viewModel.availableScopes) { scope in
+                Text(scope.title(calendar: .current)).tag(scope)
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Period")
+
+        Picker("Category", selection: $viewModel.selectedCategory) {
+            Text("All Categories").tag(Optional<WiredServerEventCategory>.none)
+            Divider()
+            ForEach(viewModel.availableCategories, id: \.self) { category in
+                Label(category.localizedTitle, systemImage: category.systemImageName).tag(Optional(category))
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Category")
+    }
+
+    @ViewBuilder
+    private var personAndAddress: some View {
+        Picker("Account", selection: $viewModel.selectedLogin) {
+            Text("All Accounts").tag(Optional<String>.none)
+            Divider()
+            ForEach(viewModel.availableLogins, id: \.self) { login in
+                Text(login).tag(Optional(login))
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Account")
+
+        Picker("Address", selection: $viewModel.selectedIP) {
+            Text("All Addresses").tag(Optional<String>.none)
+            Divider()
+            ForEach(viewModel.availableIPs, id: \.self) { ip in
+                Text(ip).tag(Optional(ip))
+            }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("IP Address")
+    }
+
+    @ViewBuilder
+    private func eventMenu(for event: WiredServerEventRecord) -> some View {
+        if !event.login.isEmpty {
+            Button(String(format: NSLocalizedString("Only “%@”", comment: ""), event.login)) {
+                viewModel.selectedLogin = event.login
+            }
+        }
+        if !event.ip.isEmpty {
+            Button(String(format: NSLocalizedString("Only %@", comment: ""), event.ip)) {
+                viewModel.selectedIP = event.ip
+            }
+        }
+        Divider()
+        Button("Copy") {
+            let line = [event.time.formatted(date: .abbreviated, time: .standard), event.login, event.ip, event.localizedText]
+                .filter { !$0.isEmpty }
+                .joined(separator: "\t")
+#if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(line, forType: .string)
+#else
+            UIPasteboard.general.string = line
+#endif
+        }
+        if !event.ip.isEmpty, runtime.hasPrivilege("wired.account.banlist.add_bans") {
+            Divider()
+            Button(String(format: NSLocalizedString("Ban %@…", comment: ""), event.ip)) {
+                addressToBan = event.ip
+            }
+        }
     }
 
     @ViewBuilder
     private var eventsTable: some View {
 #if os(macOS)
-        Table(viewModel.filteredEvents) {
+        Table(viewModel.filteredEvents, selection: $selectedEventIDs) {
             TableColumn("") { event in
                 Image(systemName: event.category.systemImageName)
-                    .help(event.category.title)
+                    .foregroundStyle(.secondary)
+                    .help(event.category.localizedTitle)
             }
             .width(32)
             .alignment(.center)
 
-            TableColumn("Message") { event in
-                Text(event.messageText)
+            TableColumn("Event") { event in
+                Text(event.localizedText)
                     .lineLimit(2)
+                    .foregroundStyle(event.eventCode == WiredServerEvent.userLoginFailed.rawValue ? Color.red : Color.primary)
+                    .help(event.localizedText)
             }
+            .width(min: 220, ideal: 380)
 
             TableColumn("Date & Time") { event in
                 Text(event.time.formatted(date: .abbreviated, time: .shortened))
                     .monospacedDigit()
             }
-            .width(170)
+            .width(min: 130, ideal: 150)
 
             TableColumn("Nick") { event in
                 Text(event.nick.isEmpty ? " " : event.nick)
             }
-            .width(min: 110, ideal: 120, max: 140)
+            .width(min: 90, ideal: 120, max: 160)
 
-            TableColumn("Login") { event in
+            TableColumn("Account") { event in
                 Text(event.login.isEmpty ? " " : event.login)
             }
-            .width(min: 110, ideal: 120, max: 140)
+            .width(min: 90, ideal: 120, max: 160)
 
-            TableColumn("IP") { event in
+            TableColumn("IP Address") { event in
                 Text(event.ip)
                     .monospaced()
             }
-            .width(110)
+            .width(min: 100, ideal: 120)
+        }
+        .contextMenu(forSelectionType: WiredServerEventRecord.ID.self) { ids in
+            if let id = ids.first, let event = viewModel.filteredEvents.first(where: { $0.id == id }) {
+                eventMenu(for: event)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 16)
@@ -2163,7 +2269,7 @@ private struct ServerEventsSettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Image(systemName: event.category.systemImageName)
-                    Text(event.messageText)
+                    Text(event.localizedText)
                 }
                 Text("\(event.nick) · \(event.login) · \(event.ip)")
                     .font(.caption)

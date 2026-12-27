@@ -67,15 +67,6 @@ struct DashboardSummary: Equatable {
             && lhs.bansExpiringSoon == rhs.bansExpiringSoon
     }
 
-    /// Events that only say someone looked at something: they would drown what happened.
-    static let quietEvents: Set<WiredServerEvent> = [
-        .userGotInfo, .userGotUsers, .fileListedDirectory, .fileGotInfo, .fileSearched, .filePreviewedFile,
-        .accountListedUsers, .accountListedGroups, .accountReadUser, .accountReadGroup,
-        .boardGotBoards, .boardGotThreads, .boardGotThread, .boardGotBoardInfo, .boardSearched,
-        .logGotLog, .eventsGotEvents, .settingsGotSettings, .banlistGotBans,
-        .trackerGotCategories, .trackerGotServers
-    ]
-
     mutating func apply(events: [WiredServerEventRecord], now: Date, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: now)
         var logins: [Date: Int] = [:]
@@ -126,8 +117,7 @@ struct DashboardSummary: Equatable {
             .map { (address: $0.key, count: $0.value) }
         recentEvents = Array(events
             .filter { event in
-                guard let kind = WiredServerEvent(rawValue: event.eventCode) else { return false }
-                return !Self.quietEvents.contains(kind)
+                WiredServerEvent(rawValue: event.eventCode) != nil && !event.isConsultation
             }
             .sorted { $0.time > $1.time }
             .prefix(6))

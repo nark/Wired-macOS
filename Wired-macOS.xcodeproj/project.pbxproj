@@ -75,6 +75,7 @@
 		4C62A77E2F698AB500FB42E3 /* ServerTrustStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C62A77D2F698AB500FB42E3 /* ServerTrustStore.swift */; };
 		4C62A8542F747E9600FB42E3 /* AccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C62A8532F747E9600FB42E3 /* AccountsSettingsView.swift */; };
 		4CDA5B032FB0000100213277 /* ServerDashboardSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B042FB0000100213277 /* ServerDashboardSummary.swift */; };
+		4CDA5B052FB0000100213277 /* ServerEventText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B062FB0000100213277 /* ServerEventText.swift */; };
 		4CDA5B012FB0000100213277 /* ServerDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B022FB0000100213277 /* ServerDashboardView.swift */; };
 		4C7E10042F21000100213277 /* ServerSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7E10012F21000100213277 /* ServerSettingsView.swift */; };
 		4C8A826B2F5ED07200C271A8 /* MessageConversationDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C8A826A2F5ED07100C271A8 /* MessageConversationDetailView.swift */; };
@@ -243,6 +244,7 @@
 		4C62A8532F747E9600FB42E3 /* AccountsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountsSettingsView.swift; sourceTree = "<group>"; };
 		4C62A8732F7A9EB800FB42E3 /* wiredsyncd */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = wiredsyncd; sourceTree = "<group>"; };
 		4CDA5B042FB0000100213277 /* ServerDashboardSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDashboardSummary.swift; sourceTree = "<group>"; };
+		4CDA5B062FB0000100213277 /* ServerEventText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerEventText.swift; sourceTree = "<group>"; };
 		4CDA5B022FB0000100213277 /* ServerDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDashboardView.swift; sourceTree = "<group>"; };
 		4C7E10012F21000100213277 /* ServerSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSettingsView.swift; sourceTree = "<group>"; };
 		4C8A826A2F5ED07100C271A8 /* MessageConversationDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageConversationDetailView.swift; sourceTree = "<group>"; };
@@ -587,6 +589,7 @@
 				4C62A8532F747E9600FB42E3 /* AccountsSettingsView.swift */,
 				4CDA5B042FB0000100213277 /* ServerDashboardSummary.swift */,
 				4CDA5B022FB0000100213277 /* ServerDashboardView.swift */,
+				4CDA5B062FB0000100213277 /* ServerEventText.swift */,
 				4C7E10012F21000100213277 /* ServerSettingsView.swift */,
 			);
 			path = ServerSettings/Views;
@@ -944,6 +947,7 @@
 				4C0C2DF52EF485A300213277 /* DelegateProxy.swift in Sources */,
 				4CDA5B032FB0000100213277 /* ServerDashboardSummary.swift in Sources */,
 				4CDA5B012FB0000100213277 /* ServerDashboardView.swift in Sources */,
+				4CDA5B052FB0000100213277 /* ServerEventText.swift in Sources */,
 				4C7E10042F21000100213277 /* ServerSettingsView.swift in Sources */,
 				4C95F1642F56CB5F005CD1BA /* Board.swift in Sources */,
 				4C95F1652F56CB5F005CD1BA /* BoardPost.swift in Sources */,

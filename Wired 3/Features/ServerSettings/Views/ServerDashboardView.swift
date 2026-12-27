@@ -337,7 +337,7 @@ struct ServerDashboardView: View {
 
     private func eventText(_ event: WiredServerEventRecord) -> String {
         let who = event.nick.isEmpty ? event.login : event.nick
-        let what = WiredServerEvent(rawValue: event.eventCode)?.formattedMessage(parameters: event.parameters) ?? ""
+        let what = event.localizedText
         if event.eventCode == WiredServerEvent.userLoginFailed.rawValue {
             return "\(what) · \(event.login) · \(event.ip)"
         }
