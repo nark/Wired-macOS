@@ -2,6 +2,33 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.29+56] — 2026-12-27
+
+### Bug Fixes
+- What a section says in place of its content is in the middle, and accounts are not asked for without the right ([`ef52c9c`](https://github.com/nark/Wired-macOS/commit/ef52c9cdc03d531e321d6bcb2b0b55bb1cebf010))
+
+- A notification opens its thread when the boards are not on screen, or show another board ([`04e6590`](https://github.com/nark/Wired-macOS/commit/04e659070ccff98c17b73b8bb5c095bc707325b7))
+
+- What is chosen for the mentions, in the table of the events, is kept ([`b1b5c08`](https://github.com/nark/Wired-macOS/commit/b1b5c08784cfac4481bf1158b45cc3bac556182b))
+
+- The mark of a mention stays when the boards are fetched again, and its notification does not repeat the subject ([`58f044c`](https://github.com/nark/Wired-macOS/commit/58f044c2df6f93a23875d3cac5204b15ad22fa02))
+
+- A place in the queue of the server no longer undoes a pause, and the speed shown follows ([`d8de940`](https://github.com/nark/Wired-macOS/commit/d8de940bf61703f81ffa14d53d1d1b02fcbd4394))
+
+- Limits of speed are typed in thousands of bytes, for the server and for accounts ([`a56519f`](https://github.com/nark/Wired-macOS/commit/a56519f6c972b99e150153530d23892ad0aa2cdb))
+
+- Synchronisation waits for its turn on a server that limits transfers; sync daemon 33 ([`3e73414`](https://github.com/nark/Wired-macOS/commit/3e73414d7c41a97b96678035d9e3e14de53d05aa))
+
+
+### Documentation
+- The limits of transfers in the notes of beta 29 ([`497cc31`](https://github.com/nark/Wired-macOS/commit/497cc31c0d9c348ef03884526898ed53c3870856))
+
+- The standard BSD 2-Clause text, and the original notice kept in NOTICE ([`5bce018`](https://github.com/nark/Wired-macOS/commit/5bce0185de5cec51bef00ef4427d4b6a15f8cd63))
+
+
+### Features
+- Mentions, completion of nicknames, and a search limited to a folder ([`6723886`](https://github.com/nark/Wired-macOS/commit/6723886e7c67202d8397a5c9c86258a61b7ed8a9))
+
 ## [3.0-beta.28+55] — 2026-12-25
 
 ### Bug Fixes
