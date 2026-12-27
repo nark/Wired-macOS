@@ -194,8 +194,10 @@ struct DashboardSummary: Equatable {
             ))
         }
 
+        // Servers from beta 30 record these as failed logins, with the address: the log is read
+        // only for older ones, which record nothing.
         let wrongPasswords = wrongPasswordsLast24h.reduce(0) { $0 + $1.count }
-        if wrongPasswords >= Self.failedLoginThreshold {
+        if failuresLast24h == 0 && wrongPasswords >= Self.failedLoginThreshold {
             let logins = wrongPasswordsLast24h.prefix(3).map(\.login)
             items.append(DashboardAttentionItem(
                 id: "wrong-passwords",

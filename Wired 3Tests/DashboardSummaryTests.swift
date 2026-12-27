@@ -95,3 +95,19 @@ struct DashboardWrongPasswordTests {
         #expect(items.first?.section == .log)
     }
 }
+
+struct DashboardNewerServerTests {
+    @Test
+    func failuresRecordedAsEventsAreNotCountedTwice() {
+        let now = Date()
+        let line = "Password mismatch for 'root' during key exchange, ECDSA validation failed"
+        var summary = DashboardSummary()
+        summary.apply(log: (0..<6).map { _ in WiredLogEntry(time: now, level: .error, message: line) }, now: now)
+        summary.apply(events: (0..<6).map { _ in
+            WiredServerEventRecord(eventCode: WiredServerEvent.userLoginFailed.rawValue, time: now,
+                                   parameters: [], nick: "", login: "root", ip: "203.0.113.42")
+        }, now: now)
+        let items = summary.attentionItems(checkedEvents: true, checkedLog: true)
+        #expect(items.map(\.id) == ["failures-203.0.113.42"])
+    }
+}
