@@ -125,6 +125,7 @@ struct PostsDetailView: View {
                 postsContainer(for: thread)
             } else {
                 ContentUnavailableView("Thread unavailable", systemImage: "exclamationmark.triangle")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .sheet(item: $postToEdit) { post in
@@ -240,6 +241,7 @@ struct PostsDetailView: View {
         } else if thread.posts.isEmpty {
             ContentUnavailableView("No Posts", systemImage: "text.alignleft")
                 .padding(40)
+                .frame(maxWidth: .infinity)
         } else {
             ForEach(sortedPosts(thread.posts)) { post in
                 postRow(post, availableContentWidth: availableContentWidth)

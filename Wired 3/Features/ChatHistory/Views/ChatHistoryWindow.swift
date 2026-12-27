@@ -31,6 +31,7 @@ struct ChatHistoryWindow: View {
                     systemImage: "server.rack",
                     description: Text("Choose a connection to browse its chat history.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } detail: {
             if let selectedConnectionKey, let selectedDayKey {
@@ -45,6 +46,7 @@ struct ChatHistoryWindow: View {
                     systemImage: "calendar",
                     description: Text("Choose a day to view its messages.")
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .searchable(text: $searchText, prompt: "Search messages...")
