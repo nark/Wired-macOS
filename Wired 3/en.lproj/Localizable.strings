@@ -1085,7 +1085,7 @@
 "Search the events" = "Search the events";
 "Show consultations" = "Show consultations";
 "Opening a folder, a board, the log… Hidden by default: they drown what happened." = "Opening a folder, a board, the log… Hidden by default: they drown what happened.";
-"%lld events" = "%lld events";
+"%lld events" = "Events: %lld";
 "Clear Filters" = "Clear Filters";
 "All Accounts" = "All Accounts";
 "Address" = "Address";
@@ -1111,7 +1111,7 @@
 "From" = "From";
 "To" = "To";
 "Search the log" = "Search the log";
-"%lld lines" = "%lld lines";
+"%lld lines" = "Lines: %lld";
 "Show What Happened Around" = "Show What Happened Around";
 "Debug" = "Debug";
 "Warning" = "Warning";
@@ -1350,3 +1350,11 @@
 "By Name" = "By Name";
 "Last Seen First" = "Last Seen First";
 "Show and sort" = "Show and sort";
+
+/* Administration: monitor */
+"Downloading" = "Downloading";
+"Uploading" = "Uploading";
+"Search by nick, status or file" = "Search by nick, status or file";
+"%lld shown" = "Shown: %lld";
+"Idle for %@, since %@" = "Idle for %@, since %@";
+"Active, last action %@" = "Active, last action %@";

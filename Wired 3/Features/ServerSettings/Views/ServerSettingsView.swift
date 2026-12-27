@@ -190,9 +190,9 @@ private enum ServerMonitorTransferFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: return "All"
-        case .downloading: return "Downloads"
-        case .uploading: return "Uploads"
+        case .all: return NSLocalizedString("Everyone", comment: "")
+        case .downloading: return NSLocalizedString("Downloading", comment: "")
+        case .uploading: return NSLocalizedString("Uploading", comment: "")
         }
     }
 }
@@ -342,17 +342,17 @@ private struct ServerMonitorSettingsView: View {
     private var summaryView: some View {
         HStack(spacing: 12) {
             summaryCard(
-                title: "Users",
+                title: "Connected Now",
                 value: "\(users.count)",
                 systemImage: "person.3.fill"
             )
             summaryCard(
-                title: "Download",
+                title: "Downloads",
                 value: speedString(totalDownloadSpeed),
                 systemImage: "arrow.down.circle.fill"
             )
             summaryCard(
-                title: "Upload",
+                title: "Uploads",
                 value: speedString(totalUploadSpeed),
                 systemImage: "arrow.up.circle.fill"
             )
@@ -367,9 +367,19 @@ private struct ServerMonitorSettingsView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
 
-            TextField("Search user", text: $searchText)
+            TextField("Search by nick, status or file", text: $searchText)
                 .textFieldStyle(.roundedBorder)
+                .frame(minWidth: 180, maxWidth: 320)
+
+            Spacer(minLength: 8)
+
+            Text(String(format: NSLocalizedString("%lld shown", comment: "People in the monitor"), filteredUsers.count))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
 
 #if os(iOS)
             Button {
@@ -633,7 +643,7 @@ private struct MonitorUserRowView: View {
         }
 
         guard let idleTime = user.idleTime else {
-            return user.idle ? "Idle" : "Connected"
+            return NSLocalizedString(user.idle ? "Idle" : "Connected", comment: "")
         }
 
         let elapsed = max(0, Date().timeIntervalSince(idleTime))
@@ -641,10 +651,10 @@ private struct MonitorUserRowView: View {
         let formattedDate = Self.dateFormatter.string(from: idleTime)
 
         if user.idle {
-            return "Idle \(duration), since \(formattedDate)"
+            return String(format: NSLocalizedString("Idle for %@, since %@", comment: ""), duration, formattedDate)
         }
 
-        return "Active, last activity \(formattedDate)"
+        return String(format: NSLocalizedString("Active, last action %@", comment: ""), formattedDate)
     }
 }
 

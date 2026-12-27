@@ -1081,7 +1081,7 @@
 "Search the events" = "Ereignisse durchsuchen";
 "Show consultations" = "Ansichten anzeigen";
 "Opening a folder, a board, the log… Hidden by default: they drown what happened." = "Einen Ordner, ein Forum, das Protokoll öffnen… Standardmäßig ausgeblendet: Sie überdecken, was passiert ist.";
-"%lld events" = "%lld Ereignisse";
+"%lld events" = "Ereignisse: %lld";
 "Clear Filters" = "Filter zurücksetzen";
 "All Accounts" = "Alle Konten";
 "Address" = "Adresse";
@@ -1107,7 +1107,7 @@
 "From" = "Von";
 "To" = "Bis";
 "Search the log" = "Protokoll durchsuchen";
-"%lld lines" = "%lld Zeilen";
+"%lld lines" = "Zeilen: %lld";
 "Show What Happened Around" = "Zeigen, was drumherum geschah";
 "Debug" = "Debug";
 "Warning" = "Warnung";
@@ -1346,3 +1346,11 @@
 "By Name" = "Nach Name";
 "Last Seen First" = "Zuletzt gesehen zuerst";
 "Show and sort" = "Anzeigen und sortieren";
+
+/* Administration: monitor */
+"Downloading" = "Beim Herunterladen";
+"Uploading" = "Beim Hochladen";
+"Search by nick, status or file" = "Nach Spitzname, Status oder Datei suchen";
+"%lld shown" = "Angezeigt: %lld";
+"Idle for %@, since %@" = "Untätig seit %@ · %@";
+"Active, last action %@" = "Aktiv, letzte Aktion %@";
