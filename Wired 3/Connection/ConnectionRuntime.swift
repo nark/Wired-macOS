@@ -3287,6 +3287,46 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
+    /// The user accounts with what the list tells of them: last login and transfers, for the dashboard.
+    func fetchUserAccountSummaries() async throws -> [AccountSummary] {
+        guard let connection = connection as? AsyncConnection else {
+            throw WiredError(withTitle: "Accounts", message: "Not connected.")
+        }
+
+        let message = P7Message(withName: "wired.account.list_users", spec: spec)
+        var values: [AccountSummary] = []
+
+        for try await response in try connection.sendAndWaitMany(message) {
+            if response.name == "wired.error" {
+                throw WiredError(message: response)
+            }
+
+            guard response.name == "wired.account.user_list",
+                  let name = response.string(forField: "wired.account.name"),
+                  !name.isEmpty else { continue }
+
+            values.append(AccountSummary(
+                type: .user,
+                name: name,
+                fullName: response.string(forField: "wired.account.full_name") ?? "",
+                comment: response.string(forField: "wired.account.comment") ?? "",
+                creationTime: response.date(forField: "wired.account.creation_time"),
+                modificationTime: response.date(forField: "wired.account.modification_time"),
+                loginTime: response.date(forField: "wired.account.login_time"),
+                editedBy: response.string(forField: "wired.account.edited_by") ?? "",
+                downloads: response.uint32(forField: "wired.account.downloads") ?? 0,
+                uploads: response.uint32(forField: "wired.account.uploads") ?? 0,
+                downloadTransferred: response.uint64(forField: "wired.account.download_transferred") ?? 0,
+                uploadTransferred: response.uint64(forField: "wired.account.upload_transferred") ?? 0,
+                color: response.enumeration(forField: "wired.account.color")
+                    ?? response.uint32(forField: "wired.account.color")
+                    ?? 0
+            ))
+        }
+
+        return values
+    }
+
     func listAccountGroupNames() async throws -> [String] {
         guard let connection = connection as? AsyncConnection else {
             throw WiredError(withTitle: "Accounts", message: "Not connected.")

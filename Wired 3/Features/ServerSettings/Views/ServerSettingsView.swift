@@ -2,7 +2,8 @@ import SwiftUI
 import WiredSwift
 import UniformTypeIdentifiers
 
-private enum ServerSettingsCategory: String, CaseIterable, Identifiable {
+enum ServerSettingsCategory: String, CaseIterable, Identifiable {
+    case dashboard
     case general
     case monitor
     case events
@@ -14,6 +15,7 @@ private enum ServerSettingsCategory: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .dashboard: return NSLocalizedString("Dashboard", comment: "")
         case .general: return NSLocalizedString("Settings", comment: "")
         case .monitor: return NSLocalizedString("Monitor", comment: "")
         case .events: return NSLocalizedString("Events", comment: "")
@@ -25,6 +27,7 @@ private enum ServerSettingsCategory: String, CaseIterable, Identifiable {
 
     var iconName: String {
         switch self {
+        case .dashboard: return "square.grid.2x2"
         case .general: return "slider.horizontal.3"
         case .monitor: return "gauge.with.dots.needle.50percent"
         case .events: return "flag"
@@ -41,7 +44,7 @@ struct ServerSettingsView: View {
 
     let connectionID: UUID
 
-    @AppStorage("serverSettingsSelectedCategory") private var selectedCategoryRaw: String = ServerSettingsCategory.general.rawValue
+    @AppStorage("serverSettingsSelectedCategory") private var selectedCategoryRaw: String = ServerSettingsCategory.dashboard.rawValue
 
     private var selectedCategory: ServerSettingsCategory? {
         ServerSettingsCategory(rawValue: selectedCategoryRaw)
@@ -50,7 +53,7 @@ struct ServerSettingsView: View {
     private var selectedCategoryBinding: Binding<ServerSettingsCategory?> {
         Binding(
             get: { ServerSettingsCategory(rawValue: selectedCategoryRaw) },
-            set: { selectedCategoryRaw = $0?.rawValue ?? ServerSettingsCategory.general.rawValue }
+            set: { selectedCategoryRaw = $0?.rawValue ?? ServerSettingsCategory.dashboard.rawValue }
         )
     }
 
@@ -68,7 +71,7 @@ struct ServerSettingsView: View {
         #if os(macOS)
         HSplitView {
             categorySidebar
-            .frame(minWidth: 150, idealWidth: 210, maxWidth: 260)
+            .frame(minWidth: 170, idealWidth: 210, maxWidth: 260)
 
             detailContent
                 .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -112,12 +115,20 @@ struct ServerSettingsView: View {
 
     @ViewBuilder
     private var detailContent: some View {
-        detailContent(for: selectedCategory ?? .general)
+        detailContent(for: selectedCategory ?? .dashboard)
     }
 
     @ViewBuilder
     private func detailContent(for category: ServerSettingsCategory) -> some View {
         switch category {
+        case .dashboard:
+            if let runtime {
+                ServerDashboardView(runtime: runtime) { section in
+                    selectedCategoryRaw = section.rawValue
+                }
+            } else {
+                PlaceholderCategoryView(title: "Dashboard")
+            }
         case .general:
             if let runtime {
                 GeneralServerSettingsView(runtime: runtime)
