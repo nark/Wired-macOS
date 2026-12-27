@@ -2098,7 +2098,7 @@ private struct ServerEventsSettingsView: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(minWidth: 180, maxWidth: 320)
                 Toggle("Show consultations", isOn: $viewModel.showsConsultations)
-                    .toggleStyle(.checkbox)
+                    .checkboxOnMac()
                     .help("Opening a folder, a board, the log… Hidden by default: they drown what happened.")
                 Spacer(minLength: 8)
                 Text(String(format: NSLocalizedString("%lld events", comment: ""), viewModel.filteredEvents.count))

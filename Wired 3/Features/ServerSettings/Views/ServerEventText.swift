@@ -13,11 +13,15 @@ extension WiredServerEvent {
     /// Events that only say someone looked at something: shown only on request, they would drown
     /// what happened.
     static let consultations: Set<WiredServerEvent> = [
-        .accountListedGroups, .accountListedUsers, .accountReadGroup, .accountReadUser, .banlistGotBans, .boardGotBoardInfo, .boardGotBoards, .boardGotThread, .boardGotThreads, .boardSearched, .eventsGotEvents, .fileGotInfo, .fileListedDirectory, .filePreviewedFile, .fileSearched, .logGotLog, .settingsGotSettings, .trackerGotCategories, .trackerGotServers, .userGotInfo, .userGotUsers
+        .accountListedGroups, .accountListedUsers, .accountReadGroup, .accountReadUser, .banlistGotBans,
+        .boardGotBoardInfo, .boardGotBoards, .boardGotThread, .boardGotThreads, .boardSearched, .eventsGotEvents,
+        .fileGotInfo, .fileListedDirectory, .filePreviewedFile, .fileSearched, .logGotLog, .settingsGotSettings,
+        .trackerGotCategories, .trackerGotServers, .userGotInfo, .userGotUsers
     ]
 
     var isConsultation: Bool { Self.consultations.contains(self) }
 
+    // TODO: one case per event of the protocol, as in the library; split by category if it grows further.
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func localizedMessage(parameters: [String]) -> String {
         switch self {

@@ -1,7 +1,7 @@
 import SwiftUI
 import WiredSwift
 
-private func accountPrivilegesIncludingColorFromSpec() -> [String] {
+func accountPrivilegesIncludingColorFromSpec() -> [String] {
     var privileges = spec.accountPrivileges ?? []
 
     if spec.fieldsByName["wired.account.color"] != nil,
@@ -79,7 +79,7 @@ struct AccountSummary: Identifiable, Hashable {
     let color: UInt32
 }
 
-struct AccountEditor {
+struct AccountEditor: Equatable {
     var type: AccountType
     var canEditIdentity: Bool
     var originalName: String
@@ -101,6 +101,15 @@ struct AccountEditor {
     var uploadTransferred: UInt64
     var privilegesBool: [String: Bool]
     var privilegesUInt32: [String: UInt32]
+    /// Empty: the password stays as it is.
+    var newPassword = ""
+    /// Said in so many words: an empty field never removes a password.
+    var removesPassword = false
+
+    /// The server keeps the hash of an empty password for an account without one.
+    var hasPassword: Bool {
+        !originalPassword.isEmpty && originalPassword != String().sha256()
+    }
 
     var secondaryGroupsString: String {
         get { secondaryGroups.joined(separator: ", ") }
@@ -123,6 +132,8 @@ struct AccountCreationDraft: Identifiable {
     var password: String = ""
     var primaryGroup: String = ""
     var secondaryGroupsText: String = ""
+    /// Made like this one: its permissions are copied.
+    var template: AccountSummary?
 
     var trimmedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -154,9 +165,16 @@ final class AccountsSettingsViewModel: ObservableObject {
     @Published var groups: [AccountSummary] = []
     @Published var selectedID: String?
     @Published var selectedFilter: AccountFilter = .all
+    /// By name, or the most recently seen first: who uses the server, on a server with many accounts.
+    @Published var sortsByLastLogin = false
     @Published var selectedDetailTab: AccountDetailTab = .account
     @Published var searchText: String = ""
     @Published var editor: AccountEditor?
+    /// The account as the server holds it, to tell what will change.
+    @Published private(set) var original: AccountEditor?
+    /// What each group gives, to show a permission that an account has through one of its groups.
+    @Published private(set) var groupRights: [String: AccountEditor] = [:]
+    @Published private(set) var unreadGroups: Set<String> = []
     @Published var isLoading = false
     @Published var isSaving = false
     @Published var isMutating = false
@@ -227,6 +245,78 @@ final class AccountsSettingsViewModel: ObservableObject {
         runtime?.hasPrivilege("wired.account.account.list_accounts") ?? false
     }
 
+    var changes: [AccountChange] {
+        guard let editor, let original else { return [] }
+        return AccountChange.between(original, editor)
+    }
+
+    var hasChanges: Bool {
+        guard let editor, let original else { return false }
+        return editor != original
+    }
+
+    /// The login this connection uses: taking its own rights away shuts the door from the inside.
+    var ownLogin: String? {
+        runtime?.currentLogin
+    }
+
+    var groupNames: [String] {
+        groups.map(\.name)
+    }
+
+    /// The server refuses that someone gives a right they do not hold, unless they may raise rights.
+    func canGive(_ key: String) -> Bool {
+        guard let runtime else { return false }
+        return runtime.hasPrivilege("wired.account.account.raise_account_privileges")
+            || runtime.hasPrivilege(key)
+            || (original?.privilegesBool[key] ?? false)
+    }
+
+    /// The groups of the edited account that give a permission.
+    func givers(of key: String) -> [String] {
+        guard let editor, editor.type == .user else { return [] }
+        return memberships(of: editor).filter { groupRights[$0]?.privilegesBool[key] == true }
+    }
+
+    /// The strictest limit its groups set, when stricter than its own: the server applies that one.
+    func groupLimit(of key: String) -> (group: String, value: UInt32)? {
+        guard let editor, editor.type == .user else { return nil }
+        let own = editor.privilegesUInt32[key] ?? 0
+        let limits = memberships(of: editor).compactMap { group in
+            groupRights[group]?.privilegesUInt32[key].flatMap { $0 > 0 ? (group, $0) : nil }
+        }
+        guard let strictest = limits.min(by: { $0.1 < $1.1 }), own == 0 || strictest.1 < own else { return nil }
+        return strictest
+    }
+
+    private func memberships(of editor: AccountEditor) -> [String] {
+        var names = editor.primaryGroup.isEmpty ? [] : [editor.primaryGroup]
+        names += editor.secondaryGroups.filter { !names.contains($0) }
+        return names
+    }
+
+    func revert() {
+        editor = original
+    }
+
+    func undo(_ change: AccountChange) {
+        guard let editor, let original else { return }
+        self.editor = AccountChange.undo(change.kind, in: editor, from: original)
+    }
+
+    /// Reads what the groups of the edited account give, once each.
+    func readGroupRightsIfNeeded() async {
+        guard let editor, editor.type == .user, canReadAccounts,
+              let connection = runtime?.connection as? AsyncConnection else { return }
+        for group in memberships(of: editor) where groupRights[group] == nil && !unreadGroups.contains(group) {
+            do {
+                groupRights[group] = try await readGroup(name: group, connection: connection)
+            } catch {
+                unreadGroups.insert(group)
+            }
+        }
+    }
+
     var canReadAccounts: Bool {
         runtime?.hasPrivilege("wired.account.account.read_accounts") ?? false
     }
@@ -285,6 +375,11 @@ final class AccountsSettingsViewModel: ObservableObject {
         if selectedFilter == .all, lhs.type != rhs.type {
             return lhs.type == .user
         }
+        if sortsByLastLogin, lhs.type == .user {
+            let left = lhs.loginTime ?? .distantPast
+            let right = rhs.loginTime ?? .distantPast
+            if left != right { return left > right }
+        }
 
         return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
     }
@@ -306,6 +401,9 @@ final class AccountsSettingsViewModel: ObservableObject {
 
             users = try await loadedUsers
             groups = try await loadedGroups
+            // A group may have changed: what it gives is read again when needed.
+            groupRights = [:]
+            unreadGroups = []
 
             let allIDs = Set((users + groups).map(\.id))
             if let selectedID, !allIDs.contains(selectedID) {
@@ -323,29 +421,40 @@ final class AccountsSettingsViewModel: ObservableObject {
         }
     }
 
-    func readSelectedAccountIfNeeded() async {
-        guard let selected = filteredAccounts.first(where: { $0.id == selectedID }) else {
+    func readSelectedAccountIfNeeded(force: Bool = false) async {
+        guard let selected = (users + groups).first(where: { $0.id == selectedID }) else {
             editor = nil
+            original = nil
+            return
+        }
+
+        // Another administrator changed an account while this one is being edited: what is typed stays.
+        if !force, hasChanges, let editor, "\(editor.type.rawValue):\(editor.originalName)" == selected.id {
             return
         }
 
         guard let connection = runtime?.connection as? AsyncConnection else { return }
 
         do {
+            let read: AccountEditor
             switch selected.type {
             case .user:
-                editor = try await readUser(name: selected.name, connection: connection)
+                read = try await readUser(name: selected.name, connection: connection)
             case .group:
-                editor = try await readGroup(name: selected.name, connection: connection)
+                read = try await readGroup(name: selected.name, connection: connection)
             }
+            original = read
+            editor = read
+            await readGroupRightsIfNeeded()
         } catch {
             self.error = error
         }
     }
 
-    func saveSelectedAccount() async {
-        guard let editor else { return }
-        guard let connection = runtime?.connection as? AsyncConnection else { return }
+    @discardableResult
+    func saveSelectedAccount() async -> Bool {
+        guard let editor else { return false }
+        guard let connection = runtime?.connection as? AsyncConnection else { return false }
 
         isSaving = true
         defer { isSaving = false }
@@ -353,18 +462,22 @@ final class AccountsSettingsViewModel: ObservableObject {
         do {
             switch editor.type {
             case .user:
-                guard canEditUsers else { return }
+                guard canEditUsers else { return false }
                 try await editUser(editor, connection: connection)
             case .group:
-                guard canEditGroups else { return }
+                guard canEditGroups else { return false }
                 try await editGroup(editor, connection: connection)
             }
 
+            // Saved: what the server holds now is what was edited.
+            original = editor
             await reloadAccounts()
             selectedID = "\(editor.type.rawValue):\(editor.name)"
-            await readSelectedAccountIfNeeded()
+            await readSelectedAccountIfNeeded(force: true)
+            return true
         } catch {
             self.error = error
+            return false
         }
     }
 
@@ -382,6 +495,10 @@ final class AccountsSettingsViewModel: ObservableObject {
             case .group:
                 guard canCreateGroups else { return false }
                 try await createGroup(draft, connection: connection)
+            }
+            // Made like another one: its permissions are copied, then saved like any change.
+            if let template = draft.template, template.type == draft.type {
+                try await copyPermissions(of: template, to: draft, connection: connection)
             }
 
             if selectedFilter != .all {
@@ -418,6 +535,22 @@ final class AccountsSettingsViewModel: ObservableObject {
             await reloadAccounts()
         } catch {
             self.error = error
+        }
+    }
+
+    private func copyPermissions(of template: AccountSummary, to draft: AccountCreationDraft, connection: AsyncConnection) async throws {
+        let source = template.type == .user
+            ? try await readUser(name: template.name, connection: connection)
+            : try await readGroup(name: template.name, connection: connection)
+        var made = draft.type == .user
+            ? try await readUser(name: draft.trimmedName, connection: connection)
+            : try await readGroup(name: draft.trimmedName, connection: connection)
+        made.privilegesBool = source.privilegesBool
+        for (key, value) in source.privilegesUInt32 { made.privilegesUInt32[key] = value }
+        if draft.type == .user {
+            try await editUser(made, connection: connection)
+        } else {
+            try await editGroup(made, connection: connection)
         }
     }
 
@@ -558,16 +691,15 @@ final class AccountsSettingsViewModel: ObservableObject {
         }
     }
 
+    /// An empty field keeps the password: only an explicit removal leaves the account without one.
     private func passwordForAccountEdit(_ editor: AccountEditor) -> String {
-        if editor.password.isEmpty {
+        if editor.removesPassword {
             return "".sha256()
         }
-
-        if editor.password == editor.originalPassword {
-            return editor.originalPassword
+        if !editor.newPassword.isEmpty {
+            return editor.newPassword.sha256()
         }
-
-        return editor.password.sha256()
+        return editor.originalPassword.isEmpty ? "".sha256() : editor.originalPassword
     }
 
     private func editGroup(_ editor: AccountEditor, connection: AsyncConnection) async throws {
@@ -789,6 +921,10 @@ struct AccountsSettingsView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var creationDraft: AccountCreationDraft?
     @State private var accountPendingDeletion: AccountSummary?
+    /// Chosen while changes were not saved: the administrator says what becomes of them first.
+    @State private var pendingSelection: String??
+    @State private var showsGroups = true
+    @State private var showsUsers = true
 
     let runtime: ConnectionRuntime
 
@@ -832,8 +968,30 @@ struct AccountsSettingsView: View {
             source: "Accounts Settings",
             serverName: nil,
             connectionID: runtime.id)
+            .confirmationDialog(
+                String(format: NSLocalizedString("Save the changes to “%@”?", comment: ""), viewModel.editor?.originalName ?? ""),
+                isPresented: Binding(get: { pendingSelection != nil }, set: { if !$0 { pendingSelection = nil } })
+            ) {
+                Button("Save") {
+                    let next = pendingSelection ?? nil
+                    pendingSelection = nil
+                    Task {
+                        if await viewModel.saveSelectedAccount() { viewModel.selectedID = next }
+                    }
+                }
+                Button("Don't Save", role: .destructive) {
+                    let next = pendingSelection ?? nil
+                    pendingSelection = nil
+                    viewModel.revert()
+                    viewModel.selectedID = next
+                }
+                Button("Cancel", role: .cancel) { pendingSelection = nil }
+            } message: {
+                Text(viewModel.changes.map(\.text).joined(separator: "\n"))
+            }
             .sheet(item: $creationDraft) { draft in
-                AccountCreationSheet(initialType: draft.type) { createdDraft in
+                AccountCreationSheet(initial: draft, groupNames: viewModel.groupNames,
+                                     templates: viewModel.users + viewModel.groups) { createdDraft in
                     await viewModel.createAccount(from: createdDraft)
                 } onDismiss: {
                     creationDraft = nil
@@ -924,18 +1082,55 @@ struct AccountsSettingsView: View {
             }
             .disabled(isBusy || !viewModel.canListAccounts)
         }
-
-        ToolbarItem {
-            Button("Save") {
-                Task { await viewModel.saveSelectedAccount() }
-            }
-            .disabled(!(viewModel.editor.map { canSave(editor: $0) } ?? false))
-        }
     }
 #endif
 
+    /// Leaving an account with changes asks first what becomes of them.
+    private var guardedSelection: Binding<String?> {
+        Binding(
+            get: { viewModel.selectedID },
+            set: { next in
+                guard next != viewModel.selectedID else { return }
+                if viewModel.hasChanges {
+                    pendingSelection = .some(next)
+                } else {
+                    viewModel.selectedID = next
+                }
+            }
+        )
+    }
+
     private var accountSidebar: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                TextField("Search the accounts", text: $viewModel.searchText)
+                    .textFieldStyle(.roundedBorder)
+                Menu {
+                    Picker("Show", selection: $viewModel.selectedFilter) {
+                        Text("Accounts and Groups").tag(AccountFilter.all)
+                        Text("Accounts Only").tag(AccountFilter.users)
+                        Text("Groups Only").tag(AccountFilter.groups)
+                    }
+                    .pickerStyle(.inline)
+                    Picker("Sort", selection: $viewModel.sortsByLastLogin) {
+                        Text("By Name").tag(false)
+                        Text("Last Seen First").tag(true)
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: isFiltered
+                          ? "line.3.horizontal.decrease.circle.fill"
+                          : "line.3.horizontal.decrease.circle")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Show and sort")
+            }
+            .padding(10)
+
+#if os(iOS)
             Picker("Type", selection: $viewModel.selectedFilter) {
                 ForEach(AccountFilter.allCases) { filter in
                     Text(filter.title).tag(filter)
@@ -944,15 +1139,47 @@ struct AccountsSettingsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .padding(.horizontal, 8)
-            .padding(.top, 8)
+#endif
 
-            List(selection: $viewModel.selectedID) {
-                ForEach(viewModel.filteredAccounts) { account in
-                    accountRow(account)
-                        .tag(account.id)
+            Divider()
+
+            // Accounts and groups apart, each with its number: no filter is needed to tell them.
+            List(selection: guardedSelection) {
+                let users = viewModel.filteredAccounts.filter { $0.type == .user }
+                let groups = viewModel.filteredAccounts.filter { $0.type == .group }
+                // The groups first: they are few, and would end far below a long list of accounts.
+                if !groups.isEmpty {
+                    Section(isExpanded: $showsGroups) {
+                        ForEach(groups) { account in
+                            accountRow(account)
+                                .tag(account.id)
+                                .listRowSeparator(.hidden)
+                                .contextMenu { accountMenu(account) }
+                        }
+                    } header: {
+                        sidebarHeader("Groups", count: groups.count)
+                    }
+                }
+                if !users.isEmpty {
+                    Section(isExpanded: $showsUsers) {
+                        ForEach(users) { account in
+                            accountRow(account)
+                                .tag(account.id)
+                                .listRowSeparator(.hidden)
+                                .contextMenu { accountMenu(account) }
+                        }
+                    } header: {
+                        sidebarHeader("Accounts", count: users.count)
+                    }
                 }
             }
             .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+            .overlay {
+                if viewModel.filteredAccounts.isEmpty, !viewModel.searchText.isEmpty {
+                    ContentUnavailableView.search(text: viewModel.searchText)
+                }
+            }
 
 #if os(iOS)
             HStack {
@@ -1072,18 +1299,78 @@ struct AccountsSettingsView: View {
     }
     #endif
 
+    private var isFiltered: Bool {
+        viewModel.selectedFilter != .all || viewModel.sortsByLastLogin
+    }
+
+    private func sidebarHeader(_ title: LocalizedStringKey, count: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text("\(count)")
+                .monospacedDigit()
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+    }
+
     private func accountRow(_ account: AccountSummary) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: account.type == .group ? "person.3" : "person")
-            if account.name == "admin" {
-                Text(account.name)
-                    .fontWeight(.bold)
-                    .foregroundStyle(accountSummaryColor(account.color))
-            } else {
-                Text(account.name)
-                    .foregroundStyle(accountSummaryColor(account.color))
+        let isOwn = account.type == .user && account.name == viewModel.ownLogin
+        return HStack(spacing: 10) {
+            AccountAvatar(account: account)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(account.name)
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                    if isOwn {
+                        Text("you")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(.tint.opacity(0.18)))
+                    }
+                }
+                if let detail = rowDetail(account) {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
         }
+        .frame(minHeight: 34)
+    }
+
+    private func rowDetail(_ account: AccountSummary) -> String? {
+        if account.type == .group {
+            return account.comment.isEmpty ? nil : account.comment
+        }
+        var parts: [String] = []
+        if !account.fullName.isEmpty { parts.append(account.fullName) }
+        if let seen = account.loginTime, seen.timeIntervalSince1970 > 86_400 {
+            parts.append(String(format: NSLocalizedString("seen %@", comment: "Last login, relative"),
+                                seen.formatted(.relative(presentation: .named))))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private func accountMenu(_ account: AccountSummary) -> some View {
+        Button(account.type == .user ? "New Account Like This One…" : "New Group Like This One…") {
+            var draft = AccountCreationDraft(type: account.type)
+            draft.template = account
+            if account.type == .user {
+                draft.primaryGroup = ""
+            }
+            creationDraft = draft
+        }
+        .disabled(account.type == .user ? !viewModel.canCreateUsers : !viewModel.canCreateGroups)
+        Divider()
+        Button(account.type == .user ? "Delete Account…" : "Delete Group…", role: .destructive) {
+            accountPendingDeletion = account
+        }
+        .disabled(account.type == .user ? !viewModel.canDeleteUsers : !viewModel.canDeleteGroups)
     }
 
     private func accountName(for id: String) -> String {
@@ -1091,7 +1378,7 @@ struct AccountsSettingsView: View {
     }
 
     private var selectedAccount: AccountSummary? {
-        viewModel.filteredAccounts.first(where: { $0.id == viewModel.selectedID })
+        (viewModel.users + viewModel.groups).first(where: { $0.id == viewModel.selectedID })
     }
 
     private var canCreateAccounts: Bool {
@@ -1114,16 +1401,15 @@ struct AccountsSettingsView: View {
     }
 
     private var deletionAlertTitle: String {
-        guard let accountPendingDeletion else { return "Delete Account" }
-        return accountPendingDeletion.type == .user ? "Delete User" : "Delete Group"
+        String(format: NSLocalizedString("Delete “%@”?", comment: ""), accountPendingDeletion?.name ?? "")
     }
 
     private func deletionAlertMessage(for account: AccountSummary) -> String {
         switch account.type {
         case .user:
-            return "User \"\(account.name)\" will be deleted. Active sessions will be disconnected if necessary."
+            return NSLocalizedString("Whoever is using this account is disconnected. This cannot be undone.", comment: "")
         case .group:
-            return "Group \"\(account.name)\" will be deleted."
+            return NSLocalizedString("Its members lose the permissions it gave them. This cannot be undone.", comment: "")
         }
     }
 
@@ -1135,49 +1421,74 @@ struct AccountsSettingsView: View {
             ContentUnavailableView("No Accounts", systemImage: "person.2")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let editor = viewModel.editor {
-            VStack(spacing: 12) {
+            VStack(spacing: 0) {
+                AccountHeader(editor: editor, isOwn: isOwn(editor), permissionCount: permissionCount(editor))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 16)
+                    .padding(.bottom, 10)
+
                 Picker("", selection: $viewModel.selectedDetailTab) {
                     ForEach(AccountDetailTab.allCases) { tab in
                         Text(tab.title).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 180)
-                .padding(.top, 14)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.bottom, 4)
 
                 switch viewModel.selectedDetailTab {
                 case .account:
-                    AccountEditorForm(editor: editor) { updated in
-                        viewModel.editor = updated
-                    }
+                    AccountIdentityPane(editor: editorBinding(editor), groupNames: viewModel.groupNames,
+                                        canEdit: canSave(editor: editor))
                 case .permissions:
-                    AccountPermissionsForm(
-                        editor: editor,
-                        onToggle: { key, value in
-                            viewModel.togglePermission(key, enabled: value)
-                        },
-                        onSetUInt32: { key, value in
-                            viewModel.setPermission(key, value: value)
-                        }
+                    AccountPermissionsPane(
+                        editor: editorBinding(editor),
+                        original: viewModel.original,
+                        canEdit: canSave(editor: editor),
+                        canGive: viewModel.canGive,
+                        givers: viewModel.givers,
+                        groupLimit: viewModel.groupLimit,
+                        unreadGroups: viewModel.unreadGroups
                     )
                 }
 
-#if os(iOS)
-                HStack {
-                    Spacer()
-                    Button("Save") {
-                        Task { await viewModel.saveSelectedAccount() }
-                    }
-                    .disabled(!canSave(editor: editor))
+                if viewModel.hasChanges {
+                    AccountChangesBar(
+                        changes: viewModel.changes,
+                        isSaving: viewModel.isSaving,
+                        canSave: canSave(editor: editor) && !editor.name.trimmingCharacters(in: .whitespaces).isEmpty,
+                        onUndo: viewModel.undo,
+                        onRevert: viewModel.revert,
+                        onSave: { Task { await viewModel.saveSelectedAccount() } }
+                    )
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
-#endif
+            }
+            .task(id: editor.primaryGroup + "|" + editor.secondaryGroups.joined(separator: ",")) {
+                await viewModel.readGroupRightsIfNeeded()
             }
         } else {
             ContentUnavailableView("Select an Account", systemImage: "person.crop.square")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func editorBinding(_ shown: AccountEditor) -> Binding<AccountEditor> {
+        Binding(
+            get: { viewModel.editor ?? shown },
+            set: { viewModel.editor = $0 }
+        )
+    }
+
+    private func isOwn(_ editor: AccountEditor) -> Bool {
+        editor.type == .user && editor.originalName == viewModel.ownLogin
+    }
+
+    /// What it really may do, by itself or through its groups.
+    private func permissionCount(_ editor: AccountEditor) -> (given: Int, all: Int) {
+        let keys = editor.privilegesBool.keys
+        let given = keys.filter { editor.privilegesBool[$0] == true || !viewModel.givers(of: $0).isEmpty }.count
+        return (given, keys.count)
     }
 
     private func canSave(editor: AccountEditor) -> Bool {
@@ -1194,301 +1505,7 @@ struct AccountsSettingsView: View {
     }
 }
 
-private struct AccountEditorForm: View {
-    let editor: AccountEditor
-    let onUpdate: (AccountEditor) -> Void
-
-    private let formatter = ByteCountFormatter()
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 10) {
-                GroupBox {
-                    VStack(spacing: 10) {
-                        row(label: "Type") {
-                            Text(editor.type == .group ? "Group" : "User")
-                                .foregroundStyle(.secondary)
-                        }
-
-                        editableRow(label: "Name", text: editor.name) { value in
-                            var copy = editor
-                            copy.name = value
-                            onUpdate(copy)
-                        }
-
-                        editableRow(label: "Full Name", text: editor.fullName) { value in
-                            var copy = editor
-                            copy.fullName = value
-                            onUpdate(copy)
-                        }
-
-                        if editor.type == .user {
-                            if editor.canEditIdentity {
-                                editableRow(label: "Identity", text: editor.identity) { value in
-                                    var copy = editor
-                                    copy.identity = value
-                                    onUpdate(copy)
-                                }
-                            } else {
-                                row(label: "Identity") {
-                                    Text(editor.identity.isEmpty ? "-" : editor.identity)
-                                        .textSelection(.enabled)
-                                        .foregroundStyle(editor.identity.isEmpty ? .secondary : .primary)
-                                }
-                            }
-
-                            row(label: "Password") {
-                                HStack(spacing: 4) {
-                                    SecureField("", text: Binding(
-                                        get: { editor.password },
-                                        set: { value in
-                                            var copy = editor
-                                            copy.password = value
-                                            onUpdate(copy)
-                                        }
-                                    ))
-                                    .textFieldStyle(.roundedBorder)
-                                    if !editor.password.isEmpty {
-                                        Button {
-                                            var copy = editor
-                                            copy.password = ""
-                                            onUpdate(copy)
-                                        } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundStyle(.secondary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .help("Remove Password")
-                                    }
-                                }
-                            }
-
-                            editableRow(label: "Primary Group", text: editor.primaryGroup) { value in
-                                var copy = editor
-                                copy.primaryGroup = value
-                                onUpdate(copy)
-                            }
-
-                            editableRow(label: "Secondary Groups", text: editor.secondaryGroupsString) { value in
-                                var copy = editor
-                                copy.secondaryGroupsString = value
-                                onUpdate(copy)
-                            }
-                        }
-
-                        editableMultilineRow(label: "Comment", text: editor.comment) { value in
-                            var copy = editor
-                            copy.comment = value
-                            onUpdate(copy)
-                        }
-                    }
-                    .padding(8)
-                }
-
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 6) {
-                        dateLine("Created", value: editor.creationTime)
-                        dateLine("Modified", value: editor.modificationTime)
-                        dateLine("Last Login", value: editor.loginTime)
-                        line("Modified By", value: editor.editedBy)
-                        line("Downloads", value: String(format: NSLocalizedString("%lld completed, %@ transferred", comment: ""), Int64(editor.downloads), formatBytes(editor.downloadTransferred)))
-                        line("Uploads", value: String(format: NSLocalizedString("%lld completed, %@ transferred", comment: ""), Int64(editor.uploads), formatBytes(editor.uploadTransferred)))
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-        }
-    }
-
-    private func row<Content: View>(label: String, @ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .top) {
-            Text(LocalizedStringKey(label))
-                .frame(width: 140, alignment: .trailing)
-                .foregroundStyle(.secondary)
-            content()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func editableRow(label: String, text: String, onChange: @escaping (String) -> Void) -> some View {
-        row(label: label) {
-            TextField("", text: Binding(get: { text }, set: onChange))
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    private func editableSecureRow(label: String, text: String, onChange: @escaping (String) -> Void) -> some View {
-        row(label: label) {
-            SecureField("", text: Binding(get: { text }, set: onChange))
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    private func editableMultilineRow(label: String, text: String, onChange: @escaping (String) -> Void) -> some View {
-        row(label: label) {
-            TextEditor(text: Binding(get: { text }, set: onChange))
-                .frame(minHeight: 70)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(.quaternary)
-                )
-        }
-    }
-
-    private func line(_ label: String, value: String) -> some View {
-        HStack {
-            Text("\(NSLocalizedString(label, comment: "")):")
-                .foregroundStyle(.secondary)
-            Text(value)
-        }
-    }
-
-    private func dateLine(_ label: String, value: Date?) -> some View {
-        // A server that never recorded the date sends the start of 1970.
-        let known = value.flatMap { $0.timeIntervalSince1970 > 86_400 ? $0 : nil }
-        return line(label, value: known.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "-")
-    }
-
-    private func formatBytes(_ value: UInt64) -> String {
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: Int64(value))
-    }
-}
-
-private struct AccountPermissionsForm: View {
-    let editor: AccountEditor
-    let onToggle: (String, Bool) -> Void
-    let onSetUInt32: (String, UInt32) -> Void
-
-    private var groupedPrivileges: [(PermissionCategory, [String])] {
-        var buckets: [PermissionCategory: [String]] = [:]
-
-        for key in accountPrivilegesIncludingColorFromSpec() {
-            guard let field = spec.fieldsByName[key] else { continue }
-            guard field.type == .bool || field.type == .enum32 || field.type == .uint32 else { continue }
-
-            let category = PermissionCategory.category(for: key)
-            buckets[category, default: []].append(key)
-        }
-
-        var result: [(PermissionCategory, [String])] = []
-
-        for category in PermissionCategory.displayOrder {
-            let keys = (buckets[category] ?? []).sorted(by: permissionSortKey)
-            if !keys.isEmpty {
-                result.append((category, keys))
-            }
-        }
-
-        return result
-    }
-
-    private func permissionSortKey(_ lhs: String, _ rhs: String) -> Bool {
-        permissionDisplayName(lhs).localizedCaseInsensitiveCompare(permissionDisplayName(rhs)) == .orderedAscending
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Permissions")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-
-            List {
-                ForEach(groupedPrivileges, id: \.0) { category, keys in
-                    Section(category.title) {
-                        ForEach(keys, id: \.self) { key in
-                            if spec.fieldsByName[key]?.type == .bool {
-                                HStack {
-                                    Text(permissionDisplayName(key))
-                                        .font(.system(size: 12))
-                                    Spacer()
-                                    Toggle(
-                                        "",
-                                        isOn: Binding(
-                                            get: { editor.privilegesBool[key] ?? false },
-                                            set: { onToggle(key, $0) }
-                                        )
-                                    )
-                                    .labelsHidden()
-                                }
-                            } else {
-                                HStack {
-                                    Text(permissionDisplayName(key))
-                                        .font(.system(size: 12))
-                                    Spacer()
-
-                                    if key == "wired.account.color" {
-                                        Picker(
-                                            "",
-                                            selection: Binding(
-                                                get: { editor.privilegesUInt32[key] ?? 0 },
-                                                set: { onSetUInt32(key, $0) }
-                                            )
-                                        ) {
-                                            ForEach(WiredAccountColor.allCases) { option in
-                                                HStack(spacing: 8) {
-                                                    Circle()
-                                                        .fill(option.color)
-                                                        .frame(width: 10, height: 10)
-                                                    Text(option.title)
-                                                }
-                                                .tag(option.rawValue)
-                                            }
-                                        }
-                                        .labelsHidden()
-                                        .pickerStyle(.menu)
-                                        .frame(width: 150, alignment: .trailing)
-                                    } else if SpeedLimit.isSpeedLimit(key) {
-                                        TextField(
-                                            "",
-                                            value: Binding(
-                                                get: { SpeedLimit(bytesPerSecond: editor.privilegesUInt32[key] ?? 0).kilobytesPerSecond },
-                                                set: { newValue in
-                                                    var limit = SpeedLimit(bytesPerSecond: editor.privilegesUInt32[key] ?? 0)
-                                                    limit.kilobytesPerSecond = newValue
-                                                    onSetUInt32(key, limit.bytesPerSecond)
-                                                }
-                                            ),
-                                            format: .number
-                                        )
-                                        .frame(width: 90)
-                                        .multilineTextAlignment(.trailing)
-                                        .textFieldStyle(.roundedBorder)
-                                        Text("KB/s")
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(.secondary)
-                                    } else {
-                                        TextField(
-                                            "",
-                                            value: Binding(
-                                                get: { editor.privilegesUInt32[key] ?? 0 },
-                                                set: { onSetUInt32(key, $0) }
-                                            ),
-                                            format: .number
-                                        )
-                                        .frame(width: 90)
-                                        .multilineTextAlignment(.trailing)
-                                        .textFieldStyle(.roundedBorder)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .listStyle(.inset)
-        }
-    }
-}
-
-private enum PermissionCategory: String, CaseIterable, Hashable {
+enum PermissionCategory: String, CaseIterable, Hashable {
     case basic
     case chat
     case files
@@ -1593,22 +1610,7 @@ private enum PermissionCategory: String, CaseIterable, Hashable {
     }
 }
 
-private func permissionDisplayName(_ key: String) -> String {
-    let localized = NSLocalizedString(key, comment: "")
-    if localized != key {
-        return localized
-    }
-    // Fallback: derive a readable name from the protocol key
-    let short = key.replacingOccurrences(of: "wired.account.", with: "")
-    let words = short
-        .split(separator: ".")
-        .joined(separator: " ")
-        .split(separator: "_")
-        .map { $0.capitalized }
-    return words.joined(separator: " ")
-}
-
-private enum WiredAccountColor: UInt32, CaseIterable, Identifiable {
+enum WiredAccountColor: UInt32, CaseIterable, Identifiable {
     case black = 0
     case red = 1
     case orange = 2
@@ -1631,7 +1633,7 @@ private enum WiredAccountColor: UInt32, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .black: return .black
+        case .black: return .primary
         case .red: return .red
         case .orange: return .orange
         case .green: return .green
@@ -1641,11 +1643,13 @@ private enum WiredAccountColor: UInt32, CaseIterable, Identifiable {
     }
 }
 
-private func accountSummaryColor(_ value: UInt32) -> Color {
+func accountSummaryColor(_ value: UInt32) -> Color {
     WiredAccountColor(rawValue: value)?.color ?? .primary
 }
 
 private struct AccountCreationSheet: View {
+    let groupNames: [String]
+    let templates: [AccountSummary]
     let onCreate: @MainActor (AccountCreationDraft) async -> Bool
     let onDismiss: () -> Void
 
@@ -1653,112 +1657,88 @@ private struct AccountCreationSheet: View {
     @State private var isSaving = false
 
     init(
-        initialType: AccountType,
+        initial: AccountCreationDraft,
+        groupNames: [String],
+        templates: [AccountSummary],
         onCreate: @escaping @MainActor (AccountCreationDraft) async -> Bool,
         onDismiss: @escaping () -> Void
     ) {
+        self.groupNames = groupNames.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        self.templates = templates
         self.onCreate = onCreate
         self.onDismiss = onDismiss
-        _draft = State(initialValue: AccountCreationDraft(type: initialType))
+        _draft = State(initialValue: initial)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(draft.type == .user ? "Add User" : "Add Group")
+        VStack(alignment: .leading, spacing: 0) {
+            Text(draft.type == .user ? "New Account" : "New Group")
                 .font(.title3.weight(.semibold))
+                .padding([.horizontal, .top], 20)
 
-            Picker("Type", selection: $draft.type) {
-                ForEach(AccountType.allCases) { type in
-                    Text(type.title).tag(type)
+            Form {
+                Picker("Kind", selection: $draft.type) {
+                    ForEach(AccountType.allCases) { type in
+                        Text(type.title).tag(type)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .onChange(of: draft.type) { _, _ in draft.template = nil }
+
+                TextField("Login", text: $draft.name, prompt: Text(draft.type == .user ? "Used to connect" : "Name of the group"))
+
+                if draft.type == .user {
+                    TextField("Full Name", text: $draft.fullName, prompt: Text("Optional"))
+                    SecureField("Password", text: $draft.password)
+
+                    Picker("Main Group", selection: $draft.primaryGroup) {
+                        Text("None").tag("")
+                        ForEach(groupNames, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+
+                Picker("Permissions", selection: $draft.template) {
+                    Text(draft.type == .user ? "Only those of its groups" : "None").tag(AccountSummary?.none)
+                    ForEach(templates.filter { $0.type == draft.type }) { account in
+                        Text(String(format: NSLocalizedString("Same as “%@”", comment: ""), account.name)).tag(Optional(account))
+                    }
+                }
+
+                TextField("Comment", text: $draft.comment, prompt: Text("Only administrators see it"), axis: .vertical)
+                    .lineLimit(2...4)
             }
-            .pickerStyle(.segmented)
+            .formStyle(.grouped)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Name")
-                    .font(.headline)
-
-                TextField("Account Name", text: $draft.name)
-                    .textFieldStyle(.roundedBorder)
-            }
-
-            if draft.type == .user {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Full Name")
-                        .font(.headline)
-
-                    TextField("Full Name", text: $draft.fullName)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Password")
-                        .font(.headline)
-
-                    SecureField("Initial password", text: $draft.password)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Primary Group")
-                        .font(.headline)
-
-                    TextField("Optional", text: $draft.primaryGroup)
-                        .textFieldStyle(.roundedBorder)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Secondary Groups")
-                        .font(.headline)
-
-                    TextField("Comma-separated", text: $draft.secondaryGroupsText)
-                        .textFieldStyle(.roundedBorder)
-
-                    Text("Example: staff, moderators")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Comment")
-                    .font(.headline)
-
-                TextEditor(text: $draft.comment)
-                    .frame(minHeight: 90)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(.quaternary)
-                    )
-            }
+            Text(helpText)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 20)
 
             HStack {
                 Spacer()
-
-                Button("Cancel") {
-                    onDismiss()
-                }
-                .disabled(isSaving)
-
-                Button("Create") {
-                    create()
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canCreate || isSaving)
+                Button("Cancel") { onDismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(isSaving)
+                Button("Create") { create() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canCreate || isSaving)
             }
+            .padding(20)
         }
-        .padding(20)
-        .frame(minWidth: 420)
+        .frame(minWidth: 460)
+    }
+
+    private var helpText: String {
+        if draft.type == .group {
+            return NSLocalizedString("A group gathers permissions: every account in it gets them. Change a group and all its members change.", comment: "")
+        }
+        return NSLocalizedString("An account has its own permissions and those of all its groups. You can change them once it is created.", comment: "")
     }
 
     private var canCreate: Bool {
         guard !draft.trimmedName.isEmpty else { return false }
-
-        if draft.type == .user {
-            return !draft.password.isEmpty
-        }
-
-        return true
+        return draft.type == .group || !draft.password.isEmpty
     }
 
     private func create() {
@@ -1776,5 +1756,51 @@ private struct AccountCreationSheet: View {
                 }
             }
         }
+    }
+}
+
+/// An account by its initials in its colour; a group by its sign.
+struct AccountAvatar: View {
+    let type: AccountType
+    let name: String
+    let fullName: String
+    let color: UInt32
+    var size: CGFloat = 28
+
+    init(account: AccountSummary, size: CGFloat = 28) {
+        (type, name, fullName, color, self.size) = (account.type, account.name, account.fullName, account.color, size)
+    }
+
+    init(editor: AccountEditor, size: CGFloat) {
+        (type, name, fullName, color, self.size) = (editor.type, editor.originalName, editor.fullName,
+                                                     editor.privilegesUInt32[PermissionInfo.colorKey] ?? 0, size)
+    }
+
+    var body: some View {
+        let tint = color == 0 ? Color.gray : accountSummaryColor(color)
+        ZStack {
+            if type == .group {
+                RoundedRectangle(cornerRadius: size / 4, style: .continuous)
+                    .fill(tint.gradient)
+                Image(systemName: "person.3.fill")
+                    .font(.system(size: size * 0.38, weight: .semibold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle()
+                    .fill(tint.gradient)
+                Text(initials)
+                    .font(.system(size: size * 0.42, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var initials: String {
+        let source = fullName.isEmpty ? name : fullName
+        let words = source.split(whereSeparator: { $0 == " " || $0 == "." || $0 == "_" || $0 == "-" })
+        let letters = words.count > 1 ? words.prefix(2).compactMap(\.first) : Array(source.prefix(2))
+        return String(letters).uppercased()
     }
 }
