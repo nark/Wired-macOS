@@ -210,10 +210,9 @@ struct ServerLens: View {
             if mentions > 0 {
                 Text(verbatim: "@")
                     .font(.system(size: 11, weight: .heavy))
-                    .foregroundStyle(.white)
-                    .frame(width: 19, height: 19)
-                    .background(Circle().fill(Color.mention))
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                    .foregroundStyle(Color.mention)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(Color(nsColor: .windowBackgroundColor)))
                     .offset(x: -3, y: 1)
                     .transition(.scale.combined(with: .opacity))
             }

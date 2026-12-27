@@ -13,14 +13,12 @@ import AppKit
 #endif
 
 extension Color {
-    /// The mark of a mention: neither the blue of what is unread nor the red of the rail. White reads on it.
-    static let mention = Color(red: 0.76, green: 0.33, blue: 0)
-#if os(macOS)
-    /// The same, written on the ground of the window.
-    static let mentionText = Color(nsColor: NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(red: 1, green: 0.62, blue: 0.3, alpha: 1) : NSColor(red: 0.70, green: 0.29, blue: 0, alpha: 1)
-    })
-#endif
+    /// What names the user is written like a link, in the colour the system gives them, and has no other mark.
+    #if os(macOS)
+    static let mention = Color(nsColor: .linkColor)
+    #else
+    static let mention = Color(uiColor: .link)
+    #endif
 }
 
 extension ConnectionRuntime {
@@ -74,22 +72,27 @@ extension AttributedString {
                   let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
             result[lower..<upper].inlinePresentationIntent = .stronglyEmphasized
             // On a bubble the user has given a colour, that colour stays.
-            if !inOwnColors { result[lower..<upper].backgroundColor = Color.mention.opacity(0.24) }
+            if !inOwnColors { result[lower..<upper].foregroundColor = Color.mention }
         }
         return result
     }
 }
 
-/// How many unread messages name the user.
+/// How many unread messages name the user: a sign beside the count of what is unread, not another count to look at.
 struct MentionBadge: View {
     let count: Int
-    /// Beside a count of what is unread, in a narrow row.
+    /// In a narrow row, or where one is all there can be.
     var isMarkOnly = false
+
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         if count > 0 {
-            Text(verbatim: isMarkOnly ? "@" : count > 99 ? "@ 99+" : "@ \(count)")
-                .unreadBadge(Capsule().fill(Color.mention))
+            Text(verbatim: isMarkOnly || count == 1 ? "@" : count > 99 ? "@ 99+" : "@ \(count)")
+                .font(.callout.weight(.semibold))
+                .monospacedDigit()
+                // In a selected row, whose ground is the colour of the system.
+                .foregroundStyle(prominence == .increased ? Color.white : Color.mention)
                 .accessibilityLabel(Text("\(count) mentions"))
                 .help("Messages that mention you")
         }
@@ -97,7 +100,7 @@ struct MentionBadge: View {
 }
 
 extension View {
-    /// A message that names the user stands out from the others, and is known to have been seen once on screen.
+    /// A message that names the user, known to have been seen once on screen. Only the nickname stands out, in its text.
     func mentionMark(of message: ChatEvent) -> some View { modifier(MentionMark(message: message)) }
 }
 
@@ -109,12 +112,6 @@ private struct MentionMark: ViewModifier {
             content
         } else {
             content
-                .background {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.mention.opacity(0.10))
-                        .overlay(alignment: .leading) { Capsule().fill(Color.mention).frame(width: 3).padding(.vertical, 4) }
-                        .padding(.horizontal, -6)
-                }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Mentions you")
                 .onGeometryChange(for: Bool.self) { geometry in
@@ -137,7 +134,7 @@ struct NextMentionButton: View {
             Button(action: action) {
                 // No arrow: the next mention may be above as well as below.
                 Text(verbatim: "@ \(count)").font(.callout.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Color.mentionText)
+                    .foregroundStyle(Color.mention)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 34)
                     .contentShape(Capsule())

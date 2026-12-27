@@ -356,9 +356,9 @@ struct MentionTests {
     @Test
     func theNickIsSetOffWhereItIs() {
         let text = "Nark, see **this** and @nark but not narkose".attributedForChat().markingMentions(of: "Nark")
-        let marked = text.runs.filter { $0.backgroundColor != nil }.map { String(text[$0.range].characters) }
+        let marked = text.runs.filter { $0.foregroundColor != nil }.map { String(text[$0.range].characters) }
         #expect(marked == ["Nark", "@nark"])
-        #expect("Nark".attributedForChat().markingMentions(of: nil).runs.allSatisfy { $0.backgroundColor == nil })
+        #expect("Nark".attributedForChat().markingMentions(of: nil).runs.allSatisfy { $0.foregroundColor == nil })
     }
 }
 
