@@ -672,7 +672,6 @@ private struct GeneralServerSettingsView: View {
     @State private var trackers: [TrackerRow] = [TrackerRow(host: "wired.read-write.fr")]
     @State private var trackerEnabled: Bool = false
     @State private var trackerCategories: [String] = []
-    @State private var selectedCategoryIndex: Int?
     @State private var isLoading = false
     @State private var isSaving = false
     @State private var isApplyingSettings = false
@@ -685,6 +684,9 @@ private struct GeneralServerSettingsView: View {
     @State private var autoSaveTask: Task<Void, Never>?
     @State private var bootstrapTask: Task<Void, Never>?
     @State private var isPickingBanner = false
+    @State private var lastSaved: Date?
+    /// The settings as the server holds them: what has not changed is not sent again.
+    @State private var savedSnapshot: String?
 
     private var canSetSettings: Bool {
         runtime.hasPrivilege("wired.account.settings.set_settings")
@@ -805,31 +807,29 @@ private struct GeneralServerSettingsView: View {
     }
 
     private var settingsBaseView: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                basicSettingsSection
-                limitsSection
-
-                Divider()
-
-                directorySection
-
-#if os(iOS)
-                HStack {
-                    Button("Reload") {
-                        Task { await loadSettings() }
-                    }
-                    .disabled(isLoading || isSaving)
-
-                    Spacer()
-                }
-                .padding(.top, 4)
-#endif
+        Form {
+            serverSection
+            transfersSection
+            directoriesSection
+            ForEach(Array(trackers.indices), id: \.self) { index in
+                trackerSection(index: index, tracker: $trackers[index])
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+            if registerWithTrackers {
+                Section {
+                    Button {
+                        trackers.append(TrackerRow())
+                        scheduleAutoSave()
+                    } label: {
+                        Label("Add a Directory", systemImage: "plus")
+                    }
+                    .disabled(!canSetSettings || isSaving)
+                }
+            }
+            ownDirectorySection
         }
+        .formStyle(.grouped)
+        .disabled(!canSetSettings)
+        .safeAreaInset(edge: .bottom) { saveStatusBar }
 #if os(macOS)
         .toolbar {
             ToolbarItem {
@@ -842,311 +842,164 @@ private struct GeneralServerSettingsView: View {
 #endif
     }
 
-    private var basicSettingsSection: some View {
-        Group {
-            settingsFieldRow("Server Name") {
-                TextField("", text: $serverName)
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!canSetSettings)
+    /// Changes go to the server by themselves: the administrator sees that they did, and when.
+    private var saveStatusBar: some View {
+        HStack(spacing: 6) {
+            if !canSetSettings {
+                Label("You may see these settings, not change them.", systemImage: "lock.fill")
+            } else if isSaving || autoSaveTask != nil {
+                ProgressView().controlSize(.small)
+                Text("Saving…")
+            } else if let lastSaved {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(String(format: NSLocalizedString("Saved at %@", comment: ""), lastSaved.formatted(date: .omitted, time: .shortened)))
+            } else {
+                Image(systemName: "info.circle")
+                Text("Changes are saved as you make them.")
             }
+            Spacer()
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
 
-            settingsFieldRow("Description") {
-                TextField("", text: $serverDescription)
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!canSetSettings)
-            }
-
-            settingsFieldRow("Banner", alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let data = currentBannerData,
-                       let bannerImage = Image(data: data) {
+    private var serverSection: some View {
+        Section {
+            TextField("Name", text: $serverName)
+            TextField("Description", text: $serverDescription, axis: .vertical)
+                .lineLimit(1...3)
+            LabeledContent("Banner") {
+                VStack(alignment: .trailing, spacing: 6) {
+                    if let data = currentBannerData, let bannerImage = Image(data: data) {
                         bannerImage
                             .resizable()
                             .scaledToFit()
-                            .frame(maxWidth: 400, maxHeight: 64, alignment: .leading)
+                            .frame(maxWidth: 400, maxHeight: 64, alignment: .trailing)
                     } else {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(.quaternary.opacity(0.5))
-                            .frame(width: 400, height: 64)
-                            .overlay {
-                                Text("Max size 400x64")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                        Text("None")
+                            .foregroundStyle(.secondary)
                     }
-
-                    Text("Max size 400x64")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
                     if canSetSettings {
-                        Button("Choose an image…") {
-                            isPickingBanner = true
-                        }
-                        .disabled(isSaving || isLoading)
+                        Button("Choose an Image…") { isPickingBanner = true }
+                            .disabled(isSaving || isLoading)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } header: {
+            Text("Server")
+        } footer: {
+            Text("What people see before they connect, in the list of servers and at the top of the server. The banner is 400 × 64 pixels at most.")
+        }
+    }
+
+    private var transfersSection: some View {
+        Section {
+            LabeledContent("Downloads at Once") {
+                TextField("", value: $maxDownloads, format: .number)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+                    .labelsHidden()
+            }
+            LabeledContent("Uploads at Once") {
+                TextField("", value: $maxUploads, format: .number)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+                    .labelsHidden()
+            }
+            speedRow("Download Speed", value: $downloadSpeedLimit.kilobytesPerSecond)
+            speedRow("Upload Speed", value: $uploadSpeedLimit.kilobytesPerSecond)
+        } header: {
+            Text("Transfers")
+        } footer: {
+            Text("For the whole server, everyone together; others wait their turn. A speed of 0 means no limit. Each account and group can have its own limits too, in Accounts.")
+        }
+    }
+
+    private func speedRow(_ title: LocalizedStringKey, value: Binding<Int>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField("", value: value, format: .number, prompt: Text("no limit"))
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 80)
+                    .labelsHidden()
+                Text("KB/s").foregroundStyle(.secondary)
             }
         }
     }
 
-    private var limitsSection: some View {
-        Grid(horizontalSpacing: 16, verticalSpacing: 10) {
-            GridRow {
-                settingsNumericRow("Concurrent Downloads", value: $maxDownloads)
-                speedLimitRow("DL Speed", value: $downloadSpeedLimit.kilobytesPerSecond)
-            }
-            GridRow {
-                settingsNumericRow("Concurrent Uploads", value: $maxUploads)
-                speedLimitRow("UL Speed", value: $uploadSpeedLimit.kilobytesPerSecond)
-            }
+    private var directoriesSection: some View {
+        Section {
+            Toggle("List This Server in Directories", isOn: $registerWithTrackers)
+        } header: {
+            Text("Directories")
+        } footer: {
+            Text("A directory is a server that lists others, so that people can find them. This server registers in each directory below, in the category you choose.")
         }
     }
 
-    private var directorySection: some View {
-        settingsFieldRow("", labelWidth: 0, alignment: .top) {
-            VStack(alignment: .leading, spacing: 8) {
-                trackerRegistrationSection
-
-                Divider()
-                    .padding(.vertical, 4)
-
-                trackerDirectorySection
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var trackerRegistrationSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            registerWithTrackersToggle
-
-            Text("Each directory is registered as a `wired://host[:port]/Category` URL. The interface edits the parts and serializes them automatically.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(trackers.indices), id: \.self) { index in
-                    trackerCard(index: index, tracker: $trackers[index])
+    private func trackerSection(index: Int, tracker: Binding<TrackerRow>) -> some View {
+        Section {
+            TextField("Address", text: tracker.host, prompt: Text("wired.read-write.fr"))
+            TextField("Port", text: tracker.port, prompt: Text("4871"))
+            TextField("Category", text: tracker.category, prompt: Text("Chat"))
+            TextField("Login", text: tracker.login, prompt: Text("guest"))
+            SecureField("Password", text: tracker.password, prompt: Text("Optional"))
+            if trackers.count > 1 {
+                Button("Remove This Directory", role: .destructive) {
+                    trackers.removeAll { $0.id == tracker.wrappedValue.id }
+                    if trackers.isEmpty { trackers = [TrackerRow()] }
+                    scheduleAutoSave()
                 }
+                .disabled(!canSetSettings || isSaving)
             }
-
-            Button {
-                trackers.append(TrackerRow())
-                scheduleAutoSave()
-            } label: {
-                Label("Add Directory", systemImage: "plus")
-            }
-            .disabled(!canSetSettings || isSaving)
+        } header: {
+            Text(String(format: NSLocalizedString("Directory %lld", comment: ""), index + 1))
+        } footer: {
+            Text(tracker.wrappedValue.serializedValue)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
         }
+        .disabled(!registerWithTrackers)
     }
 
-    private var trackerDirectorySection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            trackerEnabledToggle
-
-            Text("When enabled, this server responds to `wired.tracker.*` messages and exposes the categories below.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            settingsFieldRow("Directory Categories", labelWidth: 0, alignment: .top) {
-                VStack(alignment: .leading, spacing: 8) {
-                    List(selection: $selectedCategoryIndex) {
-                        ForEach(Array(trackerCategories.indices), id: \.self) { index in
-                            TextField(
-                                "New Category",
-                                text: Binding(
-                                    get: { trackerCategories[index] },
-                                    set: { trackerCategories[index] = $0 }
-                                )
-                            )
-                            .tag(index)
-                            .disabled(!canSetSettings)
-                        }
-                    }
-                    .frame(height: 150)
-
-                    HStack(spacing: 8) {
+    private var ownDirectorySection: some View {
+        Section {
+            Toggle("Be a Directory", isOn: $trackerEnabled)
+            if trackerEnabled {
+                ForEach(Array(trackerCategories.indices), id: \.self) { index in
+                    HStack {
+                        TextField("Category", text: Binding(
+                            get: { trackerCategories.indices.contains(index) ? trackerCategories[index] : "" },
+                            set: { if trackerCategories.indices.contains(index) { trackerCategories[index] = $0 } }
+                        ))
+                        .labelsHidden()
                         Button {
-                            trackerCategories.append("New Category")
-                            selectedCategoryIndex = trackerCategories.count - 1
-                            scheduleAutoSave()
-                        } label: {
-                            Image(systemName: "plus")
-                        }
-                        .disabled(!canSetSettings || isSaving)
-
-                        Button {
-                            guard let index = selectedCategoryIndex else { return }
-                            guard trackerCategories.indices.contains(index) else { return }
                             trackerCategories.remove(at: index)
-                            if trackerCategories.isEmpty {
-                                selectedCategoryIndex = nil
-                            } else {
-                                selectedCategoryIndex = min(index, trackerCategories.count - 1)
-                            }
                             scheduleAutoSave()
                         } label: {
-                            Image(systemName: "minus")
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(.secondary)
                         }
-                        .disabled(!canSetSettings || isSaving || selectedCategoryIndex == nil)
+                        .buttonStyle(.borderless)
+                        .help("Remove This Category")
                     }
                 }
-                .frame(maxWidth: 460, alignment: .leading)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var registerWithTrackersToggle: some View {
-        #if os(macOS)
-        Toggle("Register server with the following directories", isOn: $registerWithTrackers)
-            .toggleStyle(.checkbox)
-        #else
-        Toggle("Register server with the following directories", isOn: $registerWithTrackers)
-        #endif
-    }
-
-    @ViewBuilder
-    private var trackerEnabledToggle: some View {
-        #if os(macOS)
-        Toggle("Enable Directory", isOn: $trackerEnabled)
-            .toggleStyle(.checkbox)
-        #else
-        Toggle("Enable Directory", isOn: $trackerEnabled)
-        #endif
-    }
-
-    private func trackerCard(index: Int, tracker: Binding<TrackerRow>) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Directory \(index + 1)")
-                    .font(.headline)
-
-                Spacer()
-
-                if trackers.count > 1 {
-                    Button(role: .destructive) {
-                        trackers.removeAll { $0.id == tracker.wrappedValue.id }
-                        if trackers.isEmpty {
-                            trackers = [TrackerRow()]
-                        }
-                        scheduleAutoSave()
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                    .buttonStyle(.borderless)
-                    .disabled(!canSetSettings || isSaving)
+                Button {
+                    trackerCategories.append(NSLocalizedString("New Category", comment: ""))
+                    scheduleAutoSave()
+                } label: {
+                    Label("Add a Category", systemImage: "plus")
                 }
+                .disabled(isSaving)
             }
-
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                GridRow {
-                    trackerField("Host") {
-                        TextField("wired.read-write.fr", text: tracker.host)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!canSetSettings)
-                    }
-                    trackerField("Port") {
-                        TextField("4871", text: tracker.port)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!canSetSettings)
-                    }
-                }
-
-                GridRow {
-                    trackerField("Login") {
-                        TextField("guest", text: tracker.login)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!canSetSettings)
-                    }
-                    trackerField("Password") {
-                        SecureField("", text: tracker.password)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!canSetSettings)
-                    }
-                }
-
-                GridRow {
-                    trackerField("Category") {
-                        TextField("Chat", text: tracker.category)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!canSetSettings)
-                    }
-                    Color.clear
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Registered URL")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(tracker.wrappedValue.serializedValue)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(12)
-        .background {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(.quaternary.opacity(0.18))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 4)
-                .stroke(.quaternary, lineWidth: 1)
-        }
-    }
-
-    private func trackerField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(LocalizedStringKey(title))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            content()
-        }
-    }
-
-    private func settingsNumericRow(_ label: String, value: Binding<Int>) -> some View {
-        HStack(spacing: 8) {
-            Text("\(NSLocalizedString(label, comment: "")) :")
-                .frame(width: 170, alignment: .trailing)
-                .foregroundStyle(.secondary)
-            TextField("", value: value, format: .number)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 90)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func speedLimitRow(_ label: String, value: Binding<Int>) -> some View {
-        HStack(spacing: 8) {
-            Text("\(NSLocalizedString(label, comment: "")) :")
-                .frame(width: 140, alignment: .trailing)
-                .foregroundStyle(.secondary)
-            TextField("", value: value, format: .number)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 90)
-            Text("KB/s")
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func settingsFieldRow<Content: View>(
-        _ label: String,
-        labelWidth: CGFloat = 140,
-        alignment: VerticalAlignment = .center,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        HStack(alignment: alignment, spacing: 10) {
-            if labelWidth > 0 {
-                Text(label.isEmpty ? " " : "\(NSLocalizedString(label, comment: "")) :")
-                    .frame(width: labelWidth, alignment: .trailing)
-                    .foregroundStyle(.secondary)
-            }
-            content()
+        } header: {
+            Text("This Server as a Directory")
+        } footer: {
+            Text("Other servers can then register here, in these categories, if one of your accounts lets them.")
         }
     }
 
@@ -1169,6 +1022,7 @@ private struct GeneralServerSettingsView: View {
 
             guard response.name == "wired.settings.settings" else { return }
             applySettings(from: response)
+            savedSnapshot = settingsSnapshot
             didLoadSettings = true
         } catch {
             if isPermissionDeniedError(error) {
@@ -1256,6 +1110,8 @@ private struct GeneralServerSettingsView: View {
             if let response = try await connection.sendAsync(message), response.name == "wired.error" {
                 throw WiredError(message: response)
             }
+            lastSaved = Date()
+            savedSnapshot = settingsSnapshot
         } catch {
             lastError = error
         }
@@ -1303,7 +1159,6 @@ private struct GeneralServerSettingsView: View {
         }
         if let value = message.stringList(forField: "wired.tracker.categories") {
             trackerCategories = value
-            selectedCategoryIndex = trackerCategories.isEmpty ? nil : 0
         }
     }
 
@@ -1319,16 +1174,32 @@ private struct GeneralServerSettingsView: View {
         return nil
     }
 
+    /// Everything that is sent, in one value, to tell whether anything changed.
+    private var settingsSnapshot: String {
+        [serverName, serverDescription, "\(maxDownloads)", "\(maxUploads)",
+         "\(downloadSpeedLimit.bytesPerSecond)", "\(uploadSpeedLimit.bytesPerSecond)", "\(registerWithTrackers)",
+         trackers.map(\.serializedValue).joined(separator: "\u{1}"), "\(trackerEnabled)",
+         trackerCategories.joined(separator: "\u{1}"), "\(currentBannerData?.hashValue ?? 0)"]
+            .joined(separator: "\u{0}")
+    }
+
     private func scheduleAutoSave() {
         guard canSetSettings else { return }
         guard !isLoading else { return }
         guard !isApplyingSettings else { return }
+        // Opening the page changes nothing: it must not write the settings back, nor leave an event.
+        guard settingsSnapshot != savedSnapshot else {
+            autoSaveTask?.cancel()
+            autoSaveTask = nil
+            return
+        }
 
         autoSaveTask?.cancel()
         autoSaveTask = Task {
             try? await Task.sleep(for: .milliseconds(900))
             guard !Task.isCancelled else { return }
             await saveSettings()
+            autoSaveTask = nil
         }
     }
 
@@ -1527,7 +1398,11 @@ private struct BansSettingsView: View {
 #endif
 
             if bans.isEmpty, !isLoading {
-                ContentUnavailableView("No Bans", systemImage: "minus.circle")
+                ContentUnavailableView(
+                    "No Bans",
+                    systemImage: "checkmark.shield",
+                    description: Text("Nobody is refused. To ban someone, right-click them in the Monitor, or an event in Events; or add an address with +.")
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 bansTable

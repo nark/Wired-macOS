@@ -1358,3 +1358,28 @@
 "%lld shown" = "Shown: %lld";
 "Idle for %@, since %@" = "Idle for %@, since %@";
 "Active, last action %@" = "Active, last action %@";
+
+/* Administration: settings and bans */
+"Nobody is refused. To ban someone, right-click them in the Monitor, or an event in Events; or add an address with +." = "Nobody is refused. To ban someone, right-click them in the Monitor, or an event in Events; or add an address with +.";
+"You may see these settings, not change them." = "You may see these settings, not change them.";
+"Saving…" = "Saving…";
+"Saved at %@" = "Saved at %@";
+"Changes are saved as you make them." = "Changes are saved as you make them.";
+"Choose an Image…" = "Choose an Image…";
+"Server" = "Server";
+"What people see before they connect, in the list of servers and at the top of the server. The banner is 400 × 64 pixels at most." = "What people see before they connect, in the list of servers and at the top of the server. The banner is 400 × 64 pixels at most.";
+"Downloads at Once" = "Downloads at Once";
+"Uploads at Once" = "Uploads at Once";
+"Download Speed" = "Download Speed";
+"Upload Speed" = "Upload Speed";
+"For the whole server, everyone together; others wait their turn. A speed of 0 means no limit. Each account and group can have its own limits too, in Accounts." = "For the whole server, everyone together; others wait their turn. A speed of 0 means no limit. Each account and group can have its own limits too, in Accounts.";
+"List This Server in Directories" = "List This Server in Directories";
+"Directories" = "Directories";
+"A directory is a server that lists others, so that people can find them. This server registers in each directory below, in the category you choose." = "A directory is a server that lists others, so that people can find them. This server registers in each directory below, in the category you choose.";
+"Remove This Directory" = "Remove This Directory";
+"Add a Directory" = "Add a Directory";
+"Be a Directory" = "Be a Directory";
+"Remove This Category" = "Remove This Category";
+"Add a Category" = "Add a Category";
+"This Server as a Directory" = "This Server as a Directory";
+"Other servers can then register here, in these categories, if one of your accounts lets them." = "Other servers can then register here, in these categories, if one of your accounts lets them.";

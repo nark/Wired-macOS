@@ -1354,3 +1354,28 @@
 "%lld shown" = "Angezeigt: %lld";
 "Idle for %@, since %@" = "Untätig seit %@ · %@";
 "Active, last action %@" = "Aktiv, letzte Aktion %@";
+
+/* Administration: settings and bans */
+"Nobody is refused. To ban someone, right-click them in the Monitor, or an event in Events; or add an address with +." = "Niemand wird abgewiesen. Um jemanden zu sperren, klicke ihn im Monitor oder ein Ereignis unter Ereignisse mit der rechten Maustaste an; oder füge mit + eine Adresse hinzu.";
+"You may see these settings, not change them." = "Du darfst diese Einstellungen sehen, nicht ändern.";
+"Saving…" = "Wird gesichert…";
+"Saved at %@" = "Gesichert um %@";
+"Changes are saved as you make them." = "Änderungen werden sofort gesichert.";
+"Choose an Image…" = "Bild wählen…";
+"Server" = "Server";
+"What people see before they connect, in the list of servers and at the top of the server. The banner is 400 × 64 pixels at most." = "Was man vor dem Verbinden sieht, in der Serverliste und oben auf dem Server. Das Banner ist höchstens 400 × 64 Pixel groß.";
+"Downloads at Once" = "Gleichzeitige Downloads";
+"Uploads at Once" = "Gleichzeitige Uploads";
+"Download Speed" = "Download-Geschwindigkeit";
+"Upload Speed" = "Upload-Geschwindigkeit";
+"For the whole server, everyone together; others wait their turn. A speed of 0 means no limit. Each account and group can have its own limits too, in Accounts." = "Für den ganzen Server, alle zusammen; die anderen warten. Eine Geschwindigkeit von 0 heißt keine Grenze. Jedes Konto und jede Gruppe kann unter Konten auch eigene Grenzen haben.";
+"List This Server in Directories" = "Diesen Server in Verzeichnisse eintragen";
+"Directories" = "Verzeichnisse";
+"A directory is a server that lists others, so that people can find them. This server registers in each directory below, in the category you choose." = "Ein Verzeichnis ist ein Server, der andere auflistet, damit man sie findet. Dieser Server trägt sich in jedes Verzeichnis unten ein, in der gewählten Kategorie.";
+"Remove This Directory" = "Dieses Verzeichnis entfernen";
+"Add a Directory" = "Ein Verzeichnis hinzufügen";
+"Be a Directory" = "Als Verzeichnis dienen";
+"Remove This Category" = "Diese Kategorie entfernen";
+"Add a Category" = "Eine Kategorie hinzufügen";
+"This Server as a Directory" = "Dieser Server als Verzeichnis";
+"Other servers can then register here, in these categories, if one of your accounts lets them." = "Andere Server können sich dann hier in diesen Kategorien eintragen, wenn eines deiner Konten es ihnen erlaubt.";

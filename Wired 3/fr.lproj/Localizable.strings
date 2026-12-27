@@ -1365,3 +1365,28 @@
 "%lld shown" = "Affichés : %lld";
 "Idle for %@, since %@" = "Inactif depuis %@ · %@";
 "Active, last action %@" = "Actif, dernière action %@";
+
+/* Administration: settings and bans */
+"Nobody is refused. To ban someone, right-click them in the Monitor, or an event in Events; or add an address with +." = "Personne n'est refusé. Pour bannir quelqu'un, fais un clic droit sur lui dans le Moniteur ou sur un évènement dans Évènements ; ou ajoute une adresse avec +.";
+"You may see these settings, not change them." = "Tu peux voir ces réglages, pas les changer.";
+"Saving…" = "Enregistrement…";
+"Saved at %@" = "Enregistré à %@";
+"Changes are saved as you make them." = "Les changements s'enregistrent au fur et à mesure.";
+"Choose an Image…" = "Choisir une image…";
+"Server" = "Serveur";
+"What people see before they connect, in the list of servers and at the top of the server. The banner is 400 × 64 pixels at most." = "Ce que les gens voient avant de se connecter, dans la liste des serveurs et en haut du serveur. La bannière fait au plus 400 × 64 pixels.";
+"Downloads at Once" = "Téléchargements simultanés";
+"Uploads at Once" = "Envois simultanés";
+"Download Speed" = "Vitesse des téléchargements";
+"Upload Speed" = "Vitesse des envois";
+"For the whole server, everyone together; others wait their turn. A speed of 0 means no limit. Each account and group can have its own limits too, in Accounts." = "Pour tout le serveur, tout le monde réuni ; les autres attendent leur tour. Une vitesse de 0 veut dire aucune limite. Chaque compte et groupe peut aussi avoir ses propres limites, dans Comptes.";
+"List This Server in Directories" = "Inscrire ce serveur dans des annuaires";
+"Directories" = "Annuaires";
+"A directory is a server that lists others, so that people can find them. This server registers in each directory below, in the category you choose." = "Un annuaire est un serveur qui en liste d'autres, pour qu'on les trouve. Ce serveur s'inscrit dans chaque annuaire ci-dessous, dans la catégorie choisie.";
+"Remove This Directory" = "Retirer cet annuaire";
+"Add a Directory" = "Ajouter un annuaire";
+"Be a Directory" = "Servir d'annuaire";
+"Remove This Category" = "Retirer cette catégorie";
+"Add a Category" = "Ajouter une catégorie";
+"This Server as a Directory" = "Ce serveur comme annuaire";
+"Other servers can then register here, in these categories, if one of your accounts lets them." = "D'autres serveurs peuvent alors s'inscrire ici, dans ces catégories, si l'un de tes comptes le leur permet.";
