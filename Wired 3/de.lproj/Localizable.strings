@@ -1092,3 +1092,22 @@
 "Ban %@…" = "%@ sperren…";
 "Event" = "Ereignis";
 "Date & Time" = "Datum und Uhrzeit";
+
+/* Administration: log */
+"Last Hour" = "Letzte Stunde";
+"Today" = "Heute";
+"Last 24 Hours" = "Letzte 24 Stunden";
+"Last 7 Days" = "Letzte 7 Tage";
+"All Lines" = "Alle Zeilen";
+"Between Two Dates…" = "Zwischen zwei Daten…";
+"Errors Only" = "Nur Fehler";
+"Warnings and Errors" = "Warnungen und Fehler";
+"Information and Above" = "Informationen und höher";
+"Everything, Debug Too" = "Alles, auch Debug";
+"From" = "Von";
+"To" = "Bis";
+"Search the log" = "Protokoll durchsuchen";
+"%lld lines" = "%lld Zeilen";
+"Show What Happened Around" = "Zeigen, was drumherum geschah";
+"Debug" = "Debug";
+"Warning" = "Warnung";

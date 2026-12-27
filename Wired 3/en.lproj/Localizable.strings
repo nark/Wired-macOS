@@ -1096,3 +1096,22 @@
 "Ban %@…" = "Ban %@…";
 "Event" = "Event";
 "Date & Time" = "Date & Time";
+
+/* Administration: log */
+"Last Hour" = "Last Hour";
+"Today" = "Today";
+"Last 24 Hours" = "Last 24 Hours";
+"Last 7 Days" = "Last 7 Days";
+"All Lines" = "All Lines";
+"Between Two Dates…" = "Between Two Dates…";
+"Errors Only" = "Errors Only";
+"Warnings and Errors" = "Warnings and Errors";
+"Information and Above" = "Information and Above";
+"Everything, Debug Too" = "Everything, Debug Too";
+"From" = "From";
+"To" = "To";
+"Search the log" = "Search the log";
+"%lld lines" = "%lld lines";
+"Show What Happened Around" = "Show What Happened Around";
+"Debug" = "Debug";
+"Warning" = "Warning";

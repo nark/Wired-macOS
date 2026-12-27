@@ -2301,11 +2301,81 @@ private struct PlaceholderCategoryView: View {
 
 // MARK: - Server Log
 
+/// The lines of the log an administrator asks for: a period, the least serious level shown, words.
+struct ServerLogFilter: Equatable {
+    enum Period: String, CaseIterable, Identifiable {
+        case lastHour, today, last24Hours, last7Days, all, custom
+
+        var id: String { rawValue }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .lastHour: return "Last Hour"
+            case .today: return "Today"
+            case .last24Hours: return "Last 24 Hours"
+            case .last7Days: return "Last 7 Days"
+            case .all: return "All Lines"
+            case .custom: return "Between Two Dates…"
+            }
+        }
+    }
+
+    /// The least serious level shown: errors only, warnings and errors, and so on.
+    enum Threshold: Int, CaseIterable, Identifiable {
+        case errors = 3, warnings = 2, information = 1, everything = 0
+
+        var id: Int { rawValue }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .errors: return "Errors Only"
+            case .warnings: return "Warnings and Errors"
+            case .information: return "Information and Above"
+            case .everything: return "Everything, Debug Too"
+            }
+        }
+    }
+
+    var period: Period = .all
+    var from = Date().addingTimeInterval(-3600)
+    var to = Date()
+    var threshold: Threshold = .information
+    var searchText = ""
+
+    func interval(now: Date, calendar: Calendar = .current) -> ClosedRange<Date>? {
+        switch period {
+        case .lastHour: return now.addingTimeInterval(-3600)...now.addingTimeInterval(60)
+        case .today: return calendar.startOfDay(for: now)...now.addingTimeInterval(60)
+        case .last24Hours: return now.addingTimeInterval(-86_400)...now.addingTimeInterval(60)
+        case .last7Days: return now.addingTimeInterval(-7 * 86_400)...now.addingTimeInterval(60)
+        case .all: return nil
+        case .custom: return min(from, to)...max(from, to)
+        }
+    }
+
+    func matches(_ entry: WiredLogEntry, now: Date) -> Bool {
+        guard entry.level.rawValue >= threshold.rawValue else { return false }
+        if let interval = interval(now: now), !interval.contains(entry.time) { return false }
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return query.isEmpty || entry.message.localizedStandardContains(query)
+    }
+
+    /// Five minutes either side of a line, to see what led to it.
+    mutating func around(_ date: Date) {
+        period = .custom
+        from = date.addingTimeInterval(-300)
+        to = date.addingTimeInterval(300)
+        threshold = .everything
+        searchText = ""
+    }
+
+    var isDefault: Bool { self.period == .all && threshold == .information && searchText.isEmpty }
+}
+
 @MainActor
 private final class ServerLogSettingsViewModel: ObservableObject {
     @Published var entries: [WiredLogEntry] = []
-    @Published var levelFilter: WiredLogLevel?
-    @Published var searchText = ""
+    @Published var filter = ServerLogFilter()
     @Published var isLoading = false
     @Published var error: Error?
 
@@ -2322,15 +2392,9 @@ private final class ServerLogSettingsViewModel: ObservableObject {
     }
 
     var filteredEntries: [WiredLogEntry] {
-        entries
-            .filter { entry in
-                if let levelFilter, entry.level != levelFilter { return false }
-                let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !query.isEmpty {
-                    return entry.message.localizedStandardContains(query)
-                }
-                return true
-            }
+        let now = Date()
+        return entries
+            .filter { filter.matches($0, now: now) }
             .sorted { $0.time > $1.time }
     }
 
@@ -2402,6 +2466,7 @@ private struct ServerLogSettingsView: View {
     let runtime: ConnectionRuntime
 
     @StateObject private var viewModel = ServerLogSettingsViewModel()
+    @State private var selectedLineIDs = Set<WiredLogEntry.ID>()
 
     private var hasResolvedPrivileges: Bool {
         !runtime.privileges.isEmpty
@@ -2464,27 +2529,51 @@ private struct ServerLogSettingsView: View {
     }
 
     private var filtersBar: some View {
-        HStack(spacing: 10) {
-            Picker("Level", selection: $viewModel.levelFilter) {
-                Text("All Levels").tag(Optional<WiredLogLevel>.none)
-                ForEach(WiredLogLevel.allCases, id: \.self) { level in
-                    Label(level.title, systemImage: level.systemImageName)
-                        .tag(Optional(level))
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Picker("Period", selection: $viewModel.filter.period) {
+                    ForEach(ServerLogFilter.Period.allCases) { Text($0.title).tag($0) }
                 }
+                .labelsHidden()
+                .fixedSize()
+                .help("Period")
+
+                Picker("Level", selection: $viewModel.filter.threshold) {
+                    ForEach(ServerLogFilter.Threshold.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .help("Level")
+
+                if viewModel.filter.period == .custom {
+                    DatePicker("From", selection: $viewModel.filter.from, displayedComponents: [.date, .hourAndMinute])
+                        .fixedSize()
+                    DatePicker("To", selection: $viewModel.filter.to, displayedComponents: [.date, .hourAndMinute])
+                        .fixedSize()
+                }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: 200)
-
-            TextField("Search", text: $viewModel.searchText)
-                .textFieldStyle(.roundedBorder)
-
+            HStack(spacing: 12) {
+                TextField("Search the log", text: $viewModel.filter.searchText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 180, maxWidth: 320)
+                Spacer(minLength: 8)
+                Text(String(format: NSLocalizedString("%lld lines", comment: ""), viewModel.filteredEntries.count))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                if !viewModel.filter.isDefault {
+                    Button("Clear Filters") { viewModel.filter = ServerLogFilter() }
+                }
 #if os(iOS)
-            Button {
-                Task { await viewModel.refresh() }
-            } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .disabled(viewModel.isLoading)
+                Button {
+                    Task { await viewModel.refresh() }
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
+                .disabled(viewModel.isLoading)
 #endif
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -2501,13 +2590,27 @@ private struct ServerLogSettingsView: View {
     }
 
     @ViewBuilder
+    private func lineMenu(for entry: WiredLogEntry) -> some View {
+        Button("Show What Happened Around") { viewModel.filter.around(entry.time) }
+        Button("Copy") {
+            let line = "\(entry.time.formatted(date: .numeric, time: .standard))\t\(entry.level.title)\t\(entry.message)"
+#if os(macOS)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(line, forType: .string)
+#else
+            UIPasteboard.general.string = line
+#endif
+        }
+    }
+
+    @ViewBuilder
     private var logTable: some View {
 #if os(macOS)
-        Table(viewModel.filteredEntries) {
+        Table(viewModel.filteredEntries, selection: $selectedLineIDs) {
             TableColumn("") { entry in
                 Image(systemName: entry.level.systemImageName)
                     .foregroundStyle(levelColor(entry.level))
-                    .help(entry.level.title)
+                    .help(LocalizedStringKey(entry.level.title))
             }
             .width(28)
             .alignment(.center)
@@ -2519,15 +2622,22 @@ private struct ServerLogSettingsView: View {
             .width(170)
 
             TableColumn("Level") { entry in
-                Text(entry.level.title)
+                Text(LocalizedStringKey(entry.level.title))
                     .foregroundStyle(levelColor(entry.level))
             }
-            .width(70)
+            .width(110)
 
             TableColumn("Message") { entry in
                 Text(entry.message)
                     .lineLimit(2)
                     .font(.system(.body, design: .monospaced))
+                    .help(entry.message)
+            }
+            .width(min: 300, ideal: 700)
+        }
+        .contextMenu(forSelectionType: WiredLogEntry.ID.self) { ids in
+            if let id = ids.first, let entry = viewModel.filteredEntries.first(where: { $0.id == id }) {
+                lineMenu(for: entry)
             }
         }
         .padding(.horizontal, 16)
@@ -2554,7 +2664,7 @@ private struct ServerLogSettingsView: View {
         switch level {
         case .debug:   return .secondary
         case .info:    return .primary
-        case .warning: return .yellow
+        case .warning: return .orange
         case .error:   return .red
         }
     }

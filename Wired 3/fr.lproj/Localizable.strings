@@ -1103,3 +1103,22 @@
 "Ban %@…" = "Bannir %@…";
 "Event" = "Évènement";
 "Date & Time" = "Date et heure";
+
+/* Administration: log */
+"Last Hour" = "Dernière heure";
+"Today" = "Aujourd'hui";
+"Last 24 Hours" = "24 dernières heures";
+"Last 7 Days" = "7 derniers jours";
+"All Lines" = "Toutes les lignes";
+"Between Two Dates…" = "Entre deux dates…";
+"Errors Only" = "Erreurs seulement";
+"Warnings and Errors" = "Avertissements et erreurs";
+"Information and Above" = "Informations et au-dessus";
+"Everything, Debug Too" = "Tout, débogage compris";
+"From" = "Du";
+"To" = "Au";
+"Search the log" = "Chercher dans le journal";
+"%lld lines" = "%lld lignes";
+"Show What Happened Around" = "Voir ce qui s'est passé autour";
+"Debug" = "Débogage";
+"Warning" = "Avertissement";
