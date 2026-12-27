@@ -838,11 +838,9 @@ struct EventsSettingsView: View {
     }
 
     @AppStorage(WiredEventsStore.volumeKey) private var eventsVolume: Double = 1.0
-    @AppStorageCodable(
-        key: WiredEventsStore.configurationsKey,
-        defaultValue: WiredEventsStore.defaultConfigurations()
-    )
-    private var configurations: [WiredEventConfiguration]
+    // Read and written by the store alone: it keeps the mentions under a key of their own, and a view bound to
+    // the other key would lose what is chosen for them.
+    @State private var configurations = WiredEventsStore.loadConfigurations()
 
     var body: some View {
         Group {
@@ -980,7 +978,7 @@ struct EventsSettingsView: View {
         }
         .onAppear {
             eventsVolume = Double(WiredEventsStore.loadVolume())
-            configurations = normalized(configurations)
+            configurations = normalized(WiredEventsStore.loadConfigurations())
         }
         .onChange(of: eventsVolume) { _, value in
             WiredEventsStore.saveVolume(Float(value))
