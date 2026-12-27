@@ -10,7 +10,7 @@ import SwiftUI
 
 // MARK: - Moderation helpers
 
-private enum UserModerationActionKind: String {
+enum UserModerationActionKind: String {
     case disconnect
     case kick
     case ban
@@ -30,15 +30,68 @@ private enum UserModerationActionKind: String {
         case .ban: return "Ban"
         }
     }
+
+    /// What the action does, said before it is done, so that nobody is surprised by it.
+    var explanation: LocalizedStringKey {
+        switch self {
+        case .disconnect:
+            return "Closes the connection of this person. They can connect again at once."
+        case .kick:
+            return "Removes this person from the chat. They stay connected and may join it again."
+        case .ban:
+            return "Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans."
+        }
+    }
 }
 
-private struct UserModerationSheet: Identifiable {
+struct UserModerationSheet: Identifiable {
     let kind: UserModerationActionKind
-    let user: User
+    let userID: UInt32
+    let nick: String
+    /// The chat a kick removes the person from: the public chat, 1, from the monitor.
     let chatID: UInt32
 
+    @MainActor
+    init(kind: UserModerationActionKind, user: User, chatID: UInt32) {
+        self.init(kind: kind, userID: user.id, nick: user.nick, chatID: chatID)
+    }
+
+    init(kind: UserModerationActionKind, userID: UInt32, nick: String, chatID: UInt32) {
+        self.kind = kind
+        self.userID = userID
+        self.nick = nick
+        self.chatID = chatID
+    }
+
     var id: String {
-        "\(kind.rawValue)-\(chatID)-\(user.id)"
+        "\(kind.rawValue)-\(chatID)-\(userID)"
+    }
+}
+
+/// How long a ban lasts, chosen among usual lengths or up to a date.
+enum BanDuration: String, CaseIterable, Identifiable {
+    case hour, day, week, permanent, until
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .hour: return "1 Hour"
+        case .day: return "1 Day"
+        case .week: return "1 Week"
+        case .permanent: return "Permanently"
+        case .until: return "Until…"
+        }
+    }
+
+    func expirationDate(from now: Date, until date: Date) -> Date? {
+        switch self {
+        case .hour: return now.addingTimeInterval(3600)
+        case .day: return now.addingTimeInterval(86_400)
+        case .week: return now.addingTimeInterval(7 * 86_400)
+        case .permanent: return nil
+        case .until: return date
+        }
     }
 }
 
@@ -305,24 +358,28 @@ struct ChatUsersList: View {
 
 // MARK: - Moderation sheet view
 
-private struct UserModerationSheetView: View {
+struct UserModerationSheetView: View {
     let runtime: ConnectionRuntime
     let sheet: UserModerationSheet
     let onDismiss: () -> Void
     let onError: (Error) -> Void
 
     @State private var reason: String = ""
-    @State private var hasExpirationDate = false
+    @State private var duration: BanDuration = .day
     @State private var expirationDate = Date().addingTimeInterval(3600)
     @State private var isSubmitting = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(sheet.kind.title)
+            Text(LocalizedStringKey(sheet.kind.title))
                 .font(.title3.weight(.semibold))
 
-            Text("Target: \(sheet.user.nick)")
+            Text(sheet.nick)
+                .font(.headline)
+
+            Text(sheet.kind.explanation)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("Message")
@@ -331,20 +388,23 @@ private struct UserModerationSheetView: View {
                 TextField("Optional message", text: $reason, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(3...6)
+                Text("The person sees this message.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if sheet.kind == .ban {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Expire")
+                    Text("Duration")
                         .font(.headline)
 
-                    Picker("Expire", selection: $hasExpirationDate) {
-                        Text("Never").tag(false)
-                        Text("Date").tag(true)
+                    Picker("Duration", selection: $duration) {
+                        ForEach(BanDuration.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
 
-                    if hasExpirationDate {
+                    if duration == .until {
                         DatePicker(
                             "Expiration date",
                             selection: $expirationDate,
@@ -364,7 +424,7 @@ private struct UserModerationSheetView: View {
                 }
                 .disabled(isSubmitting)
 
-                Button(sheet.kind.buttonTitle) {
+                Button(LocalizedStringKey(sheet.kind.buttonTitle), role: sheet.kind == .ban ? .destructive : nil) {
                     submit()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -384,14 +444,14 @@ private struct UserModerationSheetView: View {
             do {
                 switch sheet.kind {
                 case .disconnect:
-                    try await runtime.disconnectUser(userID: sheet.user.id, reason: reason)
+                    try await runtime.disconnectUser(userID: sheet.userID, reason: reason)
                 case .kick:
-                    try await runtime.kickUser(chatID: sheet.chatID, userID: sheet.user.id, reason: reason)
+                    try await runtime.kickUser(chatID: sheet.chatID, userID: sheet.userID, reason: reason)
                 case .ban:
                     try await runtime.banUser(
-                        userID: sheet.user.id,
+                        userID: sheet.userID,
                         reason: reason,
-                        expirationDate: hasExpirationDate ? expirationDate : nil
+                        expirationDate: duration.expirationDate(from: Date(), until: expirationDate)
                     )
                 }
 

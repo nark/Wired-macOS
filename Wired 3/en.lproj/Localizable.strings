@@ -944,3 +944,18 @@
 "Most often here" = "Most often here";
 "Sent and received" = "Sent and received";
 "%lld wrong passwords in 24 hours, for %@" = "%lld wrong passwords in 24 hours, for %@";
+
+/* Administration: moderation */
+"Closes the connection of this person. They can connect again at once." = "Closes the connection of this person. They can connect again at once.";
+"Removes this person from the chat. They stay connected and may join it again." = "Removes this person from the chat. They stay connected and may join it again.";
+"Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans." = "Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans.";
+"Disconnect…" = "Disconnect…";
+"Kick from Public Chat…" = "Kick from Public Chat…";
+"Ban…" = "Ban…";
+"1 Hour" = "1 Hour";
+"1 Day" = "1 Day";
+"1 Week" = "1 Week";
+"Permanently" = "Permanently";
+"Until…" = "Until…";
+"Duration" = "Duration";
+"The person sees this message." = "The person sees this message.";

@@ -951,3 +951,18 @@
 "Most often here" = "Le plus souvent là";
 "Sent and received" = "Envoyé et reçu";
 "%lld wrong passwords in 24 hours, for %@" = "%1$lld mauvais mots de passe en 24 heures, pour %2$@";
+
+/* Administration: moderation */
+"Closes the connection of this person. They can connect again at once." = "Ferme la connexion de cette personne. Elle peut se reconnecter aussitôt.";
+"Removes this person from the chat. They stay connected and may join it again." = "Retire cette personne de la discussion. Elle reste connectée et peut y revenir.";
+"Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans." = "Déconnecte cette personne et refuse son adresse jusqu'à la fin du bannissement. Tu peux le lever dans Administration › Bannissements.";
+"Disconnect…" = "Déconnecter…";
+"Kick from Public Chat…" = "Éjecter de la discussion publique…";
+"Ban…" = "Bannir…";
+"1 Hour" = "1 heure";
+"1 Day" = "1 jour";
+"1 Week" = "1 semaine";
+"Permanently" = "Définitivement";
+"Until…" = "Jusqu'au…";
+"Duration" = "Durée";
+"The person sees this message." = "La personne voit ce message.";

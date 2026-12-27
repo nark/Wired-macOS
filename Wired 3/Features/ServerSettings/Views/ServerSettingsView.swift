@@ -197,12 +197,6 @@ private enum ServerMonitorTransferFilter: String, CaseIterable, Identifiable {
     }
 }
 
-private struct MonitorDisconnectRequest: Identifiable {
-    let user: MonitoredUser
-
-    var id: UInt32 { user.id }
-}
-
 private struct ServerMonitorSettingsView: View {
     let runtime: ConnectionRuntime
 
@@ -213,7 +207,7 @@ private struct ServerMonitorSettingsView: View {
     @State private var isLoading = false
     @State private var permissionDeniedByServer = false
     @State private var lastError: Error?
-    @State private var disconnectRequest: MonitorDisconnectRequest?
+    @State private var moderation: UserModerationSheet?
 
     private static let byteFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
@@ -230,6 +224,36 @@ private struct ServerMonitorSettingsView: View {
 
     private var canDisconnectUsers: Bool {
         runtime.hasPrivilege("wired.account.user.disconnect_users")
+    }
+
+    private var canKickUsers: Bool {
+        runtime.hasPrivilege("wired.account.chat.kick_users")
+    }
+
+    private var canBanUsers: Bool {
+        runtime.hasPrivilege("wired.account.user.ban_users")
+    }
+
+    /// One's own connection is not offered to be cut from here.
+    private func isSelf(_ user: MonitoredUser) -> Bool {
+        user.id == runtime.userID
+    }
+
+    private func moderate(_ kind: UserModerationActionKind, _ user: MonitoredUser) {
+        selectedUserID = user.id
+        // A kick from the monitor removes the person from the public chat.
+        moderation = UserModerationSheet(kind: kind, userID: user.id, nick: user.nick, chatID: 1)
+    }
+
+    @ViewBuilder
+    private func moderationMenu(for user: MonitoredUser) -> some View {
+        Button("Disconnect…") { moderate(.disconnect, user) }
+            .disabled(isSelf(user) || !canDisconnectUsers)
+        Button("Kick from Public Chat…") { moderate(.kick, user) }
+            .disabled(isSelf(user) || !canKickUsers)
+        Divider()
+        Button("Ban…") { moderate(.ban, user) }
+            .disabled(isSelf(user) || !canBanUsers)
     }
 
     private var selectedUser: MonitoredUser? {
@@ -298,14 +322,12 @@ private struct ServerMonitorSettingsView: View {
         .task(id: runtime.id) {
             await pollMonitor()
         }
-        .sheet(item: $disconnectRequest) { request in
-            MonitorDisconnectSheet(runtime: runtime, user: request.user) {
-                disconnectRequest = nil
-            } onSuccess: {
-                disconnectRequest = nil
+        .sheet(item: $moderation) { sheet in
+            UserModerationSheetView(runtime: runtime, sheet: sheet) {
+                moderation = nil
                 Task { await loadUsers(showSpinner: false) }
             } onError: { error in
-                disconnectRequest = nil
+                moderation = nil
                 lastError = error
             }
         }
@@ -358,7 +380,7 @@ private struct ServerMonitorSettingsView: View {
 
             Button {
                 guard let selectedUser else { return }
-                disconnectRequest = MonitorDisconnectRequest(user: selectedUser)
+                moderate(.disconnect, selectedUser)
             } label: {
                 Label("Disconnect", systemImage: "plug.circle.fill")
             }
@@ -370,9 +392,15 @@ private struct ServerMonitorSettingsView: View {
             ToolbarItemGroup {
                 ToolbarAction("Disconnect", systemImage: "bolt.horizontal.circle") {
                     guard let selectedUser else { return }
-                    disconnectRequest = MonitorDisconnectRequest(user: selectedUser)
+                    moderate(.disconnect, selectedUser)
                 }
-                .disabled(selectedUser == nil || !canDisconnectUsers)
+                .disabled(selectedUser.map(isSelf) ?? true || !canDisconnectUsers)
+
+                ToolbarAction("Ban", systemImage: "nosign") {
+                    guard let selectedUser else { return }
+                    moderate(.ban, selectedUser)
+                }
+                .disabled(selectedUser.map(isSelf) ?? true || !canBanUsers)
 
                 ToolbarAction("Refresh", systemImage: "arrow.clockwise") {
                     Task { await loadUsers(showSpinner: true) }
@@ -399,6 +427,7 @@ private struct ServerMonitorSettingsView: View {
                         MonitorUserRowView(user: user, isSelected: selectedUserID == user.id)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { moderationMenu(for: user) }
                     .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 8))
                 }
                 .listStyle(.plain)
@@ -616,68 +645,6 @@ private struct MonitorUserRowView: View {
         }
 
         return "Active, last activity \(formattedDate)"
-    }
-}
-
-private struct MonitorDisconnectSheet: View {
-    let runtime: ConnectionRuntime
-    let user: MonitoredUser
-    let onDismiss: () -> Void
-    let onSuccess: () -> Void
-    let onError: (Error) -> Void
-
-    @State private var reason = ""
-    @State private var isSubmitting = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Disconnect User")
-                .font(.title3.weight(.semibold))
-
-            Text("Target: \(user.nick)")
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Message")
-                    .font(.headline)
-
-                TextField("Optional message", text: $reason, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
-                    .lineLimit(3...6)
-            }
-
-            HStack {
-                Spacer()
-
-                Button("Cancel") {
-                    onDismiss()
-                }
-                .keyboardShortcut(.cancelAction)
-
-                Button("Disconnect") {
-                    Task { await submit() }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(isSubmitting)
-            }
-        }
-        .padding(20)
-        .frame(minWidth: 360)
-    }
-
-    @MainActor
-    private func submit() async {
-        guard !isSubmitting else { return }
-        isSubmitting = true
-
-        do {
-            try await runtime.disconnectUser(userID: user.id, reason: reason)
-            isSubmitting = false
-            onSuccess()
-        } catch {
-            isSubmitting = false
-            onError(error)
-        }
     }
 }
 
