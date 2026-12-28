@@ -231,7 +231,7 @@ private struct MainAppCommands: Commands {
                 }
             }
         } label: {
-            Text("Open Bookmark")
+            Text(ActionCatalog.bundled.action("connection.open_bookmark")?.title.text(for: ActionCatalog.language) ?? "")
         }
         .disabled(controller.bookmarkMenuItems().isEmpty)
 
@@ -250,7 +250,7 @@ private struct MainAppCommands: Commands {
                 }
             }
         } label: {
-            Text("Open Bookmark in New Window")
+            Text(ActionCatalog.bundled.action("connection.open_bookmark_new_window")?.title.text(for: ActionCatalog.language) ?? "")
         }
         .disabled(controller.bookmarkMenuItems().isEmpty)
     }

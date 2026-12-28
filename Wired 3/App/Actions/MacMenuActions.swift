@@ -23,7 +23,8 @@ struct MacMenuActions {
     /// The catalogue's actions this client carries out.
     static let wired: Set<String> = [
         "app.about", "app.check_updates", "app.settings",
-        "connection.new", "connection.new_window", "connection.connect", "connection.disconnect",
+        "connection.new", "connection.new_window", "connection.open_bookmark", "connection.open_bookmark_new_window",
+        "connection.connect", "connection.disconnect",
         "connection.server_info", "connection.change_password", "connection.add_bookmark",
         "connection.next_server", "connection.previous_server", "connection.close_window",
         "edit.copy_link", "edit.chat_about", "edit.find",
@@ -463,7 +464,8 @@ struct CatalogMenuItems: View {
     var body: some View {
         let language = ActionCatalog.language
         let groups = actions.store.catalog.macGroups(of: menu) { action in
-            MacMenuActions.wired.contains(action.id) && (only?.contains(action.group) ?? true)
+            // Submenus (the favorites) are drawn by their own view.
+            MacMenuActions.wired.contains(action.id) && action.submenu == nil && (only?.contains(action.group) ?? true)
         }
         ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
             if index > 0 { Divider() }

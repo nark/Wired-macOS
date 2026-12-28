@@ -734,8 +734,8 @@
 "New Window" = "Nouvelle fenêtre";
 "More" = "Plus";
 "Open in New Window" = "Ouvrir dans une nouvelle fenêtre";
-"Open Bookmark" = "Ouvrir un signet";
-"Open Bookmark in New Window" = "Ouvrir un signet dans une nouvelle fenêtre";
+"Open Bookmark" = "Ouvrir un favori";
+"Open Bookmark in New Window" = "Ouvrir un favori dans une nouvelle fenêtre";
 "Server banner" = "Bannière du serveur";
 "1 user online" = "1 connecté";
 "%lld users online" = "%lld connectés";

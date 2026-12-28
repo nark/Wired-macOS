@@ -41,6 +41,8 @@ struct ActionCatalog: Decodable, Equatable {
         let mac: String?
         let windows: String?
         let platforms: [String]?
+        /// Set when the action is a submenu listing items (the favorites), with no shortcut.
+        let submenu: String?
 
         var isGlobal: Bool { scope == "global" }
         var isOnMac: Bool { platforms?.contains("mac") ?? true }
@@ -94,6 +96,7 @@ struct ActionCatalog: Decodable, Equatable {
 
     /// An action whose default is a reserved shortcut keeps it: it cannot be changed.
     func isConfigurable(_ action: Action) -> Bool {
+        guard action.submenu == nil else { return false }
         guard let shortcut = action.macDefault else { return true }
         return !reservedOnMac.contains(shortcut)
     }
