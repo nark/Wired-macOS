@@ -399,8 +399,11 @@ final class AccountsSettingsViewModel: ObservableObject {
             async let loadedUsers = loadUsers(connection: connection)
             async let loadedGroups = loadGroups(connection: connection)
 
-            users = try await loadedUsers
-            groups = try await loadedGroups
+            // Both at once: groups arriving after the accounts were inserted above the selection, and the
+            // list, keeping the selection in place, slid its first row under the header of the groups.
+            let (loadedUserList, loadedGroupList) = try await (loadedUsers, loadedGroups)
+            users = loadedUserList
+            groups = loadedGroupList
             // A group may have changed: what it gives is read again when needed.
             groupRights = [:]
             unreadGroups = []
