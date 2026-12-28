@@ -50,17 +50,29 @@ extension String {
         return result
     }
 
+    /// The same text with a space in each empty line.
+    ///
+    /// A selectable SwiftUI text is drawn again by AppKit once clicked, and AppKit gives an
+    /// empty line more height than SwiftUI measured when the text also has coloured links:
+    /// the text then slid down a little and its last line was cut. A line holding a space
+    /// has the same height in both.
+    func withBlankLinesHoldingASpace() -> String {
+        guard contains("\n\n") || hasPrefix("\n") || hasSuffix("\n") else { return self }
+        return components(separatedBy: "\n").map { $0.isEmpty ? " " : $0 }.joined(separator: "\n")
+    }
+
     func attributedWithDetectedLinks(
         linkColor: Color? = nil,
         underlineLinks: Bool = true
     ) -> AttributedString {
-        var attributed = AttributedString(self)
+        let text = withBlankLinesHoldingASpace()
+        var attributed = AttributedString(text)
         let detector = Self.sharedLinkDetector
-        let fullRange = NSRange(self.startIndex..<self.endIndex, in: self)
+        let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
 
-        detector?.matches(in: self, options: [], range: fullRange).forEach { match in
+        detector?.matches(in: text, options: [], range: fullRange).forEach { match in
             guard let url = match.url else { return }
-            guard let range = Range(match.range, in: self) else { return }
+            guard let range = Range(match.range, in: text) else { return }
             guard
                 let lower = AttributedString.Index(range.lowerBound, within: attributed),
                 let upper = AttributedString.Index(range.upperBound, within: attributed)
@@ -92,8 +104,9 @@ extension String {
             failurePolicy: .returnPartiallyParsedIfPossible
         )
 
-        var attributed = (try? AttributedString(markdown: self, options: markdownOptions))
-            ?? AttributedString(self)
+        let text = withBlankLinesHoldingASpace()
+        var attributed = (try? AttributedString(markdown: text, options: markdownOptions))
+            ?? AttributedString(text)
 
         let renderedString = String(attributed.characters)
         let detector = Self.sharedLinkDetector
@@ -151,6 +164,10 @@ extension String {
         // Most messages have no formatting at all.
         guard contains(where: { $0 == "*" || $0 == "_" || $0 == "`" || $0 == "~" }) else {
             return attributedWithDetectedLinks(linkColor: linkColor, underlineLinks: underlineLinks)
+        }
+        let source = withBlankLinesHoldingASpace()
+        guard source == self else {
+            return source.attributedForChat(linkColor: linkColor, underlineLinks: underlineLinks)
         }
         let key = "\(underlineLinks ? 1 : 0)|\(String(describing: linkColor))|\(self)" as NSString
         if let cached = Self.chatFormattingCache.object(forKey: key) { return cached.value }

@@ -58,4 +58,18 @@ final class ChatFormattingTests: XCTestCase {
                        [.text("Voici :"), .code("print 1;"), .text("Et voilà.")])
         XCTAssertEqual("```ls -l```".chatPieces(), [.code("ls -l")])
     }
+
+    /// Once clicked, a selectable text is drawn by AppKit, which gave empty lines more height
+    /// when the text had links: the text slid down and its last line was cut.
+    func testBlankLinesHoldASpaceSoTheyKeepTheirHeight() {
+        let post = "**Download:** https://example.org/a\n\n**Install:** https://example.org/b\n"
+        XCTAssertEqual(text(post.attributedWithMarkdownAndDetectedLinks()),
+                       "Download: https://example.org/a\n \nInstall: https://example.org/b\n ")
+        XCTAssertEqual(text("a\n\nb https://example.org".attributedWithDetectedLinks()), "a\n \nb https://example.org")
+        XCTAssertEqual(text("**a**\n\nb".attributedForChat()), "a\n \nb")
+        XCTAssertEqual(text("a\nb".attributedForChat()), "a\nb")
+        // The links are still found where they are.
+        let linked = "a\n\nhttps://example.org/x".attributedWithDetectedLinks()
+        XCTAssertEqual(linked.runs.compactMap { $0.link?.absoluteString }, ["https://example.org/x"])
+    }
 }
