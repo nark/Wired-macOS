@@ -2,6 +2,35 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.30+57] — 2026-12-28
+
+### Bug Fixes
+- Sent and received on two lines, 0 bytes rather than Zero KB ([`1d56ebb`](https://github.com/nark/Wired-macOS/commit/1d56ebb1293d7caa4569dd257accf7794a4dde7c))
+
+- The dashboard counts a wrong password once, from the events when the server records it ([`576e63f`](https://github.com/nark/Wired-macOS/commit/576e63f060a74bcfead2343b233c3aa6b293a048))
+
+- An empty thread and the empty chat history say so in the middle of their room ([`17afce0`](https://github.com/nark/Wired-macOS/commit/17afce0d673d6a66fbc97fee2cc8f6b07649de6f))
+
+
+### Documentation
+- Notes of 3.0 beta 30 ([`f426819`](https://github.com/nark/Wired-macOS/commit/f42681925af8a6746a15ddcd734e16dd685fdb2f))
+
+
+### Features
+- Settings in sections that explain themselves, and saved only when changed ([`900fb79`](https://github.com/nark/Wired-macOS/commit/900fb795ebc92bc8fd52300b2236f90cfc0fe567))
+
+- The monitor speaks the language of the application, its controls on one line ([`752c029`](https://github.com/nark/Wired-macOS/commit/752c029299656cc728f86e1d08648258ec441ca2))
+
+- Accounts that say what each permission does and what saving will change ([`aaa8c04`](https://github.com/nark/Wired-macOS/commit/aaa8c045aceeb0c90da125cce2c37cf2533b37ab))
+
+- The log is filtered by period, from a level up, and around a line ([`6b059e1`](https://github.com/nark/Wired-macOS/commit/6b059e15446f1f2477954baf4119ff549962453e))
+
+- The events say what happened, in the language of the application, with filters on one line ([`10c980e`](https://github.com/nark/Wired-macOS/commit/10c980e10618a268cac4d96e5bdbf4c5d157817a))
+
+- A right click on a connection of the monitor disconnects, kicks or bans it ([`2f6a05e`](https://github.com/nark/Wired-macOS/commit/2f6a05ed086d9b041569f735183892ed3e78d4eb))
+
+- A dashboard opens the administration: the server at a glance and what to look at ([`79f11ba`](https://github.com/nark/Wired-macOS/commit/79f11baeb91d870a6fe60ec675816cfd8520405f))
+
 ## [3.0-beta.29+56] — 2026-12-27
 
 ### Bug Fixes
