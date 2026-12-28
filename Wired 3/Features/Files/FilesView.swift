@@ -1069,6 +1069,7 @@ struct FilesView: View {
         .wiredSearchFieldFocus()
 #if os(macOS)
         .toolbar { filesToolbar }
+        .sectionMenuActions(.files, available: menuActionsAvailable, perform: performMenuAction)
         .onChange(of: itemToChatAbout?.path, initial: true) { _, _ in
             runtime.filesChatAboutCandidate = itemToChatAbout.map { SharedItem.file($0) }
         }

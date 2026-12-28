@@ -497,6 +497,10 @@ final class ConnectionRuntime: Identifiable {
     /// command of the menu shares, for the page on screen.
     var boardsChatAboutCandidate: SharedItem?
     var filesChatAboutCandidate: SharedItem?
+    /// What the section on screen can do now, from the menus: the ids of its actions, per section.
+    var sectionMenuActions: [MainTab: Set<String>] = [:]
+    /// An action of a section asked for from the menus, for its page to carry out.
+    var menuRequest: MenuRequest?
     var selectedSmartBoardID: String?
     var boardSearchResults: [BoardSearchResult] = []
     var isSearchingBoards: Bool = false

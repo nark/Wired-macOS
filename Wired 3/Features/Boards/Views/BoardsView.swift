@@ -430,6 +430,39 @@ struct BoardsView: View {
         showReply = true
     }
 
+#if os(macOS)
+    /// What the Boards menu can do now.
+    private var menuActionsAvailable: Set<String> {
+        var available: Set<String> = []
+        if !isSearchMode, selectedSmartBoard == nil, selectedBoard?.writable == true { available.insert("boards.new_thread") }
+        if let thread = selectedThread {
+            if canReply(to: thread) { available.formUnion(["boards.reply", "boards.quote"]) }
+            if canEditThread(thread) { available.insert("boards.edit") }
+            if runtime.hasPrivilege("wired.account.board.move_threads") { available.insert("boards.move") }
+            if canDeleteThread(thread) { available.insert("boards.delete") }
+        }
+        if runtime.hasPrivilege("wired.account.board.add_boards") { available.insert("boards.new_board") }
+        if selectedBoard != nil, runtime.hasPrivilege("wired.account.board.set_board_info") { available.insert("boards.permissions") }
+        return available
+    }
+
+    /// Quote is left to the posts of the thread.
+    private func performMenuAction(_ id: String) -> Bool {
+        guard menuActionsAvailable.contains(id) else { return false }
+        switch id {
+        case "boards.new_thread": showNewThread = true
+        case "boards.reply": showReply = true
+        case "boards.edit": threadToEdit = selectedThread
+        case "boards.move": threadToMove = selectedThread
+        case "boards.delete": threadToDelete = selectedThread
+        case "boards.new_board": showNewBoard = true
+        case "boards.permissions": boardToEditPermissions = selectedBoard
+        default: return false
+        }
+        return true
+    }
+#endif
+
     private func threadFromSelection(_ selection: Set<String>) -> BoardThread? {
         guard selection.count == 1, let uuid = selection.first else { return nil }
         return visibleThreads.first(where: { $0.uuid == uuid }) ?? runtime.thread(uuid: uuid)
@@ -600,6 +633,7 @@ struct BoardsView: View {
         layout
 #if os(macOS)
         .toolbar { boardsToolbar }
+        .sectionMenuActions(.boards, available: menuActionsAvailable, perform: performMenuAction)
         .onChange(of: selectedThread?.uuid, initial: true) { _, _ in
             runtime.boardsChatAboutCandidate = selectedThread.map { SharedItem.thread($0) }
         }

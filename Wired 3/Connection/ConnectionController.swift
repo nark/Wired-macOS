@@ -445,6 +445,13 @@ final class ConnectionController {
     /// Counts the requests, from the menu, to show or hide the column of sections.
     var sectionColumnToggleRequest = 0
 
+    /// Asked from the menu: the window in front adds its server to the favourites.
+    var bookmarkRequest: UUID?
+
+    /// A text field or text view of the key window is being typed in: shortcuts that typing
+    /// uses (Space, ⌘⌫…) are left to it.
+    var textHasFocus = false
+
     private var lastColumnPick: (connectionID: UUID, section: MainTab, time: Date)?
 
     /// A window's column was used to pick a section: other windows must not follow it.

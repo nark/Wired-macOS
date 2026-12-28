@@ -128,6 +128,14 @@ struct PostsDetailView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+#if os(macOS)
+        // Boards › Quote: the last post of the thread, the one most often answered.
+        .sectionMenuActions(.boards, available: nil) { id in
+            guard id == "boards.quote", let post = thread.flatMap({ sortedPosts($0.posts).last }) else { return false }
+            openReplyFromPost(post, selectedText: nil)
+            return true
+        }
+#endif
         .sheet(item: $postToEdit) { post in
             EditPostView(post: post, thread: thread)
                 .environment(runtime)

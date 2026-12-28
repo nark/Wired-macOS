@@ -129,6 +129,12 @@ struct NextMentionButton: View {
     let count: Int
     let action: () -> Void
 
+    private var helpText: String {
+        let title = NSLocalizedString("Go to the next mention", comment: "")
+        guard let shortcut = ShortcutStore.shared.shortcut(for: "chats.next_mention") else { return title }
+        return "\(title) (\(shortcut.display))"
+    }
+
     var body: some View {
         if count > 0 {
             Button(action: action) {
@@ -141,8 +147,8 @@ struct NextMentionButton: View {
             }
             .buttonStyle(.plain)
             .floatingSurface(in: Capsule())
-            .keyboardShortcut("m", modifiers: [.command, .shift])
-            .help("Go to the next mention (⇧⌘M)")
+            // Its shortcut is the one of Discussions › Next Mention, which the user may change.
+            .help(helpText)
             .accessibilityLabel("Go to the next mention")
             .transition(.scale(scale: 0.6).combined(with: .opacity))
         }

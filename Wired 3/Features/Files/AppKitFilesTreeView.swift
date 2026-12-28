@@ -37,8 +37,10 @@ private final class TreeFileLabelDotView: NSView {
     }
 }
 
-private final class QuickLookOutlineView: NSOutlineView {
+private final class QuickLookOutlineView: NSOutlineView, MenuQuickLookResponder {
     var onQuickLook: (() -> Void)?
+
+    func quickLookFromMenu() { onQuickLook?() }
     var onDraggingExited: (() -> Void)?
 
     override func keyDown(with event: NSEvent) {

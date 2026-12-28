@@ -202,6 +202,11 @@ struct MessagesView: View {
         .wiredSearchFieldFocus()
         .toolbar { messagesToolbar }
         .navigationSubtitle(selectedConversation?.title ?? "")
+        .sectionMenuActions(.messages, available: selectedConversation?.kind == .direct ? ["messages.delete_conversation"] : []) { id in
+            guard id == "messages.delete_conversation", selectedConversation?.kind == .direct else { return false }
+            conversationIDPendingDeletion = scope.conversationID
+            return true
+        }
         .onAppear {
             _ = runtime.ensureBroadcastConversation()
             if scope.conversationID == nil {

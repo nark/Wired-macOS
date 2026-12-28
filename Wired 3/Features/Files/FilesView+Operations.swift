@@ -86,18 +86,7 @@ extension FilesView {
                     .frame(width: 22)
             } else {
                 ToolbarAction("Reload Files", systemImage: "arrow.counterclockwise") {
-                    Task {
-                        switch filesViewModel.selectedFileViewType {
-                        case .tree:
-                            await filesViewModel.loadTreeRoot()
-                        case .columns:
-                            if filesViewModel.columns.isEmpty {
-                                await filesViewModel.loadRoot()
-                            } else {
-                                await filesViewModel.reloadSelectedColumn()
-                            }
-                        }
-                    }
+                    reloadFiles()
                 }
             }
         }
@@ -518,4 +507,74 @@ extension FilesView {
         guard canGetInfo(for: item) else { return }
         infoSheetItem = item
     }
+
+#if os(macOS)
+    func reloadFiles() {
+        Task {
+            switch filesViewModel.selectedFileViewType {
+            case .tree:
+                await filesViewModel.loadTreeRoot()
+            case .columns:
+                if filesViewModel.columns.isEmpty {
+                    await filesViewModel.loadRoot()
+                } else {
+                    await filesViewModel.reloadSelectedColumn()
+                }
+            }
+        }
+    }
+
+    /// The folder holding the one shown; nil at the top.
+    var enclosingFolderPath: String? {
+        let path = normalizedRemotePath(breadcrumbPath)
+        guard path != "/" else { return nil }
+        return (path as NSString).deletingLastPathComponent
+    }
+
+    /// What the Files menu can do now.
+    var menuActionsAvailable: Set<String> {
+        var available: Set<String> = ["files.reload"]
+        if selectedDownloadableItem != nil { available.insert("files.download") }
+        if let directory = selectedDirectoryForUpload {
+            if canUpload(to: directory) { available.insert("files.upload") }
+            if canCreateFolder(in: directory) { available.insert("files.new_folder") }
+        }
+        if let item = selectedItem {
+            if canGetInfo(for: item) { available.insert("files.get_info") }
+            if RemoteQuickLookSupport.isPreviewable(item) { available.insert("files.quick_look") }
+        }
+        if !selectedDeletableItems.isEmpty { available.insert("files.delete") }
+        if canGoBack { available.insert("files.back") }
+        if canGoForward { available.insert("files.forward") }
+        if enclosingFolderPath != nil { available.insert("files.parent") }
+        if filesViewModel.selectedFileViewType != .columns { available.insert("files.as_columns") }
+        if filesViewModel.selectedFileViewType != .tree { available.insert("files.as_list") }
+        return available
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity
+    func performMenuAction(_ id: String) -> Bool {
+        guard menuActionsAvailable.contains(id) else { return false }
+        switch id {
+        case "files.download":
+            if let item = selectedDownloadableItem { download([item]) }
+        case "files.upload": filesViewModel.showFilesBrowser = true
+        case "files.new_folder":
+            createFolderTargetOverride = selectedDirectoryForUpload
+            filesViewModel.showCreateFolderSheet = true
+        case "files.get_info":
+            if let item = selectedItem { presentInfo(for: item) }
+        case "files.delete": requestDelete(selectedDeletableItems)
+        case "files.back": Task { await navigateHistory(backward: true) }
+        case "files.forward": Task { await navigateHistory(backward: false) }
+        case "files.parent":
+            if let path = enclosingFolderPath { Task { await navigateToBreadcrumbPath(path) } }
+        case "files.reload": reloadFiles()
+        case "files.as_columns": filesViewModel.selectedFileViewType = .columns
+        case "files.as_list": filesViewModel.selectedFileViewType = .tree
+        default: return false
+        }
+        return true
+    }
+#endif
 }

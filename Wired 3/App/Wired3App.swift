@@ -132,354 +132,130 @@ private struct MainAppCommands: Commands {
 
     let controller: ConnectionController
     @ObservedObject var updater: AppUpdater
+    let store = ShortcutStore.shared
+
+    /// What the catalogue's actions do here, and when.
+    private var actions: MacMenuActions {
+        var actions = MacMenuActions(controller: controller, store: store)
+        actions.openWindow = { openWindow(id: $0) }
+        actions.showAbout = {
+            if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+                OverlayInfoWindow.shared.present()
+            } else {
+                NSApp.orderFrontStandardAboutPanel(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+        actions.checkForUpdates = { updater.checkForUpdates() }
+        actions.canCheckForUpdates = updater.canCheckForUpdates
+        if isSearchFieldFocused != nil {
+            actions.focusSearch = { isSearchFieldFocused = true }
+        }
+        return actions
+    }
+
+    private func title(_ menu: String) -> String {
+        store.catalog.menu(menu)?.title.text(for: ActionCatalog.language) ?? menu
+    }
 
     var body: some Commands {
+        let actions = actions
+
+        // Wired Client
         CommandGroup(replacing: .appInfo) {
-            Button(OverlayGlyphs.aboutLabel) {
-                let optionPressed = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-
-                if optionPressed {
-                    OverlayInfoWindow.shared.present()
-                } else {
-                    NSApp.orderFrontStandardAboutPanel(nil)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
-            }
-
-            Button("Check for Updates…") {
-                updater.checkForUpdates()
-            }
-            .disabled(!updater.canCheckForUpdates)
+            CatalogMenuItems(menu: "app", actions: actions, only: [0])
         }
-
         CommandGroup(replacing: .appSettings) {
-            Button("Settings...") {
-                openWindow(id: "settings")
-            }
-            .keyboardShortcut(",", modifiers: .command)
+            CatalogMenuItems(menu: "app", actions: actions, only: [1])
         }
 
-        // Chat History and Error Log are window scenes: the Window menu lists them by itself.
-
-        CommandGroup(before: .windowSize) {
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .chats
-                }
-            } label: {
-                Label {
-                    Text("Chats")
-                } icon: {
-                    Image(systemName: "text.bubble")
-                }
-            }
-            .keyboardShortcut("1", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .messages
-                }
-            } label: {
-                Label {
-                    Text("Messages")
-                } icon: {
-                    Image(systemName: "ellipsis.message")
-                }
-            }
-            .keyboardShortcut("2", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .boards
-                }
-            } label: {
-                Label {
-                    Text("Boards")
-                } icon: {
-                    Image(systemName: "newspaper")
-                }
-            }
-            .keyboardShortcut("3", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .files
-                }
-            } label: {
-                Label {
-                    Text("Files")
-                } icon: {
-                    Image(systemName: "folder")
-                }
-            }
-            .keyboardShortcut("4", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .settings
-                }
-            } label: {
-                Label {
-                    Text("Administration")
-                } icon: {
-                    Image(systemName: "gear")
-                }
-            }
-            .keyboardShortcut("5", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .infos
-                }
-            } label: {
-                Label {
-                    Text("Info")
-                } icon: {
-                    Image(systemName: "info.circle")
-                }
-            }
-            .keyboardShortcut("6", modifiers: [.command])
-            .disabled(controller.activeConnectionID == nil)
-
+        // Connexion: the File menu, renamed by MenuBarWatcher.
+        CommandGroup(replacing: .newItem) {
+            CatalogMenuItems(menu: "connection", actions: actions, only: [0])
             Divider()
-
-            Button("Show or Hide Sections") {
-                controller.sectionColumnToggleRequest += 1
-            }
-            .keyboardShortcut("s", modifiers: [.command, .control])
-
-            Button("Next Server") {
-                controller.railStepRequest = 1
-            }
-            .keyboardShortcut(.downArrow, modifiers: [.command, .option])
-
-            Button("Previous Server") {
-                controller.railStepRequest = -1
-            }
-            .keyboardShortcut(.upArrow, modifiers: [.command, .option])
-
-
+            bookmarkMenus
             Divider()
+            CatalogMenuItems(menu: "connection", actions: actions, only: [1, 2, 3])
         }
-
-        CommandGroup(after: .help) {
-            // The licences of the software made by others.
-            Button("Licences") {
-                if let file = Bundle.main.url(forResource: "THIRD_PARTY_LICENSES", withExtension: "txt") {
-                    NSWorkspace.shared.open(file)
-                }
-            }
+        CommandGroup(replacing: .saveItem) {
+            CatalogMenuItems(menu: "connection", actions: actions, only: [4])
         }
+        CommandGroup(replacing: .importExport) {}
+        CommandGroup(replacing: .printItem) {}
 
+        // Édition
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button(String(localized: "Copy Link")) { controller.copyLinkOfSelection() }
-                .keyboardShortcut("c", modifiers: [.command, .option])
-                .disabled(controller.chatAboutCandidate == nil)
-            Button(String(localized: "Chat…")) { controller.chatAboutSelection() }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(controller.chatAboutCandidate == nil)
+            CatalogMenuItems(menu: "edit", actions: actions, only: [1])
+        }
+        CommandGroup(before: .textEditing) {
+            CatalogMenuItems(menu: "edit", actions: actions, only: [2])
+            Divider()
         }
 
-        CommandMenu("Find") {
-            Button("Find") {
-                isSearchFieldFocused = true
-            }
-            .keyboardShortcut("f", modifiers: [.command])
-            .disabled(isSearchFieldFocused == nil)
+        // Présentation
+        CommandGroup(before: .toolbar) {
+            CatalogMenuItems(menu: "view", actions: actions)
+            Divider()
         }
 
-        CommandGroup(replacing: .newItem) {
-            Button {
-                // The sheet belongs to a main window: the one in front, or a new one if none is open.
-                controller.presentedNewConnectionWindowNumber = controller.frontMainWindowNumber()
-                if controller.presentedNewConnectionWindowNumber == nil {
-                    openWindow(id: "main")
-                }
-                controller.presentNewConnection()
-            } label: {
-                Label {
-                    Text("New Connection")
-                } icon: {
-                    Image(systemName: "network")
-                }
-            }
-            .keyboardShortcut("k", modifiers: [.command])
+        CommandMenu(title("chats")) { CatalogMenuItems(menu: "chats", actions: actions) }
+        CommandMenu(title("messages")) { CatalogMenuItems(menu: "messages", actions: actions) }
+        CommandMenu(title("boards")) { CatalogMenuItems(menu: "boards", actions: actions) }
+        CommandMenu(title("files")) { CatalogMenuItems(menu: "files", actions: actions) }
 
-            Divider()
+        // Aide
+        CommandGroup(replacing: .help) {
+            CatalogMenuItems(menu: "help", actions: actions)
+        }
+    }
 
-            Button {
-                openWindow(id: "main")
-            } label: {
-                Label {
-                    Text("New Window")
-                } icon: {
-                    Image(systemName: "macwindow.badge.plus")
-                }
-            }
-            .keyboardShortcut("n", modifiers: [.command])
-
-            Divider()
-
-            Menu {
-                let bookmarkItems = controller.bookmarkMenuItems()
-                if bookmarkItems.isEmpty {
-                    Text("No Bookmarks")
-                } else {
-                    ForEach(bookmarkItems) { item in
-                        Button(item.name) {
-                            controller.requestedSelectionOpensWindow = false
-                            controller.requestedSelectionID = item.id
-                            if controller.frontMainWindowNumber() == nil {
-                                openWindow(id: "main")
-                            }
-                            controller.connectBookmark(withID: item.id)
-                        }
-                    }
-                }
-            } label: {
-                Label {
-                    Text("Open Bookmark")
-                } icon: {
-                    Image(systemName: "bookmark")
-                }
-            }
-            .disabled(controller.bookmarkMenuItems().isEmpty)
-
-            Menu {
-                let bookmarkItems = controller.bookmarkMenuItems()
-                if bookmarkItems.isEmpty {
-                    Text("No Bookmarks")
-                } else {
-                    ForEach(bookmarkItems) { item in
-                        Button(item.name) {
-                            controller.requestedSelectionID = item.id
-                            controller.requestedSelectionOpensWindow = true
+    /// The favourites, to connect to: kept from before the catalogue, Mac only.
+    @ViewBuilder
+    private var bookmarkMenus: some View {
+        Menu {
+            let bookmarkItems = controller.bookmarkMenuItems()
+            if bookmarkItems.isEmpty {
+                Text("No Bookmarks")
+            } else {
+                ForEach(bookmarkItems) { item in
+                    Button(item.name) {
+                        controller.requestedSelectionOpensWindow = false
+                        controller.requestedSelectionID = item.id
+                        if controller.frontMainWindowNumber() == nil {
                             openWindow(id: "main")
-                            controller.connectBookmark(withID: item.id)
                         }
+                        controller.connectBookmark(withID: item.id)
                     }
                 }
-            } label: {
-                Label {
-                    Text("Open Bookmark in New Window")
-                } icon: {
-                    Image(systemName: "macwindow.on.rectangle")
-                }
             }
-            .disabled(controller.bookmarkMenuItems().isEmpty)
-
-            Divider()
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    controller.disconnect(connectionID: id, runtime: runtime)
-                }
-            } label: {
-                Label {
-                    Text("Disconnect")
-                } icon: {
-                    Image(systemName: "cable.connector.slash")
-                }
-            }
-            .keyboardShortcut("d", modifiers: [.command])
-            .disabled(!controller.canDisconnect)
-
-            Button {
-                controller.reconnectActiveConnection()
-            } label: {
-                Label {
-                    Text("Reconnect")
-                } icon: {
-                    Image(systemName: "cable.connector.horizontal")
-                }
-            }
-            .keyboardShortcut("k", modifiers: [.command, .shift])
-            .disabled(!controller.canReconnect)
-
-            Divider()
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .infos
-                }
-            } label: {
-                Label {
-                    Text("Show Server Info")
-                } icon: {
-                    Image(systemName: "info.circle.fill")
-                }
-            }
-            .keyboardShortcut("i", modifiers: [.command])
-            .disabled(!controller.canShowServerInfo)
-
-            Divider()
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .chats
-                    runtime.pendingTopicSheet = true
-                }
-            } label: {
-                Label {
-                    Text("Set Topic")
-                } icon: {
-                    Image(systemName: "message.badge.waveform.fill")
-                }
-            }
-            .keyboardShortcut("t", modifiers: [.command, .shift])
-            .disabled(!controller.canSetTopic)
-
-            Button {
-                if let id = controller.activeConnectionID, let runtime = controller.runtime(for: id) {
-                    runtime.selectedTab = .messages
-                    runtime.pendingBroadcastConversation = true
-                }
-            } label: {
-                Label {
-                    Text("New Broadcast")
-                } icon: {
-                    Image(systemName: "megaphone.fill")
-                }
-            }
-            .keyboardShortcut("b", modifiers: [.command, .shift])
-            .disabled(!controller.canBroadcast)
-
-            Divider()
-
-            Button {
-                controller.presentChangePasswordWindowNumber = controller.frontMainWindowNumber()
-                if let id = controller.activeConnectionID {
-                    controller.presentChangePassword = id
-                }
-            } label: {
-                Label {
-                    Text("Change password...")
-                } icon: {
-                    Image(systemName: "lock.fill")
-                }
-            }
-            .disabled(!controller.canChangePassword)
-
+        } label: {
+            Text("Open Bookmark")
         }
+        .disabled(controller.bookmarkMenuItems().isEmpty)
 
+        Menu {
+            let bookmarkItems = controller.bookmarkMenuItems()
+            if bookmarkItems.isEmpty {
+                Text("No Bookmarks")
+            } else {
+                ForEach(bookmarkItems) { item in
+                    Button(item.name) {
+                        controller.requestedSelectionID = item.id
+                        controller.requestedSelectionOpensWindow = true
+                        openWindow(id: "main")
+                        controller.connectBookmark(withID: item.id)
+                    }
+                }
+            }
+        } label: {
+            Text("Open Bookmark in New Window")
+        }
+        .disabled(controller.bookmarkMenuItems().isEmpty)
     }
 }
 
 private enum OverlayGlyphs {
-    static var aboutLabel: String {
-        let appName =
-            (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String) ??
-            (Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String) ??
-            "App"
-        return NSLocalizedString("About \(appName)", comment: "")
-    }
-
     static var leftLine: String { decode([163, 140, 143, 147, 133, 192, 148, 136, 133, 192, 151, 143, 146, 140, 132, 204], key: 0xE0) }
     static var rightLine: String { decode([159, 128, 149, 158, 208, 132, 152, 149, 208, 158, 181, 136, 132], key: 0xF0) }
     static var lowerLine: String { decode([147, 181, 174, 165, 178, 179, 162, 231, 179, 168, 231, 138, 168, 181, 181, 174, 180], key: 0xC7) }
@@ -1050,6 +826,7 @@ struct Wired3App: App {
                 .onAppear {
                     appTerminationDelegate.updater = updater
                     updater.start()
+                    MenuBarWatcher.start(controller: controller)
                 }
         }
         .wiredDisableRestorationBehaviorIfAvailable()
@@ -1064,6 +841,8 @@ struct Wired3App: App {
                 .environment(errorToastCenter)
         }
         .modelContainer(sharedModelContainer)
+        // The View menu opens it, not the Window menu.
+        .commandsRemoved()
 
         // The full table of transfers. One for the whole app: transfers belong to no window.
         Window("Transfers", id: "transfers") {
@@ -1075,8 +854,8 @@ struct Wired3App: App {
                 .frame(minWidth: 460, minHeight: 240)
         }
         .modelContainer(sharedModelContainer)
+        .commandsRemoved()
         .defaultSize(width: 640, height: 380)
-        .keyboardShortcut("l", modifiers: [.command, .option])
 
         Window("Settings", id: "settings") {
             SettingsView()
@@ -1089,6 +868,7 @@ struct Wired3App: App {
             ChatHistoryWindow()
         }
         .modelContainer(sharedModelContainer)
+        .commandsRemoved()
         .defaultSize(width: 1000, height: 700)
 #else
         WindowGroup {

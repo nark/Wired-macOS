@@ -289,6 +289,13 @@ struct ChatsView: View {
             }
         }
         .navigationSubtitle(selectedChat?.name ?? "")
+#if os(macOS)
+        .sectionMenuActions(.chats, available: nil) { id in
+            guard id == "chats.new_public" else { return false }
+            showCreatePublicChatSheet = true
+            return true
+        }
+#endif
         .sheet(isPresented: $showCreatePublicChatSheet) {
             PublicChatFormView()
                 .environment(runtime)

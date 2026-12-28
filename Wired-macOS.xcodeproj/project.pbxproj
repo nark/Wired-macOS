@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E3AE274BD03F134D7F739B6A /* ActionCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */; };
+		84F6FF3B517F610CDAAD7C13 /* ShortcutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61B2A63160A99E355667946 /* ShortcutStore.swift */; };
+		44E026B46BE2A39384DD6967 /* MacMenuActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A452FD89F745B1DCF82328A /* MacMenuActions.swift */; };
+		E36086D19314BD0931D18C15 /* actions.json in Resources */ = {isa = PBXBuildFile; fileRef = 1886DC5C4D4BB3E69CA2F253 /* actions.json */; };
 		0E931206418D1407B9F11F99 /* ChatAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */; };
 		2FB12DCF49AFA494F25C009F /* SharedItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */; };
 		EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9F653040F234173086DDB4 /* SharedItems.swift */; };
@@ -181,6 +185,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionCatalog.swift; sourceTree = "<group>"; };
+		E61B2A63160A99E355667946 /* ShortcutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutStore.swift; sourceTree = "<group>"; };
+		5A452FD89F745B1DCF82328A /* MacMenuActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMenuActions.swift; sourceTree = "<group>"; };
+		1886DC5C4D4BB3E69CA2F253 /* actions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = actions.json; sourceTree = "<group>"; };
 		F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAboutSheet.swift; sourceTree = "<group>"; };
 		3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItemCard.swift; sourceTree = "<group>"; };
 		5D9F653040F234173086DDB4 /* SharedItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItems.swift; sourceTree = "<group>"; };
@@ -376,6 +384,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		8B397DB667C559DDE1AE5941 /* Actions */ = {
+			isa = PBXGroup;
+			children = (
+				D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */,
+				E61B2A63160A99E355667946 /* ShortcutStore.swift */,
+				5A452FD89F745B1DCF82328A /* MacMenuActions.swift */,
+				1886DC5C4D4BB3E69CA2F253 /* actions.json */,
+			);
+			path = Actions;
+			sourceTree = "<group>";
+		};
 		4C0C2DE52EF437DE00213277 /* Wired 3 */ = {
 			isa = PBXGroup;
 			children = (
@@ -487,6 +506,7 @@
 				4C0C2DE42EF437DE00213277 /* Wired3App.swift */,
 				4C5A2603300000A100213277 /* AppUpdater.swift */,
 				4C0C2E342EFDBD4000213277 /* SettingsView.swift */,
+				8B397DB667C559DDE1AE5941 /* Actions */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -869,6 +889,7 @@
 				4CD0A0012FB0000100213277 /* LICENSE in Resources */,
 				4CD0A0052FB0000100213277 /* NOTICE in Resources */,
 				4CD0A0032FB0000100213277 /* THIRD_PARTY_LICENSES.txt in Resources */,
+				E36086D19314BD0931D18C15 /* actions.json in Resources */,
 				09384B2E75CDFD4041BA5425 /* Localizable.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1091,6 +1112,9 @@
 				4CAB00022F900002AB213277 /* ChangePasswordView.swift in Sources */,
 				4C0C2E6B2F17ADC700213277 /* TimeInterval.swift in Sources */,
 				4C0C2DE92EF437DE00213277 /* Wired3App.swift in Sources */,
+				E3AE274BD03F134D7F739B6A /* ActionCatalog.swift in Sources */,
+				84F6FF3B517F610CDAAD7C13 /* ShortcutStore.swift in Sources */,
+				44E026B46BE2A39384DD6967 /* MacMenuActions.swift in Sources */,
 				4C0C2E692F17AC2100213277 /* TransfersView.swift in Sources */,
 				4C0C2E402F012F3E00213277 /* UserListRowView.swift in Sources */,
 				4C0C2DF32EF482D800213277 /* SocketClient.swift in Sources */,

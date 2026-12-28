@@ -37,8 +37,10 @@ private final class FileLabelDotView: NSView {
     }
 }
 
-private final class QuickLookTableView: NSTableView {
+private final class QuickLookTableView: NSTableView, MenuQuickLookResponder {
     var onQuickLook: (() -> Void)?
+
+    func quickLookFromMenu() { onQuickLook?() }
     var onDraggingExited: (() -> Void)?
     /// To the column on the left (-1) or on the right (1).
     var onMove: ((Int) -> Void)?

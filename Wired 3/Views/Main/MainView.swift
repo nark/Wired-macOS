@@ -217,6 +217,7 @@ struct MainView: View {
 
         rootContent
             #if os(macOS)
+            .environment(\.mainWindowNumber, windowNumber)
             .navigationTitle(tabTitle)
             .background(
                 MainWindowObserver(
@@ -311,6 +312,11 @@ struct MainView: View {
             .onChange(of: connectionController.sectionColumnToggleRequest) { _, _ in
                 guard isFrontWindow else { return }
                 withAnimation(.snappy(duration: 0.22)) { isSectionColumnVisible.toggle() }
+            }
+            .onChange(of: connectionController.bookmarkRequest) { _, id in
+                guard let id, isFrontWindow else { return }
+                connectionController.bookmarkRequest = nil
+                bookmarkConnection(id)
             }
             .onChange(of: connectionController.railStepRequest) { _, step in
                 guard let step, isFrontWindow else { return }
