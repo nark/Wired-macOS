@@ -647,6 +647,13 @@ final class ConnectionController {
         runtime(for: id)?.chatAboutItem = item
     }
 
+    /// Copy Link: the link, with the server in it, of what Chat would share.
+    @MainActor
+    func copyLinkOfSelection() {
+        guard let item = chatAboutCandidate, let id = activeConnectionID else { return }
+        runtime(for: id)?.copyLink(of: item)
+    }
+
     @MainActor
     var canReconnect: Bool {
         activeConnectionID != nil

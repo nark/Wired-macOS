@@ -278,6 +278,9 @@ private struct MainAppCommands: Commands {
 
         CommandGroup(after: .pasteboard) {
             Divider()
+            Button(String(localized: "Copy Link")) { controller.copyLinkOfSelection() }
+                .keyboardShortcut("c", modifiers: [.command, .option])
+                .disabled(controller.chatAboutCandidate == nil)
             Button(String(localized: "Chat…")) { controller.chatAboutSelection() }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(controller.chatAboutCandidate == nil)
