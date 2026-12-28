@@ -13,12 +13,14 @@ import WiredSwift
 
 @MainActor
 @Suite(.serialized)
-final class ActionCatalogTests {
-    /// The test's own preferences, removed after it.
-    private let suite = "ActionCatalogTests.\(UUID().uuidString)"
-
-    deinit {
-        UserDefaults.standard.removePersistentDomain(forName: suite)
+struct ActionCatalogTests {
+    /// Preferences kept in memory: the tests never write to the disk.
+    private final class MemoryDefaults: UserDefaults {
+        private var values: [String: Any] = [:]
+        override func set(_ value: Any?, forKey defaultName: String) { values[defaultName] = value }
+        override func object(forKey defaultName: String) -> Any? { values[defaultName] }
+        override func dictionary(forKey defaultName: String) -> [String: Any]? { values[defaultName] as? [String: Any] }
+        override func removeObject(forKey defaultName: String) { values[defaultName] = nil }
     }
 
     private static let repositoryCopy = URL(fileURLWithPath: #filePath)
@@ -31,8 +33,7 @@ final class ActionCatalogTests {
         .appendingPathComponent("WiredSwift/Tests/WiredSwiftTests/Fixtures/actions.json")
 
     private func makeStore() -> (ShortcutStore, UserDefaults) {
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
-        defaults.removePersistentDomain(forName: suite)
+        let defaults: UserDefaults = MemoryDefaults(suiteName: nil) ?? .standard
         return (ShortcutStore(catalog: .bundled, defaults: defaults, actionIDs: MacMenuActions.wired), defaults)
     }
 
