@@ -1582,6 +1582,12 @@ extension MainView {
         isSectionColumnVisible && !isWindowNarrow
     }
 
+    /// The section column is on screen: shown, wide enough, and a server to show it for.
+    private var isSectionColumnOnScreen: Bool {
+        guard showsSectionColumn, let id = windowConnectionID else { return false }
+        return bookmark(for: id) != nil || temporaryConnection(for: id) != nil
+    }
+
     var railMainContent: some View {
         HStack(spacing: 0) {
             serverRail
@@ -1589,8 +1595,7 @@ extension MainView {
                 // The mark of the selected server glides to the lens just chosen.
                 .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.8), value: windowConnectionID)
 
-            if showsSectionColumn, let id = windowConnectionID,
-               bookmark(for: id) != nil || temporaryConnection(for: id) != nil {
+            if isSectionColumnOnScreen, let id = windowConnectionID {
                 sectionColumn(for: id)
                     .frame(width: 236)
                     .transition(.move(edge: .leading).combined(with: .opacity))
@@ -1600,7 +1605,7 @@ extension MainView {
                 .background(Color(nsColor: .windowBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                .padding(.init(top: 4, leading: showsSectionColumn ? 0 : 12, bottom: 10, trailing: 10))
+                .padding(.init(top: 4, leading: isSectionColumnOnScreen ? 0 : 12, bottom: 10, trailing: 10))
         }
         .background(
             GeometryReader { geometry in
