@@ -560,6 +560,11 @@ struct BoardsView: View {
                 showReply = true
             }
             .disabled(selectedThread == nil || (selectedThread.map(canReply(to:)) != true))
+
+            ToolbarAction("action.chat", systemImage: "bubble.left.and.text.bubble.right") {
+                if let thread = selectedThread { runtime.chatAboutItem = .thread(thread) }
+            }
+            .disabled(selectedThread == nil)
         }
 
         ToolbarItemGroup {
@@ -595,6 +600,9 @@ struct BoardsView: View {
         layout
 #if os(macOS)
         .toolbar { boardsToolbar }
+        .onChange(of: selectedThread?.uuid, initial: true) { _, _ in
+            runtime.boardsChatAboutCandidate = selectedThread.map { SharedItem.thread($0) }
+        }
         .navigationSubtitle(selectedThread?.subject ?? selectedBoard?.name ?? selectedSmartBoard?.name ?? "")
 #endif
         .task {

@@ -276,6 +276,13 @@ private struct MainAppCommands: Commands {
             }
         }
 
+        CommandGroup(after: .pasteboard) {
+            Divider()
+            Button(String(localized: "Chat…")) { controller.chatAboutSelection() }
+                .keyboardShortcut("d", modifiers: [.command, .shift])
+                .disabled(controller.chatAboutCandidate == nil)
+        }
+
         CommandMenu("Find") {
             Button("Find") {
                 isSearchFieldFocused = true

@@ -73,8 +73,10 @@ struct ChatAboutSheet: View {
                 invited = [user.id]
                 recipient = user.id
             }
-            // The public chat on screen is the likely one.
-            if let id = runtime.selectedChatID, publicChats.contains(where: { $0.id == id }) {
+            // The chat it was dropped on, or else the public chat on screen, is the likely one.
+            if let id = item.preferredChatID, privateChats.contains(where: { $0.id == id }) {
+                choice = .privateChat(id)
+            } else if let id = item.preferredChatID ?? runtime.selectedChatID, publicChats.contains(where: { $0.id == id }) {
                 choice = .publicChat(id)
             }
             commentFocused = true

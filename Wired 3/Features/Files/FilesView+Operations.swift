@@ -13,6 +13,12 @@ import AppKit
 
 extension FilesView {
 #if os(macOS)
+    /// The one file or folder selected, to talk about in a chat.
+    var itemToChatAbout: FileItem? {
+        let items = uniqueItems(selectedItemsForToolbar.isEmpty ? [selectedItem].compactMap { $0 } : selectedItemsForToolbar)
+        return items.count == 1 ? items[0] : nil
+    }
+
     /// The actions of the files page, in the window toolbar.
     @ToolbarContentBuilder
     var filesToolbar: some ToolbarContent {
@@ -64,6 +70,13 @@ extension FilesView {
                 requestDelete(selectedDeletableItems)
             }
             .disabled(selectedDeletableItems.isEmpty)
+        }
+
+        ToolbarItem {
+            ToolbarAction("action.chat", systemImage: "bubble.left.and.text.bubble.right") {
+                chatAboutSelection()
+            }
+            .disabled(itemToChatAbout == nil)
         }
 
         ToolbarItem {

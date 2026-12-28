@@ -415,6 +415,13 @@ struct FilesView: View {
         return selectedItem
     }
 
+#if os(macOS)
+    /// Chat, about the one file or folder selected.
+    func chatAboutSelection() {
+        if let item = itemToChatAbout { runtime.chatAboutItem = .file(item) }
+    }
+#endif
+
     var selectedDeletableItems: [FileItem] {
         let source = selectedItemsForToolbar.isEmpty ? [selectedItem].compactMap { $0 } : selectedItemsForToolbar
         return uniqueItems(source).filter { canDelete(item: $0) }
@@ -1062,6 +1069,9 @@ struct FilesView: View {
         .wiredSearchFieldFocus()
 #if os(macOS)
         .toolbar { filesToolbar }
+        .onChange(of: itemToChatAbout?.path, initial: true) { _, _ in
+            runtime.filesChatAboutCandidate = itemToChatAbout.map { SharedItem.file($0) }
+        }
         .navigationSubtitle(breadcrumbPath)
 #endif
         .onAppear {

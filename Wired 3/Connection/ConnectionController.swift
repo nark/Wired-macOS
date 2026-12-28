@@ -630,6 +630,23 @@ final class ConnectionController {
         return r.status == .connected || r.status == .connecting
     }
 
+    /// What the Chat command would share: the thread or the file selected in the page on screen.
+    @MainActor
+    var chatAboutCandidate: SharedItem? {
+        guard let id = activeConnectionID, let runtime = runtime(for: id) else { return nil }
+        switch runtime.selectedTab {
+        case .boards: return runtime.boardsChatAboutCandidate
+        case .files: return runtime.filesChatAboutCandidate
+        default: return nil
+        }
+    }
+
+    @MainActor
+    func chatAboutSelection() {
+        guard let item = chatAboutCandidate, let id = activeConnectionID else { return }
+        runtime(for: id)?.chatAboutItem = item
+    }
+
     @MainActor
     var canReconnect: Bool {
         activeConnectionID != nil

@@ -26,6 +26,8 @@ struct SharedItem: Identifiable, Equatable {
     let link: WiredLink
     /// Who wrote it, for a thread or a post: invited first to a new private chat.
     var author: String?
+    /// The chat it was dropped on: chosen to begin with.
+    var preferredChatID: UInt32?
 
     @MainActor
     static func thread(_ thread: BoardThread) -> SharedItem {

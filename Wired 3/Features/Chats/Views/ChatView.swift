@@ -171,8 +171,9 @@ struct ChatView: View {
                     .padding(8)
                     .allowsHitTesting(false)
             }
-            .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isAttachmentDropTargeted) { providers in
-                handleFileDrop(providers: providers)
+            .onDrop(of: [UTType.fileURL.identifier, wiredRemotePathPasteboardType.rawValue, UTType.utf8PlainText.identifier, UTType.plainText.identifier],
+                    isTargeted: $isAttachmentDropTargeted) { providers in
+                handleSharedDrop(providers: providers) || handleFileDrop(providers: providers)
             }
 #endif
             .contentMargins(.bottom, 30, for: .scrollIndicators)
@@ -355,6 +356,41 @@ struct ChatView: View {
         } catch {
             runtime.lastError = error
         }
+    }
+
+    /// A thread from the forums or a file from the files, dropped on the chat: Chat, toward this chat.
+    private func handleSharedDrop(providers: [NSItemProvider]) -> Bool {
+        let remotePath = wiredRemotePathPasteboardType.rawValue
+        if let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(remotePath) }) {
+            provider.loadDataRepresentation(forTypeIdentifier: remotePath) { data, _ in
+                guard let path = data.flatMap({ String(data: $0, encoding: .utf8) })?
+                    .split(separator: "\n").first.map(String.init) else { return }
+                Task { @MainActor in
+                    guard let file = try? await runtime.sharedFileInfo(path: path) else { return }
+                    var item = SharedItem.file(file)
+                    item.preferredChatID = chat.id
+                    runtime.chatAboutItem = item
+                }
+            }
+            return true
+        }
+        guard !providers.contains(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }),
+              let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) })
+        else { return false }
+        let textType = provider.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier)
+            ? UTType.utf8PlainText.identifier : UTType.plainText.identifier
+        provider.loadDataRepresentation(forTypeIdentifier: textType) { data, _ in
+            guard let data, let dropped = try? JSONDecoder().decode(BoardDropItem.self, from: data),
+                  dropped.kind == "thread" else { return }
+            Task { @MainActor in
+                // A thread this server knows: one dragged from another server's window is not.
+                guard let thread = runtime.thread(uuid: dropped.identifier) else { return }
+                var item = SharedItem.thread(thread)
+                item.preferredChatID = chat.id
+                runtime.chatAboutItem = item
+            }
+        }
+        return true
     }
 
     private func handleFileDrop(providers: [NSItemProvider]) -> Bool {

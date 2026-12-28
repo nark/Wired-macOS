@@ -491,6 +491,10 @@ final class ConnectionRuntime: Identifiable {
     var requestedBoardPost: BoardPostRequest?
     /// What the user asked to talk about in a chat: shows the Chat window.
     var chatAboutItem: SharedItem?
+    /// The thread selected in the forums and the file selected in the files: what the Chat
+    /// command of the menu shares, for the page on screen.
+    var boardsChatAboutCandidate: SharedItem?
+    var filesChatAboutCandidate: SharedItem?
     var selectedSmartBoardID: String?
     var boardSearchResults: [BoardSearchResult] = []
     var isSearchingBoards: Bool = false
