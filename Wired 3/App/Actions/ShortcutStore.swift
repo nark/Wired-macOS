@@ -21,6 +21,8 @@ final class ShortcutStore {
     /// The actions this client shows: the ones conflicts are looked for among.
     let actionIDs: Set<String>
     @ObservationIgnored private let defaults: UserDefaults
+    /// Told after every change: the menu bar takes the new shortcuts without waiting to be rebuilt.
+    @ObservationIgnored var didChange: (() -> Void)?
     private(set) var overrides: [String: String]
 
     init(catalog: ActionCatalog, defaults: UserDefaults, actionIDs: Set<String>) {
@@ -80,6 +82,7 @@ final class ShortcutStore {
     func resetAll() {
         overrides = [:]
         defaults.removeObject(forKey: Self.defaultsKey)
+        didChange?()
     }
 
     private func store(_ shortcut: KeyShortcut?, for action: ActionCatalog.Action) {
@@ -89,5 +92,6 @@ final class ShortcutStore {
             overrides[action.id] = shortcut?.notation ?? ""
         }
         defaults.set(overrides, forKey: Self.defaultsKey)
+        didChange?()
     }
 }

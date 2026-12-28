@@ -311,10 +311,16 @@ extension View {
 @MainActor
 enum MenuBarWatcher {
     private static var observer: NSObjectProtocol?
+    private static var fullScreenObserver: NSObjectProtocol?
 
     /// Follows what is being typed in, and names the File menu « Connexion », as on every client.
     static func start(controller: ConnectionController, catalog: ActionCatalog = .bundled) {
         guard observer == nil else { return }
+        ShortcutStore.shared.didChange = { applyShortcuts(of: .shared) }
+        // macOS adds its Enter Full Screen when the View menu opens.
+        fullScreenObserver = NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { hideSystemFullScreenItems() }
+        }
         let language = ActionCatalog.language
         let connectionTitle = catalog.menu("connection")?.title.text(for: language) ?? "Connection"
         let newConnectionTitle = catalog.action("connection.new")?.title.text(for: language)
@@ -334,6 +340,21 @@ enum MenuBarWatcher {
 }
 
 extension MenuBarWatcher {
+    /// SwiftUI rebuilds the menu bar's items only when a menu is opened: until then the key
+    /// equivalents of the items would stay the old ones. They are set here at once.
+    static func applyShortcuts(of store: ShortcutStore) {
+        guard let mainMenu = NSApp.mainMenu else { return }
+        let language = ActionCatalog.language
+        for action in store.actions {
+            let menuTitle = store.catalog.menu(action.menu)?.title.text(for: language)
+            let top = action.menu == "app" ? mainMenu.items.first : mainMenu.items.first { $0.title == menuTitle }
+            guard let item = top?.submenu?.items.first(where: { $0.title == action.title.text(for: language) }) else { continue }
+            let shortcut = store.shortcut(for: action.id)
+            item.keyEquivalent = shortcut?.appKitKeyEquivalent ?? ""
+            item.keyEquivalentModifierMask = shortcut?.modifierFlags ?? []
+        }
+    }
+
     /// macOS adds its own Enter Full Screen to the View menu: the catalogue's Plein écran stands for it.
     fileprivate static func hideSystemFullScreenItems() {
         for top in NSApp.mainMenu?.items ?? [] {
@@ -371,6 +392,20 @@ extension KeyShortcut {
 
     var eventModifiers: EventModifiers {
         var result: EventModifiers = []
+        if modifiers.contains(.control) { result.insert(.control) }
+        if modifiers.contains(.option) { result.insert(.option) }
+        if modifiers.contains(.shift) { result.insert(.shift) }
+        if modifiers.contains(.command) { result.insert(.command) }
+        return result
+    }
+
+    /// The key as an NSMenuItem holds it.
+    var appKitKeyEquivalent: String? {
+        keyEquivalent.map { String($0.character) }
+    }
+
+    var modifierFlags: NSEvent.ModifierFlags {
+        var result: NSEvent.ModifierFlags = []
         if modifiers.contains(.control) { result.insert(.control) }
         if modifiers.contains(.option) { result.insert(.option) }
         if modifiers.contains(.shift) { result.insert(.shift) }
