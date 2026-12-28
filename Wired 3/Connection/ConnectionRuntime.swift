@@ -3717,7 +3717,20 @@ final class ConnectionRuntime: Identifiable {
 
     /// A file or a folder shared in a chat, asked with the rights of this user.
     func sharedFileInfo(path: String) async throws -> FileItem {
-        try await FileService().getFileInfo(path: path, connection: requireAsyncConnection())
+        let connection = try requireAsyncConnection()
+        do {
+            return try await FileService().getFileInfo(path: path, connection: connection)
+        } catch {
+            // An account may list folders without the right to get information: the listing of
+            // the folder then says what the file is.
+            guard String(describing: error).contains("wired.error.permission_denied") else { throw error }
+            let parent = (path as NSString).deletingLastPathComponent
+            for try await item in FileService().listDirectory(path: parent.isEmpty ? "/" : parent, recursive: false, connection: connection)
+                where item.path == path {
+                return item
+            }
+            throw error
+        }
     }
 
     private func requireAsyncConnection() throws -> AsyncConnection {
