@@ -17,6 +17,9 @@ struct FilesTreeView: View {
     let onRequestDeleteSelection: ([FileItem]) -> Void
     let onRequestDownloadSelection: ([FileItem]) -> Void
     let onRequestGetInfo: (FileItem) -> Void
+    /// Talks about a file or a folder in a chat or a private message.
+    var onRequestChat: ((FileItem) -> Void)? = nil
+    var onRequestCopyLink: ((FileItem) -> Void)? = nil
     let onRequestSyncNow: (FileItem) -> Void
     let onRequestActivateSync: (FileItem) -> Void
     let onRequestDeactivateSync: (FileItem) -> Void
@@ -107,6 +110,8 @@ struct FilesTreeView: View {
                 guard canGetInfoForItem(item) else { return }
                 onRequestGetInfo(item)
             },
+            onRequestChat: onRequestChat,
+            onRequestCopyLink: onRequestCopyLink,
             onRequestSyncNow: { item in
                 guard item.type == FileType.sync else { return }
                 onRequestSyncNow(item)

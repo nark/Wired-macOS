@@ -1550,6 +1550,13 @@ struct BoardsView: View {
                         }
                         .contextMenu(forSelectionType: String.self) { selection in
                             if let thread = threadFromSelection(selection) {
+                                Button { runtime.chatAboutItem = .thread(thread) } label: {
+                                    Label { Text("Chat…") } icon: { Image(systemName: "bubble.left.and.text.bubble.right") }
+                                }
+                                Button { runtime.copyLink(of: .thread(thread)) } label: {
+                                    Label { Text("Copy Link") } icon: { Image(systemName: "link") }
+                                }
+                                Divider()
                                 Button {
                                     toggleThreadReadState(thread)
                                 } label: {
@@ -1624,6 +1631,13 @@ struct BoardsView: View {
                         }
                         .contextMenu(forSelectionType: String.self) { selection in
                             if let thread = threadFromSelection(selection) {
+                                Button { runtime.chatAboutItem = .thread(thread) } label: {
+                                    Label { Text("Chat…") } icon: { Image(systemName: "bubble.left.and.text.bubble.right") }
+                                }
+                                Button { runtime.copyLink(of: .thread(thread)) } label: {
+                                    Label { Text("Copy Link") } icon: { Image(systemName: "link") }
+                                }
+                                Divider()
                                 Button {
                                     toggleThreadReadState(thread)
                                 } label: {

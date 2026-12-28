@@ -859,6 +859,12 @@ struct FilesView: View {
             onRequestGetInfo: { item in
                 presentInfo(for: item)
             },
+            onRequestChat: { item in
+                runtime.chatAboutItem = .file(item)
+            },
+            onRequestCopyLink: { item in
+                runtime.copyLink(of: .file(item))
+            },
             onRequestSyncNow: { item in
                 syncNow(for: item)
             },
@@ -949,6 +955,12 @@ struct FilesView: View {
             },
             onRequestGetInfo: { item in
                 presentInfo(for: item)
+            },
+            onRequestChat: { item in
+                runtime.chatAboutItem = .file(item)
+            },
+            onRequestCopyLink: { item in
+                runtime.copyLink(of: .file(item))
             },
             onRequestSyncNow: { item in
                 syncNow(for: item)

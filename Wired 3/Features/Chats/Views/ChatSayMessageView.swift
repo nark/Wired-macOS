@@ -8,6 +8,7 @@
 
 import Network
 import SwiftUI
+import WiredSwift
 import Foundation
 import CryptoKit
 
@@ -161,22 +162,22 @@ struct ChatSayMessageView: View {
                     .font(.system(size: 52))
                     .padding(.horizontal, 4)
                     .chatReactionGesture(for: message, allowDoubleClick: true)
+            } else if shouldShowTextBubble, let pieces = message.text.sharedPieces {
+                // What is talked about: its words in a bubble, each shared thing as a card.
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case .text(let text):
+                        textBubble(text, isFromYou: isFromYou, linkColor: linkColor, bubbleFillColor: bubbleFillColor,
+                                   bubbleTextColor: bubbleTextColor, showsTail: false)
+                    case let .shared(title, link):
+                        SharedItemCard(title: title, link: link)
+                            .chatReactionGesture(for: message)
+                    }
+                }
             } else if shouldShowTextBubble {
-                ChatFormattedText(text: message.text, linkColor: linkColor, mentionedNick: message.mentionedNick, hasOwnColors: bubbleFillColor != nil)
-                    .messageBubbleStyle(
-                        isFromYou: isFromYou,
-                        customFillColor: bubbleFillColor,
-                        customForegroundColor: bubbleTextColor,
-                        showsTail: primaryImageURL == nil && imageAttachments.isEmpty && fileAttachments.isEmpty && !isGroupedWithNext
-                    )
-                    .chatReactionGesture(for: message, allowDoubleClick: true)
-                    .containerRelativeFrame(
-                        .horizontal,
-                        count: 4,
-                        span: 3,
-                        spacing: 0,
-                        alignment: isFromYou ? .trailing : .leading
-                    )
+                textBubble(message.text, isFromYou: isFromYou, linkColor: linkColor, bubbleFillColor: bubbleFillColor,
+                           bubbleTextColor: bubbleTextColor,
+                           showsTail: primaryImageURL == nil && imageAttachments.isEmpty && fileAttachments.isEmpty && !isGroupedWithNext)
             }
 
             if let primaryImageURL {
@@ -225,6 +226,31 @@ struct ChatSayMessageView: View {
                 .chatReactionGesture(for: message)
             }
         }
+    }
+
+    private func textBubble(
+        _ text: String,
+        isFromYou: Bool,
+        linkColor: Color,
+        bubbleFillColor: Color?,
+        bubbleTextColor: Color?,
+        showsTail: Bool
+    ) -> some View {
+        ChatFormattedText(text: text, linkColor: linkColor, mentionedNick: message.mentionedNick, hasOwnColors: bubbleFillColor != nil)
+            .messageBubbleStyle(
+                isFromYou: isFromYou,
+                customFillColor: bubbleFillColor,
+                customForegroundColor: bubbleTextColor,
+                showsTail: showsTail
+            )
+            .chatReactionGesture(for: message, allowDoubleClick: true)
+            .containerRelativeFrame(
+                .horizontal,
+                count: 4,
+                span: 3,
+                spacing: 0,
+                alignment: isFromYou ? .trailing : .leading
+            )
     }
 
     @ViewBuilder

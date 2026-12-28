@@ -244,7 +244,7 @@ struct PostsDetailView: View {
                 .frame(maxWidth: .infinity)
         } else {
             ForEach(sortedPosts(thread.posts)) { post in
-                postRow(post, availableContentWidth: availableContentWidth)
+                postRow(post, of: thread, availableContentWidth: availableContentWidth)
             }
         }
     }
@@ -253,7 +253,7 @@ struct PostsDetailView: View {
         runtime.hasPrivilege("wired.account.board.add_reactions")
     }
 
-    private func postRow(_ post: BoardPost, availableContentWidth: CGFloat) -> some View {
+    private func postRow(_ post: BoardPost, of thread: BoardThread, availableContentWidth: CGFloat) -> some View {
         VStack(spacing: 0) {
             PostRowView(
                 post: post,
@@ -280,7 +280,9 @@ struct PostsDetailView: View {
                 onOpenQuickLook: { source in
                     selectedImageSource = source
                     openQuickLook(for: source)
-                }
+                },
+                onChat: { runtime.chatAboutItem = .post(post, in: thread) },
+                onCopyLink: { runtime.copyLink(of: .post(post, in: thread)) }
             )
             .padding(.horizontal)
             .id(post.uuid)

@@ -489,6 +489,8 @@ final class ConnectionRuntime: Identifiable {
     var selectedThreadUUID: String?
     /// A post asked for from outside the boards, by a notification.
     var requestedBoardPost: BoardPostRequest?
+    /// What the user asked to talk about in a chat: shows the Chat window.
+    var chatAboutItem: SharedItem?
     var selectedSmartBoardID: String?
     var boardSearchResults: [BoardSearchResult] = []
     var isSearchingBoards: Bool = false
@@ -3711,6 +3713,11 @@ final class ConnectionRuntime: Identifiable {
                 capturedPost.newReactionEmojis.remove(capturedEmoji)
             }
         }
+    }
+
+    /// A file or a folder shared in a chat, asked with the rights of this user.
+    func sharedFileInfo(path: String) async throws -> FileItem {
+        try await FileService().getFileInfo(path: path, connection: requireAsyncConnection())
     }
 
     private func requireAsyncConnection() throws -> AsyncConnection {

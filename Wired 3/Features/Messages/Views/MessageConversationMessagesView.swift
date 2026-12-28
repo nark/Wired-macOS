@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import WiredSwift
 
 struct MessageConversationMessagesView: View {
     @Environment(ConnectionRuntime.self) private var runtime
@@ -450,6 +451,19 @@ private struct MessageBubbleRow: View {
                 Text(trimmedMessageText)
                     .font(.system(size: 52))
                     .padding(.horizontal, 4)
+            } else if shouldShowTextBubble, let pieces = message.text.sharedPieces {
+                // What is talked about: its words in a bubble, each shared thing as a card.
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case .text(let text):
+                        ChatFormattedText(text: text, linkColor: linkColor)
+                            .messageBubbleStyle(isFromYou: isFromYou, showsTail: false)
+                            .containerRelativeFrame(.horizontal, count: 4, span: 3, spacing: 0,
+                                                    alignment: isFromYou ? .trailing : .leading)
+                    case let .shared(title, link):
+                        SharedItemCard(title: title, link: link)
+                    }
+                }
             } else if shouldShowTextBubble {
                 ChatFormattedText(text: message.text, linkColor: linkColor)
                     .messageBubbleStyle(

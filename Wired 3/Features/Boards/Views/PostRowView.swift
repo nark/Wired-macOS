@@ -53,6 +53,9 @@ struct PostRowView: View {
     let onToggleReaction: (String) -> Void
     var onSelectImage: ((ChatImageQuickLookSource) -> Void)?
     var onOpenQuickLook: ((ChatImageQuickLookSource) -> Void)?
+    /// Talks about the post in a chat or a private message.
+    var onChat: (() -> Void)?
+    var onCopyLink: (() -> Void)?
     @State private var isHoveringText = false
 
     private static let dateFormatter: DateFormatter = {
@@ -360,6 +363,10 @@ struct PostRowView: View {
                     PostActionButton(label: "Reply", icon: "arrowshape.turn.up.left", action: onReply)
                     PostActionButton(label: "Quote", icon: "quote.bubble", action: { onQuote(currentSelectedText()) })
                 }
+                if let onChat {
+                    PostActionButton(label: SharedItem.chatActionTitle, icon: "bubble.left.and.text.bubble.right", action: onChat)
+                        .help("Talk about this post in a chat or a private message")
+                }
                 if canEdit {
                     PostActionButton(label: "Edit", icon: "pencil", action: onEdit)
                 }
@@ -374,6 +381,15 @@ struct PostRowView: View {
             if canReply {
                 Button("Reply") { onReply() }
                 Button("Quote") { onQuote(currentSelectedText()) }
+                Divider()
+            }
+            if let onChat {
+                Button("Chat…") { onChat() }
+            }
+            if let onCopyLink {
+                Button("Copy Link") { onCopyLink() }
+            }
+            if onChat != nil || onCopyLink != nil {
                 Divider()
             }
             if canEdit {

@@ -16,6 +16,9 @@ struct FilesColumnsView: View {
     let onRequestDeleteSelection: ([FileItem]) -> Void
     let onRequestDownloadSelection: ([FileItem]) -> Void
     let onRequestGetInfo: (FileItem) -> Void
+    /// Talks about a file or a folder in a chat or a private message.
+    var onRequestChat: ((FileItem) -> Void)? = nil
+    var onRequestCopyLink: ((FileItem) -> Void)? = nil
     let onRequestSyncNow: (FileItem) -> Void
     let onRequestActivateSync: (FileItem) -> Void
     let onRequestDeactivateSync: (FileItem) -> Void
@@ -168,6 +171,8 @@ struct FilesColumnsView: View {
             onRequestDeleteSelection: onRequestDeleteSelection,
             onRequestDownloadSelection: onRequestDownloadSelection,
             onRequestGetInfo: onRequestGetInfo,
+            onRequestChat: onRequestChat,
+            onRequestCopyLink: onRequestCopyLink,
             onRequestSyncNow: onRequestSyncNow,
             onRequestActivateSync: onRequestActivateSync,
             onRequestDeactivateSync: onRequestDeactivateSync,

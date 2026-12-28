@@ -172,6 +172,9 @@ struct AppKitFilesTreeView: NSViewRepresentable {
     let onRequestDeleteSelection: () -> Void
     let onRequestDownloadSelection: () -> Void
     let onRequestGetInfo: (FileItem) -> Void
+    /// Talks about a file or a folder in a chat or a private message.
+    var onRequestChat: ((FileItem) -> Void)? = nil
+    var onRequestCopyLink: ((FileItem) -> Void)? = nil
     let onRequestSyncNow: (FileItem) -> Void
     let onRequestActivateSync: (FileItem) -> Void
     let onRequestDeactivateSync: (FileItem) -> Void
@@ -1258,6 +1261,14 @@ struct AppKitFilesTreeView: NSViewRepresentable {
             item = menu.addItem(withTitle: NSLocalizedString("Quick Look", comment: ""), action: #selector(contextQuickLook), keyEquivalent: "")
             item.image = NSImage(systemSymbolName: "eye", accessibilityDescription: nil)
 
+            if parent.onRequestChat != nil {
+                menu.addItem(NSMenuItem.separator())
+                item = menu.addItem(withTitle: NSLocalizedString("Chat…", comment: ""), action: #selector(contextChat), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "bubble.left.and.text.bubble.right", accessibilityDescription: nil)
+                item = menu.addItem(withTitle: NSLocalizedString("Copy Link", comment: ""), action: #selector(contextCopyLink), keyEquivalent: "")
+                item.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+            }
+
             menu.addItem(NSMenuItem.separator())
             item = menu.addItem(withTitle: NSLocalizedString("New Folder", comment: ""), action: #selector(contextNewFolder), keyEquivalent: "")
             item.image = NSImage(systemSymbolName: "folder.badge.plus", accessibilityDescription: nil)
@@ -1416,6 +1427,16 @@ struct AppKitFilesTreeView: NSViewRepresentable {
             guard parent.canUploadToDirectory(contextDirectoryTarget) else { return }
             parent.onRequestUploadInDirectory(contextDirectoryTarget)
         }
+        @objc private func contextChat() {
+            guard let item = selectedItems().first else { return }
+            parent.onRequestChat?(item)
+        }
+
+        @objc private func contextCopyLink() {
+            guard let item = selectedItems().first else { return }
+            parent.onRequestCopyLink?(item)
+        }
+
         @objc private func contextGetInfo() {
             guard let item = contextSyncTarget ?? selectedItem() else { return }
             guard parent.canGetInfoForItem(item) else { return }

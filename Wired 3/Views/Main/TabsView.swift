@@ -175,6 +175,11 @@ struct TabsView: View {
                         dismissButton: .default(Text("OK"))
                     )
                 }
+                .sheet(item: $runtime.chatAboutItem) { item in
+                    ChatAboutSheet(item: item)
+                        .environment(runtime)
+                        .environmentObject(transfers)
+                }
                 .task(id: "\(runtime.status)-\(runtime.joined)-\(connectionID.uuidString)") {
                     guard runtime.status == .connected, runtime.joined else { return }
                     filesViewModel.configure(
