@@ -258,6 +258,10 @@ struct SharedItemCard: View {
             } catch {
                 return Self.isDenied(error) ? .notAllowed : .gone
             }
+            // The posts come after the answer, as events of the connection.
+            for _ in 0..<60 where !thread.postsLoaded {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
 
         let post = postUUID.flatMap { uuid in thread.posts.first { $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame } }
