@@ -115,13 +115,16 @@ extension ConnectionRuntime {
             selectedChatID = chatID
             selectedTab = .chats
         case .newPrivateChat(let userIDs):
+            // The server gives a message only to those in the chat at that moment: it waits in the
+            // field of the new chat until the invited have come or said no, then goes by itself.
             let chatID = try await createPrivateChat()
+            chatDrafts[chatID] = text
             for userID in userIDs {
                 try await inviteUserToPrivateChat(userID: userID, chatID: chatID)
             }
-            _ = try await sendChatMessage(chatID, text)
             selectedChatID = chatID
             selectedTab = .chats
+            Task { @MainActor in await sendWhenInvitedHaveAnswered(text, in: chatID, invited: Set(userIDs)) }
         case .privateMessage(let userID):
             guard let user = otherOnlineUsers.first(where: { $0.id == userID }) else {
                 throw WiredError(withTitle: "Private Message", message: "This user is no longer connected.")
@@ -146,6 +149,31 @@ extension ConnectionRuntime {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                 NotificationCenter.default.post(name: .revealRemoteTransferPath, object: request)
             }
+        }
+    }
+}
+
+extension ConnectionRuntime {
+    /// Sends what waits in a new private chat once every invited person has joined or declined,
+    /// or after a while to those who have come. Nobody came: it stays in the field.
+    @MainActor
+    func sendWhenInvitedHaveAnswered(_ text: String, in chatID: UInt32, invited: Set<UInt32>,
+                                     patience: Duration = .seconds(90)) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + patience
+        func present() -> Set<UInt32> { Set(chat(withID: chatID)?.users.map(\.id) ?? []).intersection(invited) }
+        while clock.now < deadline {
+            let answered = present().union(declinedChatInvitations[chatID] ?? [])
+            if answered.isSuperset(of: invited) { break }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        // Sent by hand meanwhile, changed, or nobody to read it: left to the user.
+        guard chatDrafts[chatID] == text, !present().isEmpty else { return }
+        do {
+            _ = try await sendChatMessage(chatID, text)
+            chatDrafts[chatID] = nil
+        } catch {
+            lastError = error
         }
     }
 }

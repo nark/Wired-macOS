@@ -1775,6 +1775,7 @@ final class ConnectionController {
                let userID = message.uint32(forField: "wired.user.id"),
                let chat = await runtime.chat(withID: chatID) {
                 await MainActor.run {
+                    runtime.declinedChatInvitations[chatID, default: []].insert(userID)
                     if let user = chat.users.first(where: { $0.id == userID }) {
                         appendChatMessage(
                             ChatEvent(chat: chat, user: user, type: .leave, text: ""),

@@ -416,6 +416,8 @@ final class ConnectionRuntime: Identifiable {
     var selectedTab: MainTab = .chats
     var selectedChatID: UInt32? = 1
     var chatDrafts: [UInt32: String] = [:]
+    /// Who declined an invitation to a private chat, by chat: what Chat waits for.
+    var declinedChatInvitations: [UInt32: Set<UInt32>] = [:]
     var chatDraftAttachments: [UInt32: [ChatDraftAttachment]] = [:]
     var messageDrafts: [UUID: String] = [:]
     var messageDraftAttachments: [UUID: [ChatDraftAttachment]] = [:]
