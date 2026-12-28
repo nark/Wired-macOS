@@ -1160,14 +1160,13 @@ private struct AppRootView: View {
                     print("Notifications permission:", granted)
                 }
             }
-            .onOpenURL { url in
-                guard IncomingLink.userAccepts(url) else { return }
-                guard let action = connectionController.handleIncomingURL(url) else { return }
-                guard let remotePath = action.remotePath else { return }
-                Task {
-                    await startRemoteDownload(for: action.connectionID, remotePath: remotePath)
-                }
-            }
+            .onOpenURL { url in openWiredURL(url) }
+            // A Wired link clicked in this window is this app's: macOS could give it to another copy.
+            .environment(\.openURL, OpenURLAction { url in
+                guard let scheme = url.scheme?.lowercased(), scheme == "wired3" || scheme == "wired" else { return .systemAction }
+                openWiredURL(url)
+                return .handled
+            })
             .onReceive(NotificationCenter.default.publisher(for: .wiredConnectionVersionMismatch)) { note in
                 guard
                     let info = note.userInfo?["info"] as? ProtocolVersionInfo,
@@ -1191,6 +1190,15 @@ private struct AppRootView: View {
                     )
                 )
             }
+    }
+
+    private func openWiredURL(_ url: URL) {
+        guard IncomingLink.userAccepts(url) else { return }
+        guard let action = connectionController.handleIncomingURL(url) else { return }
+        guard let remotePath = action.remotePath else { return }
+        Task {
+            await startRemoteDownload(for: action.connectionID, remotePath: remotePath)
+        }
     }
 
     private func startRemoteDownload(for connectionID: UUID, remotePath: String) async {

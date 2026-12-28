@@ -1099,6 +1099,21 @@ final class ConnectionController {
             return nil
         }
 
+        // A thread or a post shared in a chat: shown on the server it was said on, or on the
+        // connected server it names.
+        if let link = WiredLink(url.absoluteString), case .thread = link.target {
+            let runtime: ConnectionRuntime? = {
+                guard let server = link.server else { return activeConnectionID.flatMap { self.runtime(for: $0) } }
+                return runtimeStores.first { $0.status == .connected && $0.sharedLinkServer?.caseInsensitiveCompare(server) == .orderedSame }
+            }()
+            if let runtime {
+                requestedSelectionID = runtime.id
+                activeConnectionID = runtime.id
+                MainActor.assumeIsolated { runtime.show(link.onItsServer) }
+                return nil
+            }
+        }
+
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return nil
         }
