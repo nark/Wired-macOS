@@ -103,7 +103,7 @@ struct MacMenuActions {
     }
 
     private func isCarriedOutHere(_ id: String) -> Bool {
-        ["chats.leave", "messages.mark_all_read", "boards.mark_all_read"].contains(id)
+        ["chats.leave", "view.toggle_users", "messages.mark_all_read", "boards.mark_all_read"].contains(id)
     }
 
     // swiftlint:disable:next cyclomatic_complexity
