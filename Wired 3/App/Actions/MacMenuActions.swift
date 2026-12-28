@@ -79,6 +79,14 @@ struct MacMenuActions {
         return runtime
     }
 
+    /// The shortcut and the state of every item, read at once: the menu bar is built again when any
+    /// of what they read changes (the items' own bodies are not observed).
+    func states() -> [String: MenuItemState] {
+        Dictionary(uniqueKeysWithValues: Self.wired.map { id in
+            (id, MenuItemState(shortcut: store.shortcut(for: id)?.keyboardShortcut, isEnabled: isEnabled(id)))
+        })
+    }
+
     // MARK: - When
 
     func isEnabled(_ id: String) -> Bool {
@@ -314,11 +322,23 @@ enum MenuBarWatcher {
             MainActor.assumeIsolated {
                 let typing = NSApp.keyWindow?.firstResponder is NSText
                 if controller.textHasFocus != typing { controller.textHasFocus = typing }
+                hideSystemFullScreenItems()
                 guard let item = NSApp.mainMenu?.items.first(where: { item in
                     item.submenu?.items.contains { $0.title == newConnectionTitle } == true
                 }), item.title != connectionTitle else { return }
                 item.title = connectionTitle
                 item.submenu?.title = connectionTitle
+            }
+        }
+    }
+}
+
+extension MenuBarWatcher {
+    /// macOS adds its own Enter Full Screen to the View menu: the catalogue's Plein écran stands for it.
+    fileprivate static func hideSystemFullScreenItems() {
+        for top in NSApp.mainMenu?.items ?? [] {
+            for item in top.submenu?.items ?? [] where item.action == #selector(NSWindow.toggleFullScreen(_:)) && !item.isHidden {
+                item.isHidden = true
             }
         }
     }
@@ -393,10 +413,16 @@ extension KeyShortcut {
 
 // MARK: - Items
 
+struct MenuItemState {
+    let shortcut: KeyboardShortcut?
+    let isEnabled: Bool
+}
+
 /// The items of one menu of the catalogue, in groups, each with its effective shortcut.
 struct CatalogMenuItems: View {
     let menu: String
     let actions: MacMenuActions
+    let states: [String: MenuItemState]
     var only: Set<Int>?
 
     var body: some View {
@@ -408,8 +434,8 @@ struct CatalogMenuItems: View {
             if index > 0 { Divider() }
             ForEach(group) { action in
                 Button(action.title.text(for: language)) { actions.perform(action.id) }
-                    .keyboardShortcut(actions.store.shortcut(for: action.id)?.keyboardShortcut)
-                    .disabled(!actions.isEnabled(action.id))
+                    .keyboardShortcut(states[action.id]?.shortcut)
+                    .disabled(states[action.id]?.isEnabled != true)
             }
         }
     }

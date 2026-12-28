@@ -13,7 +13,14 @@ import WiredSwift
 
 @MainActor
 @Suite(.serialized)
-struct ActionCatalogTests {
+final class ActionCatalogTests {
+    /// The test's own preferences, removed after it.
+    private let suite = "ActionCatalogTests.\(UUID().uuidString)"
+
+    deinit {
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
     private static let repositoryCopy = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Wired 3/App/Actions/actions.json")
@@ -24,7 +31,6 @@ struct ActionCatalogTests {
         .appendingPathComponent("WiredSwift/Tests/WiredSwiftTests/Fixtures/actions.json")
 
     private func makeStore() -> (ShortcutStore, UserDefaults) {
-        let suite = "ActionCatalogTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite) ?? .standard
         defaults.removePersistentDomain(forName: suite)
         return (ShortcutStore(catalog: .bundled, defaults: defaults, actionIDs: MacMenuActions.wired), defaults)

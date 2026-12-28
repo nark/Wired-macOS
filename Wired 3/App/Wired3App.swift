@@ -160,25 +160,26 @@ private struct MainAppCommands: Commands {
 
     var body: some Commands {
         let actions = actions
+        let states = actions.states()
 
         // Wired Client
         CommandGroup(replacing: .appInfo) {
-            CatalogMenuItems(menu: "app", actions: actions, only: [0])
+            CatalogMenuItems(menu: "app", actions: actions, states: states, only: [0])
         }
         CommandGroup(replacing: .appSettings) {
-            CatalogMenuItems(menu: "app", actions: actions, only: [1])
+            CatalogMenuItems(menu: "app", actions: actions, states: states, only: [1])
         }
 
         // Connexion: the File menu, renamed by MenuBarWatcher.
         CommandGroup(replacing: .newItem) {
-            CatalogMenuItems(menu: "connection", actions: actions, only: [0])
+            CatalogMenuItems(menu: "connection", actions: actions, states: states, only: [0])
             Divider()
             bookmarkMenus
             Divider()
-            CatalogMenuItems(menu: "connection", actions: actions, only: [1, 2, 3])
+            CatalogMenuItems(menu: "connection", actions: actions, states: states, only: [1, 2, 3])
         }
         CommandGroup(replacing: .saveItem) {
-            CatalogMenuItems(menu: "connection", actions: actions, only: [4])
+            CatalogMenuItems(menu: "connection", actions: actions, states: states, only: [4])
         }
         CommandGroup(replacing: .importExport) {}
         CommandGroup(replacing: .printItem) {}
@@ -186,27 +187,27 @@ private struct MainAppCommands: Commands {
         // Édition
         CommandGroup(after: .pasteboard) {
             Divider()
-            CatalogMenuItems(menu: "edit", actions: actions, only: [1])
+            CatalogMenuItems(menu: "edit", actions: actions, states: states, only: [1])
         }
         CommandGroup(before: .textEditing) {
-            CatalogMenuItems(menu: "edit", actions: actions, only: [2])
+            CatalogMenuItems(menu: "edit", actions: actions, states: states, only: [2])
             Divider()
         }
 
         // Présentation
         CommandGroup(before: .toolbar) {
-            CatalogMenuItems(menu: "view", actions: actions)
+            CatalogMenuItems(menu: "view", actions: actions, states: states)
             Divider()
         }
 
-        CommandMenu(title("chats")) { CatalogMenuItems(menu: "chats", actions: actions) }
-        CommandMenu(title("messages")) { CatalogMenuItems(menu: "messages", actions: actions) }
-        CommandMenu(title("boards")) { CatalogMenuItems(menu: "boards", actions: actions) }
-        CommandMenu(title("files")) { CatalogMenuItems(menu: "files", actions: actions) }
+        CommandMenu(title("chats")) { CatalogMenuItems(menu: "chats", actions: actions, states: states) }
+        CommandMenu(title("messages")) { CatalogMenuItems(menu: "messages", actions: actions, states: states) }
+        CommandMenu(title("boards")) { CatalogMenuItems(menu: "boards", actions: actions, states: states) }
+        CommandMenu(title("files")) { CatalogMenuItems(menu: "files", actions: actions, states: states) }
 
         // Aide
         CommandGroup(replacing: .help) {
-            CatalogMenuItems(menu: "help", actions: actions)
+            CatalogMenuItems(menu: "help", actions: actions, states: states)
         }
     }
 
