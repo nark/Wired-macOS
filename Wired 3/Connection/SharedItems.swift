@@ -66,7 +66,7 @@ struct SharedItem: Identifiable, Equatable {
 
 /// Where the Chat window sends what is talked about.
 enum ChatAboutDestination: Hashable {
-    case publicChat
+    case publicChat(UInt32)
     case privateChat(UInt32)
     case newPrivateChat([UInt32])
     case privateMessage(UInt32)
@@ -104,9 +104,9 @@ extension ConnectionRuntime {
         let text = comment.isEmpty ? item.line : comment + "\n" + item.line
 
         switch destination {
-        case .publicChat:
-            _ = try await sendChatMessage(1, text)
-            selectedChatID = 1
+        case .publicChat(let chatID):
+            _ = try await sendChatMessage(chatID, text)
+            selectedChatID = chatID
             selectedTab = .chats
         case .privateChat(let chatID):
             _ = try await sendChatMessage(chatID, text)

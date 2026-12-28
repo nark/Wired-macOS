@@ -15,10 +15,10 @@ struct ChatAboutSheet: View {
     let item: SharedItem
 
     private enum Choice: Hashable {
-        case publicChat, privateChat(UInt32), newPrivateChat, privateMessage
+        case publicChat(UInt32), privateChat(UInt32), newPrivateChat, privateMessage
     }
 
-    @State private var choice: Choice = .publicChat
+    @State private var choice: Choice = .publicChat(1)
     @State private var invited: [UInt32] = []
     @State private var recipient: UInt32?
     @State private var comment = ""
@@ -73,6 +73,10 @@ struct ChatAboutSheet: View {
                 invited = [user.id]
                 recipient = user.id
             }
+            // The public chat on screen is the likely one.
+            if let id = runtime.selectedChatID, publicChats.contains(where: { $0.id == id }) {
+                choice = .publicChat(id)
+            }
             commentFocused = true
         }
     }
@@ -90,10 +94,17 @@ struct ChatAboutSheet: View {
 
     private var privateChats: [Chat] { runtime.private_chats.filter(\.joined) }
 
+    /// The public chats the user is in: one can only speak in those. The main one comes first.
+    private var publicChats: [Chat] {
+        runtime.chats.filter { $0.joined || $0.id == 1 }.sorted { ($0.id == 1 ? 0 : 1, $0.name) < ($1.id == 1 ? 0 : 1, $1.name) }
+    }
+
     @ViewBuilder
     private var destinations: some View {
         Picker("Where", selection: $choice) {
-            Text("Public Chat").tag(Choice.publicChat)
+            ForEach(publicChats) { chat in
+                Text(chat.id == 1 && publicChats.count == 1 ? String(localized: "Public Chat") : chat.name).tag(Choice.publicChat(chat.id))
+            }
             ForEach(privateChats) { chat in
                 Text(privateChatLabel(chat)).tag(Choice.privateChat(chat.id))
             }
@@ -149,7 +160,7 @@ struct ChatAboutSheet: View {
 
     private var destination: ChatAboutDestination? {
         switch choice {
-        case .publicChat: .publicChat
+        case .publicChat(let id): .publicChat(id)
         case .privateChat(let id): .privateChat(id)
         case .newPrivateChat: invited.isEmpty ? nil : .newPrivateChat(invited)
         case .privateMessage: recipient.map { .privateMessage($0) }
