@@ -1417,3 +1417,23 @@
 "Invite" = "Einladen";
 "Choose a user" = "Benutzer wählen";
 "%@ · private chat with %@" = "%@ · privater Chat mit %@";
+
+/* Settings › Keyboard */
+"Space" = "Leertaste";
+"Keyboard" = "Tastatur";
+"Every shortcut, ordered as the menus. Click a shortcut to type a new one: Escape cancels, ⌫ removes it. Shortcuts macOS keeps for itself (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) are refused." = "Alle Tastenkürzel, geordnet wie die Menüs. Ein Klick auf ein Kürzel nimmt ein neues auf: Esc bricht ab, ⌫ entfernt es. Von macOS belegte Kürzel (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) werden abgelehnt.";
+"The shortcuts of a section (Boards, Files…) only work while it is shown: ⌘R replies in Boards and reloads in Files, without conflict." = "Die Kürzel eines Bereichs (Foren, Dateien…) wirken nur, wenn er angezeigt wird: ⌘R antwortet in Foren und aktualisiert in Dateien, ohne Konflikt.";
+"Search by name or by key" = "Nach Name oder Taste suchen";
+"Reset All…" = "Alle zurücksetzen…";
+"Reset every shortcut?" = "Alle Tastenkürzel zurücksetzen?";
+"Reset All" = "Alle zurücksetzen";
+"Every action gets its shortcut of origin back." = "Jede Aktion erhält ihr ursprüngliches Kürzel zurück.";
+"Reset" = "Zurücksetzen";
+"Type a shortcut" = "Kürzel eingeben";
+"No shortcut any more: type one, or reset it." = "Kein Kürzel mehr: eines eingeben oder zurücksetzen.";
+"Replace" = "Ersetzen";
+"“%@” (%@ menu)" = "„%@“ (Menü %@)";
+"%@ is already taken by %@." = "%@ ist bereits belegt durch %@.";
+"Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "„Ersetzen“ lässt %@ ohne Kürzel: orange angezeigt, neu zu setzen oder zurückzusetzen.";
+"%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ ist macOS oder der Textbearbeitung vorbehalten: es kann keiner Aktion gegeben werden.";
+"%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ allein würde als Text getippt: ⌘, ⌃ oder ⌥ hinzufügen.";

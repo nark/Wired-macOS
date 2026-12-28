@@ -21,6 +21,7 @@ struct SettingsView: View {
         case chat
         case files
         case events
+        case keyboard
 
         var id: String { rawValue }
 
@@ -30,6 +31,7 @@ struct SettingsView: View {
             case .chat: return NSLocalizedString("Chat", comment: "")
             case .files: return NSLocalizedString("Files", comment: "")
             case .events: return NSLocalizedString("Events", comment: "")
+            case .keyboard: return NSLocalizedString("Keyboard", comment: "The Settings pane of the shortcuts")
             }
         }
 
@@ -39,16 +41,33 @@ struct SettingsView: View {
             case .chat: return "message"
             case .files: return "folder"
             case .events: return "bell"
+            case .keyboard: return "keyboard"
             }
         }
     }
 
-    @State private var selectedPane: SettingsPane = .general
+#if os(macOS)
+    /// Help › Keyboard Shortcuts asks for a pane from outside.
+    private let navigation = SettingsNavigation.shared
+
+    private var selectedPane: SettingsPane {
+        SettingsPane(rawValue: navigation.pane.rawValue) ?? .general
+    }
+
+    private var paneSelection: Binding<SettingsPane?> {
+        Binding(
+            get: { selectedPane },
+            set: { pane in
+                if let pane, let wanted = SettingsNavigation.Pane(rawValue: pane.rawValue) { navigation.pane = wanted }
+            }
+        )
+    }
+#endif
 
     var body: some View {
 #if os(macOS)
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: $selectedPane) { pane in
+            List(SettingsPane.allCases, selection: paneSelection) { pane in
                 Label(pane.title, systemImage: pane.symbolName)
                     .tag(pane)
             }
@@ -99,6 +118,8 @@ struct SettingsView: View {
             FilesSettingsView()
         case .events:
             EventsSettingsView()
+        case .keyboard:
+            KeyboardSettingsView()
         }
     }
 #endif

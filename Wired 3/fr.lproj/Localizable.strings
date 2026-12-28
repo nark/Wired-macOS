@@ -1428,3 +1428,23 @@
 "Invite" = "Inviter";
 "Choose a user" = "Choisir un utilisateur";
 "%@ · private chat with %@" = "%@ · discussion privée avec %@";
+
+/* Settings › Keyboard */
+"Space" = "Espace";
+"Keyboard" = "Clavier";
+"Every shortcut, ordered as the menus. Click a shortcut to type a new one: Escape cancels, ⌫ removes it. Shortcuts macOS keeps for itself (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) are refused." = "Tous les raccourcis, rangés comme les menus. Un clic sur un raccourci l’écoute : Échap annule, ⌫ le retire. Les raccourcis réservés par macOS (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) sont refusés.";
+"The shortcuts of a section (Boards, Files…) only work while it is shown: ⌘R replies in Boards and reloads in Files, without conflict." = "Les raccourcis d’une section (Forums, Fichiers…) n’agissent que quand elle est affichée : ⌘R répond dans Forums et actualise dans Fichiers, sans conflit.";
+"Search by name or by key" = "Rechercher par nom ou par touche";
+"Reset All…" = "Tout rétablir…";
+"Reset every shortcut?" = "Rétablir tous les raccourcis ?";
+"Reset All" = "Tout rétablir";
+"Every action gets its shortcut of origin back." = "Chaque action retrouve son raccourci d’origine.";
+"Reset" = "Rétablir";
+"Type a shortcut" = "Tapez un raccourci";
+"No shortcut any more: type one, or reset it." = "Plus de raccourci : tapez-en un, ou rétablissez-le.";
+"Replace" = "Remplacer";
+"“%@” (%@ menu)" = "« %@ » (menu %@)";
+"%@ is already taken by %@." = "%@ est déjà pris par %@.";
+"Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "« Remplacer » laisse %@ sans raccourci : il apparaîtra en orange, à refaire ou à rétablir.";
+"%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ est réservé à macOS ou à l’édition de texte : il ne peut pas être donné à une action.";
+"%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ seul s’écrirait dans le texte : ajoutez ⌘, ⌃ ou ⌥.";

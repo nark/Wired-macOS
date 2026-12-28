@@ -1421,3 +1421,23 @@
 "Invite" = "Invite";
 "Choose a user" = "Choose a user";
 "%@ · private chat with %@" = "%@ · private chat with %@";
+
+/* Settings › Keyboard */
+"Space" = "Space";
+"Keyboard" = "Keyboard";
+"Every shortcut, ordered as the menus. Click a shortcut to type a new one: Escape cancels, ⌫ removes it. Shortcuts macOS keeps for itself (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) are refused." = "Every shortcut, ordered as the menus. Click a shortcut to type a new one: Escape cancels, ⌫ removes it. Shortcuts macOS keeps for itself (⌘Q, ⌘H, ⌘W, ⌘,, ⌘Tab…) are refused.";
+"The shortcuts of a section (Boards, Files…) only work while it is shown: ⌘R replies in Boards and reloads in Files, without conflict." = "The shortcuts of a section (Boards, Files…) only work while it is shown: ⌘R replies in Boards and reloads in Files, without conflict.";
+"Search by name or by key" = "Search by name or by key";
+"Reset All…" = "Reset All…";
+"Reset every shortcut?" = "Reset every shortcut?";
+"Reset All" = "Reset All";
+"Every action gets its shortcut of origin back." = "Every action gets its shortcut of origin back.";
+"Reset" = "Reset";
+"Type a shortcut" = "Type a shortcut";
+"No shortcut any more: type one, or reset it." = "No shortcut any more: type one, or reset it.";
+"Replace" = "Replace";
+"“%@” (%@ menu)" = "“%@” (%@ menu)";
+"%@ is already taken by %@." = "%@ is already taken by %@.";
+"Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "Replace leaves %@ without a shortcut: shown in orange, to set again or reset.";
+"%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ is kept by macOS or by text editing: it cannot be given to an action.";
+"%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ alone would be typed as text: add ⌘, ⌃ or ⌥.";

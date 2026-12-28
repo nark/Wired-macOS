@@ -10,6 +10,7 @@
 		E3AE274BD03F134D7F739B6A /* ActionCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */; };
 		84F6FF3B517F610CDAAD7C13 /* ShortcutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E61B2A63160A99E355667946 /* ShortcutStore.swift */; };
 		44E026B46BE2A39384DD6967 /* MacMenuActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A452FD89F745B1DCF82328A /* MacMenuActions.swift */; };
+		FA17CBB9E24EAB79A0288BE8 /* KeyboardSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D92B2AFA330CB088DC80499 /* KeyboardSettingsView.swift */; };
 		E36086D19314BD0931D18C15 /* actions.json in Resources */ = {isa = PBXBuildFile; fileRef = 1886DC5C4D4BB3E69CA2F253 /* actions.json */; };
 		0E931206418D1407B9F11F99 /* ChatAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */; };
 		2FB12DCF49AFA494F25C009F /* SharedItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */; };
@@ -188,6 +189,7 @@
 		D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionCatalog.swift; sourceTree = "<group>"; };
 		E61B2A63160A99E355667946 /* ShortcutStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutStore.swift; sourceTree = "<group>"; };
 		5A452FD89F745B1DCF82328A /* MacMenuActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacMenuActions.swift; sourceTree = "<group>"; };
+		9D92B2AFA330CB088DC80499 /* KeyboardSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsView.swift; sourceTree = "<group>"; };
 		1886DC5C4D4BB3E69CA2F253 /* actions.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = actions.json; sourceTree = "<group>"; };
 		F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAboutSheet.swift; sourceTree = "<group>"; };
 		3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItemCard.swift; sourceTree = "<group>"; };
@@ -390,6 +392,7 @@
 				D4B1F1B91D298F226627C8D3 /* ActionCatalog.swift */,
 				E61B2A63160A99E355667946 /* ShortcutStore.swift */,
 				5A452FD89F745B1DCF82328A /* MacMenuActions.swift */,
+				9D92B2AFA330CB088DC80499 /* KeyboardSettingsView.swift */,
 				1886DC5C4D4BB3E69CA2F253 /* actions.json */,
 			);
 			path = Actions;
@@ -1115,6 +1118,7 @@
 				E3AE274BD03F134D7F739B6A /* ActionCatalog.swift in Sources */,
 				84F6FF3B517F610CDAAD7C13 /* ShortcutStore.swift in Sources */,
 				44E026B46BE2A39384DD6967 /* MacMenuActions.swift in Sources */,
+				FA17CBB9E24EAB79A0288BE8 /* KeyboardSettingsView.swift in Sources */,
 				4C0C2E692F17AC2100213277 /* TransfersView.swift in Sources */,
 				4C0C2E402F012F3E00213277 /* UserListRowView.swift in Sources */,
 				4C0C2DF32EF482D800213277 /* SocketClient.swift in Sources */,
