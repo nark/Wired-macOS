@@ -1394,6 +1394,7 @@
 "Other servers can then register here, in these categories, if one of your accounts lets them." = "D'autres serveurs peuvent alors s'inscrire ici, dans ces catégories, si l'un de tes comptes le leur permet.";
 
 /* Chat about a post, a thread or a file */
+"action.download" = "Télécharger";
 "action.chat" = "Discuter";
 "Chat…" = "Discuter…";
 "Copy Link" = "Copier le lien";
@@ -1420,7 +1421,6 @@
 "Chat About This Post" = "Discuter de ce post";
 "Chat About This File" = "Discuter de ce fichier";
 "Chat About This Folder" = "Discuter de ce dossier";
-"Public chat · %@" = "Chat public · %@";
 "Public Chat" = "Chat public";
 "New private chat with…" = "Nouvelle discussion privée avec…";
 "Private message to…" = "Message privé à…";

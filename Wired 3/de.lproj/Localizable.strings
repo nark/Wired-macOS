@@ -1383,6 +1383,7 @@
 "Other servers can then register here, in these categories, if one of your accounts lets them." = "Andere Server können sich dann hier in diesen Kategorien eintragen, wenn eines deiner Konten es ihnen erlaubt.";
 
 /* Chat about a post, a thread or a file */
+"action.download" = "Laden";
 "action.chat" = "Chatten";
 "Chat…" = "Chatten…";
 "Copy Link" = "Link kopieren";
@@ -1409,7 +1410,6 @@
 "Chat About This Post" = "Diesen Beitrag besprechen";
 "Chat About This File" = "Diese Datei besprechen";
 "Chat About This Folder" = "Diesen Ordner besprechen";
-"Public chat · %@" = "Öffentlicher Chat · %@";
 "Public Chat" = "Öffentlicher Chat";
 "New private chat with…" = "Neuer privater Chat mit…";
 "Private message to…" = "Private Nachricht an…";

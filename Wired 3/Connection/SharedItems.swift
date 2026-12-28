@@ -163,6 +163,20 @@ extension String {
         return pieces.contains { if case .shared = $0 { return true } else { return false } } ? pieces : nil
     }
 
+    /// The message as a list or a notification shows it: what it shares by its title, not its address.
+    var withSharedItemsByTitle: String {
+        guard let pieces = sharedPieces else { return self }
+        return pieces.map { piece in
+            switch piece {
+            case .text(let text): return text
+            case let .shared(title, link):
+                if let title, !title.isEmpty { return title }
+                if case .file(let path) = link.target { return (path as NSString).lastPathComponent }
+                return String(localized: "Thread")
+            }
+        }.joined(separator: " ")
+    }
+
     /// The start of a post, in plain words, for a card.
     func sharedExcerpt(limit: Int = 180) -> String {
         var text = replacingOccurrences(of: #"\[([^\]]+)\]\(attachment://[^)]*\)"#, with: "$1", options: .regularExpression)

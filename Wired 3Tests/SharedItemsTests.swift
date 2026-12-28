@@ -27,4 +27,10 @@ final class SharedItemsTests: XCTestCase {
         XCTAssertEqual(text.sharedExcerpt(), "Careful with C3: schema see notes")
         XCTAssertEqual(String(repeating: "a", count: 300).sharedExcerpt(limit: 10), "aaaaaaaaaa…")
     }
+
+    func testListsAndNotificationsTellItByItsTitle() {
+        XCTAssertEqual("Look\nMac SE — \(thread)".withSharedItemsByTitle, "Look Mac SE")
+        XCTAssertEqual("wired3:///Archives/a.pdf".withSharedItemsByTitle, "a.pdf")
+        XCTAssertEqual("Nothing shared".withSharedItemsByTitle, "Nothing shared")
+    }
 }

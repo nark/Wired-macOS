@@ -1946,8 +1946,8 @@ final class ConnectionController {
                         .messageReceived,
                         runtime: runtime,
                         subtitle: sender,
-                        body: body,
-                        chatText: "Private message from \(sender): \(body)"
+                        body: body.withSharedItemsByTitle,
+                        chatText: "Private message from \(sender): \(body.withSharedItemsByTitle)"
                     )
                 }
             }
@@ -2727,17 +2727,19 @@ final class ConnectionController {
 
         let target = NotificationTarget(connectionID: runtime.id, chatID: chat.id, messageID: event.id)
         let nick = event.user.nick
+        // What it shares is told by its title.
+        let shown = event.text.withSharedItemsByTitle
         var events: [ToldEvent] = []
         if event.mentionedNick != nil, isAway {
             events.append(ToldEvent(tag: .mentioned, title: String(format: String(localized: "%@ mentioned you"), nick),
-                                    subtitle: "\(chat.name) · \(runtimeDisplayName(runtime))", body: event.text,
-                                    chatText: chat.id == 1 ? nil : String(format: String(localized: "%1$@ mentioned you in “%2$@”: %3$@"), nick, chat.name, event.text),
+                                    subtitle: "\(chat.name) · \(runtimeDisplayName(runtime))", body: shown,
+                                    chatText: chat.id == 1 ? nil : String(format: String(localized: "%1$@ mentioned you in “%2$@”: %3$@"), nick, chat.name, shown),
                                     target: target, showsInFront: true))
         }
         if ChatHighlightRule.stored().first(matching: event.text) != nil {
-            events.append(ToldEvent(tag: .highlightedChatReceived, subtitle: nick, body: event.text, target: target))
+            events.append(ToldEvent(tag: .highlightedChatReceived, subtitle: nick, body: shown, target: target))
         }
-        events.append(ToldEvent(tag: .chatReceived, subtitle: nick, body: event.text, chatText: chatText, target: target))
+        events.append(ToldEvent(tag: .chatReceived, subtitle: nick, body: shown, chatText: chatText, target: target))
         triggerEvents(events, runtime: runtime)
     }
 

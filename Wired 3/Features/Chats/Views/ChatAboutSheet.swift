@@ -93,8 +93,7 @@ struct ChatAboutSheet: View {
     @ViewBuilder
     private var destinations: some View {
         Picker("Where", selection: $choice) {
-            Text(String(format: String(localized: "Public chat · %@"), runtime.chat(withID: 1)?.name ?? String(localized: "Public Chat")))
-                .tag(Choice.publicChat)
+            Text("Public Chat").tag(Choice.publicChat)
             ForEach(privateChats) { chat in
                 Text(privateChatLabel(chat)).tag(Choice.privateChat(chat.id))
             }

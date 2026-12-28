@@ -76,7 +76,7 @@ extension ChatEvent {
     }
 
     var searchPreviewText: String {
-        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedText = text.withSharedItemsByTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedText.isEmpty {
             // An action reads "Marc is downloading": without the nick it has no subject.
             return type == .me ? "\(user.nick) \(trimmedText)" : trimmedText

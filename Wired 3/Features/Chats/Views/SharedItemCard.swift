@@ -102,8 +102,8 @@ struct SharedItemCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Text(isPost
-                     ? String(format: String(localized: "Post by %@ · %@"), author, date.formatted(date: .abbreviated, time: .shortened))
-                     : String(format: String(localized: "Thread by %@ · %@"), author, date.formatted(date: .abbreviated, time: .shortened)))
+                     ? String(format: String(localized: "Post by %@ · %@"), author, date.formatted(date: .numeric, time: .shortened))
+                     : String(format: String(localized: "Thread by %@ · %@"), author, date.formatted(date: .numeric, time: .shortened)))
                     .font(.headline)
                     .lineLimit(2)
                 if let excerpt, !excerpt.isEmpty {
@@ -160,7 +160,7 @@ struct SharedItemCard: View {
                         .buttonStyle(.link)
                     Spacer()
                     if !isFolder {
-                        Button("Download") { download() }
+                        Button(String(localized: "action.download", defaultValue: "Download")) { download() }
                             .controlSize(.small)
                             .buttonStyle(.borderedProminent)
                     }

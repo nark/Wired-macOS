@@ -377,7 +377,7 @@ extension MessageConversation {
                 participantNick: participantNick,
                 matches: true,
                 matchingMessages: messages,
-                previewText: messages.last?.text
+                previewText: messages.last?.text.withSharedItemsByTitle
             )
         } else {
             let matchingMessages = messages.filter { $0.matchesSearch(query) }
@@ -389,7 +389,7 @@ extension MessageConversation {
                 participantNick: participantNick,
                 matches: matchesMetadata(query) || !matchingMessages.isEmpty,
                 matchingMessages: matchingMessages,
-                previewText: matchingMessages.last?.text ?? messages.last?.text
+                previewText: (matchingMessages.last?.text ?? messages.last?.text)?.withSharedItemsByTitle
             )
         }
 
