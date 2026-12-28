@@ -1389,6 +1389,12 @@ struct MainView: View {
 
                 if hasConfiguration {
                     Divider()
+                    if connectionController.canEditTemporaryConnection(id) {
+                        Button("Edit") {
+                            connectionController.presentEditTemporaryConnection(id)
+                        }
+                        .disabled(isConnectionActive(id))
+                    }
                     Button("Add to Favorites") {
                         bookmarkConnection(id)
                     }

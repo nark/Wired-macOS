@@ -320,7 +320,7 @@ struct NewConnectionFormView: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle("New Connection")
+            .navigationTitle(draft.editedConnectionID == nil ? "New Connection" : "Edit Connection")
         }
         .onAppear {
             hostname = draft.hostname
@@ -335,7 +335,9 @@ struct NewConnectionFormView: View {
             login: login.trimmingCharacters(in: .whitespacesAndNewlines),
             password: password
         )
-        guard let id = connectionController.connectTemporary(normalized, requestSelection: false) else { return }
+        let connected = draft.editedConnectionID.map { connectionController.reconnectTemporary($0, with: normalized) }
+            ?? connectionController.connectTemporary(normalized, requestSelection: false)
+        guard let id = connected else { return }
         connectionController.presentedNewConnection = nil
 #if os(macOS)
         connectionController.presentedNewConnectionWindowNumber = nil

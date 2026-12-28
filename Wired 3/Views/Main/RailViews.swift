@@ -299,6 +299,8 @@ struct ServerStandbyView: View {
     let banner: Data?
     let state: State
     var connect: (() -> Void)?
+    /// A connection that is not a favorite can be corrected here, after a refused password.
+    var edit: (() -> Void)?
 
     private var initials: String {
         let words = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
@@ -366,11 +368,17 @@ struct ServerStandbyView: View {
             .padding(.top, 14)
 
             if state != .connecting, let connect {
-                Button(state == .disconnected ? "Connect" : "Connect Now", action: connect)
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
-                    .padding(.top, 16)
+                HStack(spacing: 10) {
+                    if state == .disconnected, let edit {
+                        Button("Edit", action: edit)
+                            .controlSize(.large)
+                    }
+                    Button(state == .disconnected ? "Connect" : "Connect Now", action: connect)
+                        .controlSize(.large)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding(.top, 16)
             }
         }
         .padding(24)

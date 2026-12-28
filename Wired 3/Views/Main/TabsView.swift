@@ -127,7 +127,8 @@ struct TabsView: View {
                             state: runtime.isAutoReconnectScheduled
                                 ? .waitingToReconnect(at: runtime.autoReconnectNextAttemptAt, attempt: runtime.autoReconnectAttempt)
                                 : .disconnected,
-                            connect: connect
+                            connect: connect,
+                            edit: editConnection
                         )
 #else
                         Image(systemName: "cable.connector.slash")
@@ -191,7 +192,8 @@ struct TabsView: View {
 #if os(macOS)
                 ServerStandbyView(
                     name: connectionName, address: bookmark?.hostname,
-                    banner: BannerCache.banner(for: connectionID), state: .disconnected, connect: connect
+                    banner: BannerCache.banner(for: connectionID), state: .disconnected, connect: connect,
+                    edit: editConnection
                 )
 #else
                 Image(systemName: "cable.connector.slash")
@@ -322,6 +324,12 @@ struct TabsView: View {
         }
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
 #endif
+    }
+
+    /// Only for a connection that is not a favorite: a favorite is edited from the rail.
+    private var editConnection: (() -> Void)? {
+        guard bookmark == nil, connectionController.canEditTemporaryConnection(connectionID) else { return nil }
+        return { connectionController.presentEditTemporaryConnection(connectionID) }
     }
 
     private func connect() {

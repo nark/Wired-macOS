@@ -247,6 +247,8 @@ struct NewConnectionDraft: Identifiable, Equatable {
     var hostname: String = ""
     var login: String = ""
     var password: String = ""
+    /// Set when the form corrects a connection that is not a favorite: it keeps its place in the rail.
+    var editedConnectionID: UUID?
 }
 
 struct TemporaryConnection: Identifiable, Hashable {
@@ -756,6 +758,39 @@ final class ConnectionController {
         if requestSelection {
             requestedSelectionID = id
         }
+        return id
+    }
+
+    /// A connection that is not a favorite, opened again in the form to correct it (a mistyped
+    /// password, for one). Only while it is not connected.
+    @MainActor
+    func presentEditTemporaryConnection(_ id: UUID) {
+        guard let configuration = configuration(for: id), runtime(for: id)?.status ?? .disconnected == .disconnected else { return }
+        presentNewConnection(prefill: NewConnectionDraft(
+            hostname: configuration.hostname,
+            login: configuration.login,
+            password: configuration.password ?? "",
+            editedConnectionID: id
+        ))
+    }
+
+    func canEditTemporaryConnection(_ id: UUID) -> Bool {
+        temporaryConnections.contains { $0.id == id } && configuration(for: id) != nil
+    }
+
+    /// Connects again with what the form corrected, in the same place.
+    func reconnectTemporary(_ id: UUID, with draft: NewConnectionDraft) -> UUID? {
+        let hostname = draft.hostname.trimmingCharacters(in: .whitespacesAndNewlines)
+        let login = draft.login.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !hostname.isEmpty, !login.isEmpty,
+              let index = temporaryConnections.firstIndex(where: { $0.id == id }) else { return nil }
+        let isBusy = withStateLock { tasks[id] != nil }
+        guard !isBusy else { return nil }
+
+        temporaryConnections[index].name = hostname
+        temporaryConnections[index].hostname = hostname
+        temporaryConnections[index].login = login
+        connect(ConnectionConfiguration(id: id, name: hostname, hostname: hostname, login: login, password: draft.password))
         return id
     }
 
