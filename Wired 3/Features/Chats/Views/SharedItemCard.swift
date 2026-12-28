@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import AppKit
 import WiredSwift
 
 struct SharedItemCard: View {
@@ -208,9 +209,9 @@ struct SharedItemCard: View {
         switch transfers.queueDownload(file, with: runtime.id, overwriteExistingFile: false) {
         case .started, .resumed:
             break
-        case .needsOverwrite:
+        case .needsOverwrite(let destination):
             // Already downloaded: shown where it is rather than replaced without asking.
-            runtime.show(link)
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: destination)])
         case .failed:
             runtime.lastError = WiredError(withTitle: "Download Error", message: "Unable to download \(file.name).")
         }
