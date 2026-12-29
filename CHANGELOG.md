@@ -2,6 +2,59 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.31+58] — 2026-12-29
+
+### Bug Fixes
+- A changed shortcut works at once, before any menu is opened ([`fd3b28c`](https://github.com/nark/Wired-macOS/commit/fd3b28cb2e2fbbce920e846570d752ef09e88b31))
+
+- A changed shortcut reaches the menu bar at once ([`831f988`](https://github.com/nark/Wired-macOS/commit/831f9889a1ef5938fc85d5b021af69e97f7f22db))
+
+- The card of a thread never opened waits for its posts ([`c1a5ef4`](https://github.com/nark/Wired-macOS/commit/c1a5ef45601b60542e1c6dab48b828256003f594))
+
+- A new private chat gets its card once the invited have answered ([`cc08a50`](https://github.com/nark/Wired-macOS/commit/cc08a506e267c98a23153bdf37b4e7c597cb69e9))
+
+- A shared file shows its card to an account that may list but not get information ([`7a2f720`](https://github.com/nark/Wired-macOS/commit/7a2f7204495c1c54fd155e80f2e5b1b11580c30f))
+
+- A file already downloaded from a card is shown in the Finder ([`5e6ddfc`](https://github.com/nark/Wired-macOS/commit/5e6ddfcce6353f5cc91190510686c9e6ab49e6a8))
+
+- The content keeps its margin from the rail when no server is chosen ([`2882cb0`](https://github.com/nark/Wired-macOS/commit/2882cb0c50e8473652e5c8456107f9f97ac53cb7))
+
+- A post no longer slides down and loses its last line when clicked ([`2809ae4`](https://github.com/nark/Wired-macOS/commit/2809ae4019bdaa0f6fa141923fb27c0b622b97df))
+
+- The first row of the list no longer hides under the header of the groups ([`8a74785`](https://github.com/nark/Wired-macOS/commit/8a74785fc895f8cad0bce3895c9bcc3e055d3719))
+
+
+### Documentation
+- Notes of 3.0 beta 31 ([`68f5a81`](https://github.com/nark/Wired-macOS/commit/68f5a810a2f1c4069d3ea55ec8e03af1bcc187c7))
+
+
+### Features
+- The list of actions without Ctrl+Alt on Windows; the users list works in the chats ([`ce6f615`](https://github.com/nark/Wired-macOS/commit/ce6f615c388ecb45581e988f0210022c9d1fd1d5))
+
+- The favorites submenus come from the list of actions, « favori » in French ([`b59fce8`](https://github.com/nark/Wired-macOS/commit/b59fce86ad2543208bfc80747410083f0f1410cc))
+
+- Settings › Keyboard, every shortcut to change ([`d20720c`](https://github.com/nark/Wired-macOS/commit/d20720c65197b4b38b85d252b174b02ddd5db7ae))
+
+- Menus by feature, from the shared catalogue of actions ([`65107e7`](https://github.com/nark/Wired-macOS/commit/65107e7f5125621df634c083f521deff6fe752fc))
+
+- Edit > Copy Link, ⌥⌘C, as on the iPad ([`f28dded`](https://github.com/nark/Wired-macOS/commit/f28ddedf1b5eb644c1f810c6268fa87de672a2ba))
+
+- Chat from the toolbar, the Edit menu (⇧⌘D) and by dropping on a chat ([`82187af`](https://github.com/nark/Wired-macOS/commit/82187af871b01fac34d505d1444529d100ad541c))
+
+- Chat can go to any public chat the user is in ([`eaebb65`](https://github.com/nark/Wired-macOS/commit/eaebb654bc5bb34627d60826db2e5d4155dec836))
+
+- A thread link clicked in a message opens the thread ([`de0ceb2`](https://github.com/nark/Wired-macOS/commit/de0ceb23ddf269f6d8d0da3947ef371bcb800f53))
+
+- Shared things go by their title in lists and notifications; the card's own words ([`e5e26dd`](https://github.com/nark/Wired-macOS/commit/e5e26dd84a8a5f9e5e846496ec15d401dbe12c28))
+
+- Chat, to talk about a post, a thread, a file or a folder ([`330c5b6`](https://github.com/nark/Wired-macOS/commit/330c5b68b3b564682ef7c859ec38b1ecd17cd3dd))
+
+- A connection that is not a favorite can be edited ([`afaeab8`](https://github.com/nark/Wired-macOS/commit/afaeab89dee6924c1d8f8fbeb62d1b7ac46c1bd7))
+
+
+### Testing
+- The shortcut tests keep their preferences in memory ([`28cc6a5`](https://github.com/nark/Wired-macOS/commit/28cc6a50826b33ef4259f2148cfceee6a43a1516))
+
 ## [3.0-beta.30+57] — 2026-12-28
 
 ### Bug Fixes
