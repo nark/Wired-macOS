@@ -208,8 +208,11 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         if let connectionID = line.connectionID, let liveID = line.liveMessageID,
            let chat = controller.runtime(for: connectionID)?.chat(withID: line.chatID),
            let index = chat.messages.lastIndex(where: { $0.id == liveID }) {
-            let lower = max(index - count, 0), upper = min(index + count, chat.messages.count - 1)
-            return chat.messages[lower...upper].map { event in
+            let lower = max(index - count * 3, 0), upper = min(index + count * 3, chat.messages.count - 1)
+            let said = chat.messages[lower...upper].filter { $0.type == .say || $0.type == .me }
+            guard let found = said.firstIndex(where: { $0.id == liveID }) else { return [line] }
+            let shown = said[max(found - count, said.startIndex)...min(found + count, said.endIndex - 1)]
+            return shown.map { event in
                 QuickSearchResult.ChatLine(connectionID: connectionID, chatID: chat.id, chatName: chat.name, liveMessageID: event.id,
                                            nick: event.user.nick, text: event.text.withSharedItemsByTitle, date: event.date)
             }
@@ -223,7 +226,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             },
             sortBy: [SortDescriptor(\StoredChatMessage.date)]
         )
-        let around = (try? context.fetch(descriptor)) ?? []
+        let around = ((try? context.fetch(descriptor)) ?? []).filter { $0.type == 0 || $0.type == 1 }
         guard let index = around.firstIndex(where: { $0.eventID == line.storedID }) else { return [line] }
         let lower = max(index - count, 0), upper = min(index + count, around.count - 1)
         return around[lower...upper].map { stored in

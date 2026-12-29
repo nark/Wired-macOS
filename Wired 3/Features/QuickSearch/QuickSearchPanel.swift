@@ -58,6 +58,20 @@ final class QuickSearchPanelController: NSObject, NSWindowDelegate {
         model.wasShown()
         panel.makeKeyAndOrderFront(nil)
         startKeyMonitor()
+        // SwiftUI's focus is not always given to a panel shown again: the field takes it here.
+        DispatchQueue.main.async { [weak panel] in
+            guard let panel, let field = Self.searchField(in: panel.contentView) else { return }
+            if panel.firstResponder !== field.currentEditor() { panel.makeFirstResponder(field) }
+        }
+    }
+
+    private static func searchField(in view: NSView?) -> NSTextField? {
+        guard let view else { return nil }
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for subview in view.subviews {
+            if let field = searchField(in: subview) { return field }
+        }
+        return nil
     }
 
     func hide() {
@@ -65,13 +79,17 @@ final class QuickSearchPanelController: NSObject, NSWindowDelegate {
         panel?.orderOut(nil)
     }
 
+    static let cornerRadius: CGFloat = 18
+
     private func makePanel(model: QuickSearchPanelModel) -> QuickSearchNSPanel {
         let panel = QuickSearchNSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 820, height: 480),
-            styleMask: [.titled, .resizable, .fullSizeContentView, .nonactivatingPanel],
+            contentRect: NSRect(x: 0, y: 0, width: 780, height: 460),
+            styleMask: [.borderless, .resizable, .nonactivatingPanel],
             backing: .buffered, defer: true)
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        // Glass, as Spotlight: the window draws nothing, the effect view blurs what is behind.
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.isMovableByWindowBackground = true
         panel.isFloatingPanel = true
         panel.level = .floating
@@ -80,17 +98,43 @@ final class QuickSearchPanelController: NSObject, NSWindowDelegate {
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.title = String(localized: "Search Everywhere")
         panel.setAccessibilityLabel(panel.title)
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            panel.standardWindowButton(button)?.isHidden = true
-        }
-        panel.contentView = NSHostingView(rootView: QuickSearchView(model: model))
-        panel.minSize = NSSize(width: 640, height: 300)
+
+        // With Reduce Transparency on, the effect view is a plain background by itself.
+        let glass = NSVisualEffectView()
+        glass.material = .popover
+        glass.blendingMode = .behindWindow
+        glass.state = .active
+        glass.maskImage = Self.roundedMask(radius: Self.cornerRadius)
+        let content = NSHostingView(rootView: QuickSearchView(model: model))
+        content.translatesAutoresizingMaskIntoConstraints = false
+        glass.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+            content.topAnchor.constraint(equalTo: glass.topAnchor),
+            content.bottomAnchor.constraint(equalTo: glass.bottomAnchor)
+        ])
+        panel.contentView = glass
+        panel.minSize = NSSize(width: 600, height: 280)
         panel.delegate = self
         if !panel.setFrameUsingName(Self.frameName) {
             placeInUpperThird(panel)
         }
         panel.setFrameAutosaveName(Self.frameName)
         return panel
+    }
+
+    /// A rounded rectangle that stretches with the panel, its corners kept.
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let edge = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 
     private func placeInUpperThird(_ panel: NSPanel) {

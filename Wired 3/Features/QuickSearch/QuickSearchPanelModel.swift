@@ -47,6 +47,8 @@ final class QuickSearchPanelModel {
 
     func wasShown() {
         recents = recentStore.all
+        engine.onlySection = nil
+        selectedID = nil
         shownToken += 1
         selectedRecent = nil
         engine.refresh()

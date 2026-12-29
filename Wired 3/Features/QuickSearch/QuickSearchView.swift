@@ -2,8 +2,8 @@
 //  QuickSearchView.swift
 //  Wired 3
 //
-//  The panel of Search Everywhere: the field, the sections with their counts, the results, and a
-//  preview of the one chosen.
+//  The panel of Search Everywhere: one big field, the sections as a line of words, plain rows,
+//  and a sober preview of the one chosen. The panel's glass shows through everything.
 //
 
 import AppKit
@@ -21,44 +21,47 @@ struct QuickSearchView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             if model.isShowingRecents {
+                hairline
                 recents
             } else if !engine.query.isSearchable {
+                hairline
                 hint(String(localized: "quicksearch.type_more", defaultValue: "Type at least two letters."))
             } else {
+                sections
+                hairline
                 HStack(spacing: 0) {
-                    sidebar
-                        .frame(width: 168)
-                    Divider()
                     resultsList
-                        .frame(minWidth: 280, maxWidth: .infinity)
-                    Divider()
-                    QuickSearchPreview(result: model.selectedResult, query: query, chatContext: model.chatContext,
-                                       open: { model.open($0) }, openSecondary: { model.open($0, secondary: true) })
-                        .frame(width: 260)
+                        .frame(minWidth: 300, maxWidth: .infinity)
+                    if let result = model.selectedResult {
+                        Rectangle().fill(.primary.opacity(0.08)).frame(width: 1)
+                        QuickSearchPreview(result: result, query: query, chatContext: model.chatContext)
+                            .frame(width: 250)
+                    }
                 }
             }
-            Divider()
             footer
         }
-        .frame(minWidth: 640, minHeight: 300)
-        .background(.regularMaterial)
+        .frame(minWidth: 600, minHeight: 280)
         .onChange(of: model.shownToken, initial: true) { _, _ in fieldFocused = true }
+    }
+
+    private var hairline: some View {
+        Rectangle().fill(.primary.opacity(0.08)).frame(height: 1)
     }
 
     // MARK: - Field
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 22, weight: .regular))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             TextField(String(localized: "quicksearch.placeholder", defaultValue: "Search chats, messages, boards, files, people…"),
                       text: Binding(get: { engine.text }, set: { engine.text = $0 }))
                 .textFieldStyle(.plain)
-                .font(.system(size: 22))
+                .font(.system(size: 24, weight: .light))
                 .focused($fieldFocused)
                 .accessibilityLabel(String(localized: "Search Everywhere"))
             if engine.results.isWaitingForAny {
@@ -68,70 +71,74 @@ struct QuickSearchView: View {
             }
             serverFilter
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
     }
 
     @ViewBuilder
     private var serverFilter: some View {
         if engine.servers.count > 1 {
-            Picker(selection: Binding(get: { engine.onlyServer }, set: { engine.onlyServer = $0; model.selectedID = nil })) {
-                Text("quicksearch.all_servers", comment: "Search Everywhere: the server filter").tag(UUID?.none)
+            Menu {
+                Button(String(localized: "quicksearch.all_servers", defaultValue: "All Servers")) { pickServer(nil) }
                 Divider()
                 ForEach(engine.servers) { server in
-                    Text(server.name).tag(UUID?.some(server.id))
+                    Button(server.name) { pickServer(server.id) }
                 }
             } label: {
-                EmptyView()
+                Text(engine.servers.first { $0.id == engine.onlyServer }?.name
+                     ?? String(localized: "quicksearch.all_servers", defaultValue: "All Servers"))
             }
-            .pickerStyle(.menu)
+            .menuStyle(.borderlessButton)
             .fixedSize()
+            .foregroundStyle(.secondary)
             .accessibilityLabel(String(localized: "quicksearch.server_filter", defaultValue: "Server"))
         }
     }
 
-    // MARK: - Sections
-
-    private var sidebar: some View {
-        List {
-            sidebarRow(nil, title: String(localized: "quicksearch.all_sections", defaultValue: "All"), image: "square.grid.2x2",
-                       count: QuickSearchSection.allCases.reduce(0) { $0 + engine.results.results(in: $1, server: engine.onlyServer).count },
-                       waiting: engine.results.isWaitingForAny, key: "0")
-            ForEach(QuickSearchSection.allCases) { section in
-                sidebarRow(section, title: section.title, image: section.systemImage,
-                           count: engine.results.results(in: section, server: engine.onlyServer).count,
-                           waiting: engine.results.isWaiting(section), key: "\(section.rawValue + 1)")
-            }
-        }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
+    private func pickServer(_ id: UUID?) {
+        engine.onlyServer = id
+        model.selectedID = nil
     }
 
-    private func sidebarRow(_ section: QuickSearchSection?, title: String, image: String, count: Int, waiting: Bool, key: String) -> some View {
+    // MARK: - Sections, as a line of words
+
+    private var sections: some View {
+        HStack(spacing: 14) {
+            sectionWord(nil, title: String(localized: "quicksearch.all_sections", defaultValue: "All"),
+                        count: QuickSearchSection.allCases.reduce(0) { $0 + engine.results.results(in: $1, server: engine.onlyServer).count },
+                        waiting: false, key: 0)
+            ForEach(QuickSearchSection.allCases) { section in
+                sectionWord(section, title: section.title,
+                            count: engine.results.results(in: section, server: engine.onlyServer).count,
+                            waiting: engine.results.isWaiting(section), key: section.rawValue + 1)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
+    }
+
+    private func sectionWord(_ section: QuickSearchSection?, title: String, count: Int, waiting: Bool, key: Int) -> some View {
         let isOn = engine.onlySection == section
         return Button {
             engine.onlySection = section
             model.selectedID = nil
         } label: {
-            HStack(spacing: 6) {
-                Label(title, systemImage: image)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
+            HStack(spacing: 3) {
+                Text(title)
+                    .fontWeight(isOn ? .semibold : .regular)
                 if waiting {
                     ProgressView().controlSize(.mini)
-                } else if count > 0 {
-                    Text("\(count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                } else if section != nil, count > 0 {
+                    Text("\(count)").foregroundStyle(.tertiary).monospacedDigit()
                 }
             }
-            .padding(.vertical, 3)
-            .padding(.horizontal, 6)
+            .foregroundStyle(isOn ? Color.accentColor : count == 0 && section != nil && !waiting ? Color.secondary.opacity(0.6) : .secondary)
             .contentShape(Rectangle())
-            .background(isOn ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
-        .opacity(count == 0 && !waiting && section != nil ? 0.55 : 1)
         .help("⌘\(key)")
         .accessibilityLabel("\(title), \(count)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -144,27 +151,27 @@ struct QuickSearchView: View {
         let selected = model.selectedRow?.id
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(layout.groups, id: \.section) { group in
-                        Section {
-                            ForEach(group.rows) { row in
-                                rowView(row, isSelected: row.id == selected)
-                                    .id(row.id)
-                            }
-                        } header: {
-                            sectionHeader(group.section)
+                        if engine.onlySection == nil {
+                            Text(group.section.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.top, 10)
+                                .padding(.bottom, 3)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ForEach(group.rows) { row in
+                            rowView(row, isSelected: row.id == selected)
+                                .id(row.id)
                         }
                     }
-                    ForEach(emptySections, id: \.self) { section in
-                        Text(String(format: String(localized: "quicksearch.nothing_in", defaultValue: "Nothing in %@"), section.title))
-                            .font(.callout)
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 2)
-                    }
                 }
-                .padding(8)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if layout.groups.isEmpty && !engine.results.isWaitingForAny {
                     hint(String(localized: "quicksearch.no_results", defaultValue: "No results"))
@@ -172,34 +179,9 @@ struct QuickSearchView: View {
             }
             .onChange(of: selected) { _, id in
                 guard let id else { return }
-                withAnimation(.easeOut(duration: 0.1)) { proxy.scrollTo(id) }
+                proxy.scrollTo(id)
             }
         }
-    }
-
-    /// The sections searched that found nothing: said, rather than left out without a word.
-    private var emptySections: [QuickSearchSection] {
-        let sections = engine.onlySection.map { [$0] } ?? QuickSearchSection.allCases
-        return sections.filter { section in
-            engine.results.results(in: section, server: engine.onlyServer).isEmpty && !engine.results.isWaiting(section)
-                && (!section.isAskedOfServers || engine.servers.contains { $0.remoteSections.contains(section) })
-        }
-    }
-
-    private func sectionHeader(_ section: QuickSearchSection) -> some View {
-        HStack(spacing: 6) {
-            Text(section.title)
-            if engine.results.isWaiting(section) {
-                ProgressView().controlSize(.mini)
-            }
-            Spacer()
-        }
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(.bar)
-        .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -215,17 +197,14 @@ struct QuickSearchView: View {
                 engine.onlySection = section
                 model.selectedID = nil
             } label: {
-                HStack {
-                    Text(String(format: String(localized: "quicksearch.show_all", defaultValue: "Show all %d"), count))
-                    Spacer()
-                    Text("⌘\(section.rawValue + 1)").foregroundStyle(.tertiary)
-                }
-                .font(.callout)
-                .foregroundStyle(Color.accentColor)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(isSelected ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
+                Text(String(format: String(localized: "quicksearch.show_all", defaultValue: "Show all %d"), count))
+                    .font(.callout)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+                    .background(isSelected ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
@@ -234,7 +213,7 @@ struct QuickSearchView: View {
     // MARK: - Recent searches
 
     private var recents: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             if model.recents.isEmpty {
                 hint(String(localized: "quicksearch.empty",
                             defaultValue: "Search every connected server at once: chats, private messages, boards, files, people, favorites."))
@@ -245,18 +224,20 @@ struct QuickSearchView: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button(String(localized: "Clear")) { model.clearRecents() }
-                        .buttonStyle(.link)
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
                 ForEach(Array(model.recents.enumerated()), id: \.offset) { index, text in
                     Button { model.useRecent(text) } label: {
                         Label(text, systemImage: "clock.arrow.circlepath")
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(model.selectedRecent == index ? Color.accentColor.opacity(0.22) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 6))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(model.selectedRecent == index ? Color.accentColor.opacity(0.16) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -264,7 +245,7 @@ struct QuickSearchView: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
@@ -276,42 +257,38 @@ struct QuickSearchView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - Footer
+    // MARK: - Footer: what Return and ⌘Return do, clickable
 
+    @ViewBuilder
     private var footer: some View {
-        HStack(spacing: 14) {
-            keyHint("↑↓", String(localized: "quicksearch.key.choose", defaultValue: "Choose"))
-            keyHint("⇥", String(localized: "quicksearch.key.next_section", defaultValue: "Next Section"))
-            keyHint("⌘1–6", String(localized: "quicksearch.key.one_section", defaultValue: "One Section"))
-            Spacer()
-            if let result = model.selectedResult, !model.isShowingRecents {
+        if let result = model.selectedResult, !model.isShowingRecents, engine.query.isSearchable {
+            HStack(spacing: 16) {
+                Spacer()
                 if let secondary = QuickSearchActions.secondaryTitle(of: result.target) {
-                    keyHint("⌘↩", secondary)
+                    keyButton("⌘↩", secondary) { model.open(result, secondary: true) }
                 }
-                keyHint("↩", QuickSearchActions.primaryTitle(of: result.target))
+                keyButton("↩", QuickSearchActions.primaryTitle(of: result.target)) { model.open(result) }
             }
-            keyHint("esc", String(localized: "Close"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 7)
     }
 
-    private func keyHint(_ key: String, _ text: String) -> some View {
-        HStack(spacing: 4) {
-            Text(key)
-                .font(.caption.monospaced())
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
-            Text(text)
+    private func keyButton(_ key: String, _ text: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(text)
+                Text(key).foregroundStyle(.tertiary)
+            }
         }
-        .accessibilityElement(children: .combine)
+        .buttonStyle(.plain)
+        .accessibilityLabel(text)
     }
 }
 
-// MARK: - A result
+// MARK: - A result: a title, one short line
 
 struct QuickSearchResultRow: View {
     let result: QuickSearchResult
@@ -320,45 +297,47 @@ struct QuickSearchResultRow: View {
     let isSelected: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            QuickSearchIcon(target: result.target, size: 26)
+        HStack(spacing: 10) {
+            QuickSearchIcon(target: result.target, size: 22)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(QuickSearchMatcher.highlighted(result.title, query))
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    if let date = result.date {
-                        Text(date, format: .dateTime.day().month(.abbreviated).hour().minute())
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                if let excerpt = result.excerpt, !excerpt.isEmpty {
-                    Text(QuickSearchMatcher.highlighted(excerpt, query))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if !subtitle.isEmpty {
-                    Text(QuickSearchMatcher.highlighted(subtitle, query))
+                Text(QuickSearchMatcher.highlighted(primary, query))
+                    .lineLimit(1)
+                if !secondary.isEmpty {
+                    Text(secondary)
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 12)
         .padding(.vertical, 5)
-        .background(isSelected ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .background(isSelected ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
         .accessibilityHint(QuickSearchActions.primaryTitle(of: result.target))
     }
 
-    private var subtitle: String {
-        guard showsServer, result.section != .servers, !result.serverName.isEmpty else { return result.subtitle }
-        let parts = result.subtitle == result.serverName ? [result.subtitle] : [result.subtitle, result.serverName]
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    /// What was found: the line said for a chat or a message, the title otherwise.
+    private var primary: String {
+        switch result.target {
+        case .chatLine, .conversation(_, _, .some, _, _): return result.excerpt ?? result.title
+        default: return result.title
+        }
+    }
+
+    /// Who and where, short; the server when there are several; the date.
+    private var secondary: String {
+        var parts: [String]
+        switch result.target {
+        case .chatLine, .conversation(_, _, .some, _, _): parts = [result.title, result.subtitle]
+        default: parts = [result.subtitle]
+        }
+        if showsServer, result.section != .servers, !parts.contains(result.serverName) { parts.append(result.serverName) }
+        if let date = result.date { parts.append(date.formatted(.dateTime.day().month(.abbreviated).hour().minute())) }
+        var seen = Set<String>()
+        return parts.filter { !$0.isEmpty && seen.insert($0).inserted }.joined(separator: " · ")
     }
 }
 
@@ -381,7 +360,7 @@ struct QuickSearchIcon: View {
             case .server(_, let isConnected, _, _):
                 symbol(isConnected ? "server.rack" : "star")
             case .chat(_, _, let isPrivate, _, _):
-                symbol(isPrivate ? "lock.circle" : "bubble.left.and.bubble.right")
+                symbol(isPrivate ? "lock" : "bubble.left.and.bubble.right")
             case .chatLine:
                 symbol("text.bubble")
             case .conversation:
@@ -396,7 +375,7 @@ struct QuickSearchIcon: View {
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name)
-            .font(.system(size: size * 0.6))
-            .foregroundStyle(Color.accentColor)
+            .font(.system(size: size * 0.62))
+            .foregroundStyle(.secondary)
     }
 }
