@@ -46,7 +46,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
     }
 
     func localResults(for query: QuickSearchQuery) -> [QuickSearchResult] {
-        servers(query) + people(query) + chats(query) + messages(query)
+        servers(query) + people(query) + chats(query) + messages(query) + keptMessages(query)
     }
 
     // MARK: - Servers
@@ -237,6 +237,56 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
     }
 
     // MARK: - Messages
+
+    /// The private messages this Mac keeps for the favorites that are not connected now: those of a
+    /// connected server are searched in its open conversations.
+    private func keptMessages(_ query: QuickSearchQuery) -> [QuickSearchResult] {
+        guard let context = container?.mainContext, let longest = query.tokens.max(by: { $0.count < $1.count }) else { return [] }
+        let connectedKeys = Set(connected.compactMap(\.historyKey))
+        var favorites: [String: Bookmark] = [:]
+        for bookmark in bookmarks() {
+            let key = "\(bookmark.hostname.lowercased())|\(bookmark.login.lowercased())"
+            if !connectedKeys.contains(key), favorites[key] == nil { favorites[key] = bookmark }
+        }
+        guard !favorites.isEmpty else { return [] }
+
+        var results: [QuickSearchResult] = []
+        let conversations = (try? context.fetch(FetchDescriptor<StoredPrivateConversation>())) ?? []
+        for conversation in conversations {
+            guard let bookmark = favorites[conversation.connectionKey],
+                  let score = QuickSearchMatcher.score(title: conversation.title, others: [conversation.participantNick ?? ""], query)
+            else { continue }
+            let last = conversation.messages.max { $0.date < $1.date }
+            results.append(QuickSearchResult(
+                section: .messages, serverID: bookmark.id, serverName: bookmark.name, title: conversation.title,
+                subtitle: bookmark.name, excerpt: last.map { QuickSearchMatcher.excerpt(of: $0.text.withSharedItemsByTitle, query) },
+                date: last?.date, score: score + 100,
+                target: .conversation(connectionID: bookmark.id, conversationID: conversation.conversationID, messageID: nil,
+                                      nick: conversation.participantNick ?? conversation.title, text: ""),
+                key: conversation.conversationID.uuidString))
+        }
+
+        var descriptor = FetchDescriptor<StoredPrivateMessage>(
+            predicate: #Predicate<StoredPrivateMessage> { stored in
+                stored.text.localizedStandardContains(longest) || stored.senderNick.localizedStandardContains(longest)
+            },
+            sortBy: [SortDescriptor(\StoredPrivateMessage.date, order: .reverse)]
+        )
+        descriptor.fetchLimit = Self.historyLimit
+        for message in (try? context.fetch(descriptor)) ?? [] {
+            guard let conversation = message.conversation, let bookmark = favorites[conversation.connectionKey] else { continue }
+            let text = message.text.withSharedItemsByTitle
+            guard let score = QuickSearchMatcher.score(title: text, others: [message.senderNick], query) else { continue }
+            results.append(QuickSearchResult(
+                section: .messages, serverID: bookmark.id, serverName: bookmark.name, title: message.senderNick,
+                subtitle: conversation.title, excerpt: QuickSearchMatcher.excerpt(of: text, query),
+                date: message.date, score: score,
+                target: .conversation(connectionID: bookmark.id, conversationID: conversation.conversationID,
+                                      messageID: message.eventID, nick: message.senderNick, text: text),
+                key: message.eventID.uuidString))
+        }
+        return results
+    }
 
     private func messages(_ query: QuickSearchQuery) -> [QuickSearchResult] {
         var results: [QuickSearchResult] = []

@@ -7,8 +7,10 @@
 //
 
 import Foundation
+import SwiftData
 import SwiftUI
 import Testing
+import WiredSwift
 @testable import Wired_Client
 
 @MainActor
@@ -278,5 +280,53 @@ struct QuickSearchTests {
         #expect(recents.all.count == QuickSearchRecents.limit)
         #expect(recents.all.first == "QUERY 5")
         #expect(recents.all.filter { $0.lowercased() == "query 5" }.count == 1)
+    }
+
+    // MARK: - Private messages of favorites not connected
+
+    private func keptStore() throws -> (ModelContainer, Bookmark) {
+        let schema = Schema([Bookmark.self, StoredChatMessage.self, StoredPrivateConversation.self, StoredPrivateMessage.self])
+        let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        let bookmark = Bookmark(name: "Le jardin", hostname: "jardin.example", login: "Nark")
+        context.insert(bookmark)
+        let conversation = StoredPrivateConversation(
+            conversationID: UUID(), connectionKey: "jardin.example|nark", title: "Mirabelle", participantNick: "Mirabelle",
+            participantUserID: 4, participantLogin: "mirabelle", unreadMessagesCount: 0, lastUpdatedAt: Date())
+        context.insert(conversation)
+        context.insert(StoredPrivateMessage(eventID: UUID(), senderNick: "Mirabelle", senderUserID: 4, senderIcon: nil,
+                                            text: "Les tomates sont mûres", date: Date(), isFromCurrentUser: false,
+                                            attachmentDescriptorsData: nil, conversation: conversation))
+        // Kept for a server that is no longer a favorite: nowhere to open it.
+        let stray = StoredPrivateConversation(
+            conversationID: UUID(), connectionKey: "ailleurs.example|nark", title: "Basile", participantNick: "Basile",
+            participantUserID: 5, participantLogin: nil, unreadMessagesCount: 0, lastUpdatedAt: Date())
+        context.insert(stray)
+        context.insert(StoredPrivateMessage(eventID: UUID(), senderNick: "Basile", senderUserID: 5, senderIcon: nil,
+                                            text: "Des tomates aussi", date: Date(), isFromCurrentUser: false,
+                                            attachmentDescriptorsData: nil, conversation: stray))
+        try context.save()
+        return (container, bookmark)
+    }
+
+    @Test func messagesKeptForAFavoriteNotConnectedAreFound() throws {
+        let (container, bookmark) = try keptStore()
+        let provider = QuickSearchLiveProvider(controller: ConnectionController(socketClient: SocketClient()), container: container)
+        let found = provider.localResults(for: QuickSearchQuery("tomates")).filter { $0.section == .messages }
+        #expect(found.count == 1)
+        let result = try #require(found.first)
+        #expect(result.serverID == bookmark.id)
+        #expect(result.serverName == "Le jardin")
+        guard case .conversation(let connectionID, _, let messageID, let nick, _) = result.target else {
+            Issue.record("not a conversation")
+            return
+        }
+        #expect(connectionID == bookmark.id)
+        #expect(messageID != nil)
+        #expect(nick == "Mirabelle")
+
+        // The person's name finds the conversation itself.
+        let byName = provider.localResults(for: QuickSearchQuery("mirabelle")).filter { $0.section == .messages }
+        #expect(byName.contains { if case .conversation(_, _, nil, _, _) = $0.target { return true } else { return false } })
     }
 }

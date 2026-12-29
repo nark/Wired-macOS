@@ -60,12 +60,23 @@ struct QuickSearchActions {
         case .chatLine(let line):
             openLine(line)
         case .conversation(let connectionID, let conversationID, let messageID, _, _):
-            guard let runtime = connectedRuntime(connectionID),
-                  let conversation = runtime.messageConversations.first(where: { $0.id == conversationID }) else { return }
-            runtime.selectedMessageConversationID = conversation.id
-            runtime.selectedTab = .messages
-            conversation.messageToShow = messageID
-            controller.open(NotificationTarget(connectionID: connectionID))
+            if let runtime = connectedRuntime(connectionID) {
+                showConversation(conversationID, message: messageID, in: runtime)
+                controller.open(NotificationTarget(connectionID: connectionID))
+            } else {
+                // A favorite not connected: connected first, as a notification does; its kept
+                // conversations come back with it.
+                controller.open(NotificationTarget(connectionID: connectionID))
+                Task { @MainActor [controller] in
+                    for _ in 0..<100 {
+                        try? await Task.sleep(for: .milliseconds(200))
+                        guard let runtime = controller.runtime(for: connectionID) else { continue }
+                        if runtime.status == .connected, runtime.joined {
+                            return showConversation(conversationID, message: messageID, in: runtime)
+                        }
+                    }
+                }
+            }
         case .boardPost(let connectionID, let boardPath, let threadUUID, let postUUID, _, _):
             controller.open(NotificationTarget(connectionID: connectionID, boardPath: boardPath, threadUUID: threadUUID, postUUID: postUUID))
         case .file(let connectionID, let item):
@@ -73,6 +84,13 @@ struct QuickSearchActions {
             runtime.show(WiredLink(.file(path: item.path)))
             controller.open(NotificationTarget(connectionID: connectionID))
         }
+    }
+
+    private func showConversation(_ id: UUID, message: UUID?, in runtime: ConnectionRuntime) {
+        guard let conversation = runtime.messageConversations.first(where: { $0.id == id }) else { return }
+        runtime.selectedMessageConversationID = conversation.id
+        runtime.selectedTab = .messages
+        conversation.messageToShow = message
     }
 
     private func openLine(_ line: QuickSearchResult.ChatLine) {
