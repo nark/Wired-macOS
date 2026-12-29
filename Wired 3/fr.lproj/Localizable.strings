@@ -163,9 +163,9 @@
 "Get Infos" = "Afficher les infos";
 "Send Private Message" = "Envoyer un message privé";
 "Invite to Private Chat" = "Inviter dans une discussion privée";
-"Kick" = "Éjecter";
+"Kick" = "Exclure";
 "Ban" = "Bannir";
-"Kick User" = "Éjecter l'utilisateur";
+"Kick User" = "Exclure l'utilisateur";
 "Ban User" = "Bannir l'utilisateur";
 "Chat here…" = "Discutez ici…";
 "Add a message or press Return to send…" = "Ajouter un message ou appuyer sur Retour pour envoyer…";
@@ -200,11 +200,11 @@
 "Type message here…" = "Saisissez votre message ici…";
 
 /* ── Smart Board Editor ── */
-"New Smart Board" = "Nouvelle discussion intelligente";
-"Edit Smart Board" = "Modifier la discussion intelligente";
+"New Smart Board" = "Nouveau forum intelligent";
+"Edit Smart Board" = "Modifier le forum intelligent";
 "Name:" = "Nom :";
-"Thread Filters" = "Filtres de sujets";
-"Board:" = "Discussion :";
+"Thread Filters" = "Filtres de fils";
+"Board:" = "Forum :";
 "All Boards" = "Toutes";
 "Subject:" = "Sujet :";
 "Reply:" = "Réponse :";
@@ -237,14 +237,14 @@
 "Unable to download \"%@\":\n%@" = "Impossible de télécharger \"%@\" :\n%@";
 
 /* ── Sort / Boards ── */
-"Sort threads" = "Trier les threads";
+"Sort threads" = "Trier les fils";
 "Ascending" = "Tri ascendant";
 "Descending" = "Tri descendant";
 "Sort by Unread" = "Trier par non-lus";
 "Sort by Subject" = "Trier par sujet";
 "Sort by Nickname" = "Trier par pseudo";
 "Sort by Replies" = "Trier par réponses";
-"Sort by Thread Date" = "Trier par date du sujet";
+"Sort by Thread Date" = "Trier par date du fil";
 "Sort by Last Reply Date" = "Trier par date de la dernière réponse";
 
 /* ── User actions (kick/ban sheet) ── */
@@ -474,10 +474,10 @@
 "Mark as unread" = "Marquer comme non lu";
 "Loading boards…" = "Chargement des forums…";
 "No Boards" = "Aucun forum";
-"No Smart Boards" = "Aucun Smart Board";
+"No Smart Boards" = "Aucun forum intelligent";
 "SMART BOARDS" = "SMART BOARDS";
 "BOARDS" = "FORUMS";
-"Delete Smart Board" = "Supprimer le Smart Board";
+"Delete Smart Board" = "Supprimer le forum intelligent";
 "Rename Board" = "Renommer le forum";
 "Edit Permissions" = "Modifier les permissions";
 "Move Board" = "Déplacer le forum";
@@ -499,7 +499,7 @@
 "Delete Thread" = "Supprimer le fil";
 "Reveal in Board" = "Afficher dans le forum";
 "Delete board?" = "Supprimer le forum ?";
-"Delete smart board?" = "Supprimer le Smart Board ?";
+"Delete smart board?" = "Supprimer le forum intelligent ?";
 "Delete thread?" = "Supprimer le fil ?";
 "Threads" = "Fils";
 "Posts" = "Messages";
@@ -554,7 +554,7 @@
 "wired.account.user.get_users" = "Obtenir les utilisateurs";
 "wired.account.user.get_info" = "Obtenir les infos utilisateur";
 "wired.account.user.disconnect_users" = "Déconnecter les utilisateurs";
-"wired.account.user.kick_users" = "Expulser les utilisateurs";
+"wired.account.user.kick_users" = "Exclure des utilisateurs";
 "wired.account.user.ban_users" = "Bannir les utilisateurs";
 "wired.account.user.cannot_be_disconnected" = "Ne peut pas être déconnecté";
 "wired.account.user.list_offline_users" = "Lister les utilisateurs hors ligne";
@@ -611,7 +611,7 @@
 "Error" = "Erreur";
 
 /* ── Chat privileges ── */
-"wired.account.chat.kick_users" = "Expulser des utilisateurs";
+"wired.account.chat.kick_users" = "Exclure des utilisateurs";
 "wired.account.chat.set_topic" = "Définir le sujet";
 "wired.account.chat.create_chats" = "Créer des chats";
 "wired.account.chat.create_public_chats" = "Créer des chats publics";
@@ -773,7 +773,7 @@
 "%@ was banned" = "%@ a été banni";
 "You were disconnected" = "Vous avez été déconnecté";
 "%@ was disconnected" = "%@ a été déconnecté";
-"Kicked" = "Expulsé";
+"Kicked" = "Exclu";
 "Banned" = "Banni";
 "This person has left: no message can be left for them." = "Cette personne est partie : impossible de lui laisser un message.";
 "Reconnecting…" = "Reconnexion…";
@@ -959,7 +959,7 @@
 "Removes this person from the chat. They stay connected and may join it again." = "Retire cette personne de la discussion. Elle reste connectée et peut y revenir.";
 "Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans." = "Déconnecte cette personne et refuse son adresse jusqu'à la fin du bannissement. Tu peux le lever dans Administration › Bannissements.";
 "Disconnect…" = "Déconnecter…";
-"Kick from Public Chat…" = "Éjecter de la discussion publique…";
+"Kick from Public Chat…" = "Exclure du chat public…";
 "Ban…" = "Bannir…";
 "1 Hour" = "1 heure";
 "1 Day" = "1 jour";
@@ -1140,18 +1140,18 @@
 "permission.user.cannot_be_disconnected.help" = "Personne ne peut déconnecter, exclure ou bannir ce compte : à garder aux administrateurs.";
 "permission.user.get_users" = "Suivre l'activité de tous";
 "permission.user.get_users.help" = "Ouvre le moniteur : qui est connecté, d'où, et ce qu'il fait.";
-"permission.chat.kick_users" = "Exclure du salon public";
-"permission.chat.kick_users.help" = "Fait quitter le salon public à quelqu'un, qui reste connecté.";
+"permission.chat.kick_users" = "Exclure du chat public";
+"permission.chat.kick_users.help" = "Fait quitter le chat public à quelqu'un, qui reste connecté.";
 "permission.chat.set_topic" = "Changer le sujet";
-"permission.chat.set_topic.help" = "Change le sujet affiché en haut d'un salon.";
-"permission.chat.create_chats" = "Ouvrir des salons privés";
-"permission.chat.create_chats.help" = "Invite des personnes dans un salon que seules elles voient.";
-"permission.chat.create_public_chats" = "Créer des salons publics";
-"permission.chat.create_public_chats.help" = "Ajoute un salon que tout le monde peut rejoindre.";
-"permission.chat.delete_public_chats" = "Supprimer des salons publics";
-"permission.chat.delete_public_chats.help" = "Supprime un salon public et ce qui s'y est dit.";
-"permission.chat.add_reactions" = "Réagir dans les salons";
-"permission.chat.add_reactions.help" = "Ajoute un emoji sous un message d'un salon.";
+"permission.chat.set_topic.help" = "Change le sujet affiché en haut d'une discussion.";
+"permission.chat.create_chats" = "Ouvrir des discussions privées";
+"permission.chat.create_chats.help" = "Invite des personnes dans une discussion que seules elles voient.";
+"permission.chat.create_public_chats" = "Créer des chats publics";
+"permission.chat.create_public_chats.help" = "Ajoute un chat public que tout le monde peut rejoindre.";
+"permission.chat.delete_public_chats" = "Supprimer des chats publics";
+"permission.chat.delete_public_chats.help" = "Supprime un chat public et ce qui s'y est dit.";
+"permission.chat.add_reactions" = "Réagir dans les discussions";
+"permission.chat.add_reactions.help" = "Ajoute un emoji sous un message d'une discussion.";
 "permission.message.send_messages" = "Envoyer des messages privés";
 "permission.message.send_messages.help" = "Écrit à une personne à la fois.";
 "permission.message.send_offline_messages" = "Laisser des messages aux absents";
@@ -1400,7 +1400,7 @@
 "Copy Link" = "Copier le lien";
 "Talk about this post in a chat or a private message" = "Discuter de ce post dans un chat ou par message privé";
 "Post by %@ · %@" = "Post de %@ · %@";
-"Thread by %@ · %@" = "Thread de %@ · %@";
+"Thread by %@ · %@" = "Fil de %@ · %@";
 "1 reply" = "1 réponse";
 "%d replies" = "%d réponses";
 "Show in Files" = "Afficher dans Fichiers";
@@ -1409,15 +1409,15 @@
 "You are not allowed to read this board." = "Vous n'avez pas le droit de lire ce forum.";
 "This file no longer exists" = "Ce fichier n'existe plus";
 "This post no longer exists" = "Ce post n'existe plus";
-"Thread" = "Thread";
-"Open Thread" = "Ouvrir le thread";
+"Thread" = "Fil";
+"Open Thread" = "Ouvrir le fil";
 "Open Post" = "Ouvrir le post";
 "%d items" = "%d éléments";
 "The file is not sent: each person sees it according to their rights." = "Le fichier n'est pas envoyé : chacun le verra selon ses droits.";
 "The post is not copied: each person sees it according to their rights." = "Le post n'est pas copié : chacun le verra selon ses droits.";
 "Where" = "Où";
 "Your message (optional)" = "Votre message (facultatif)";
-"Chat About This Thread" = "Discuter de ce thread";
+"Chat About This Thread" = "Discuter de ce fil";
 "Chat About This Post" = "Discuter de ce post";
 "Chat About This File" = "Discuter de ce fichier";
 "Chat About This Folder" = "Discuter de ce dossier";
