@@ -280,6 +280,8 @@ final class MessageConversation: Identifiable {
     private var account: String?
     var messages: [MessageEvent] = []
     var unreadMessagesCount: Int = 0
+    /// Asked for by Search Everywhere: the conversation brings it into view.
+    var messageToShow: UUID?
     @ObservationIgnored private var searchCache: SearchCacheEntry?
 
     var lastMessageDate: Date? {
@@ -1829,6 +1831,9 @@ final class ConnectionRuntime: Identifiable {
         guard let data else { return [] }
         return (try? JSONDecoder().decode([ChatAttachmentDescriptor].self, from: data)) ?? []
     }
+
+    /// "host|login": where this Mac keeps the history of this server's chats.
+    var historyKey: String? { persistenceKey() }
 
     private func persistenceKey() -> String? {
         if let configuration = connectionController.configuration(for: id) {

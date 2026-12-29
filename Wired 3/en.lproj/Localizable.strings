@@ -1441,3 +1441,31 @@
 "Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "Replace leaves %@ without a shortcut: shown in orange, to set again or reset.";
 "%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ is kept by macOS or by text editing: it cannot be given to an action.";
 "%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ alone would be typed as text: add ⌘, ⌃ or ⌥.";
+
+/* Search Everywhere */
+"Search Everywhere" = "Search Everywhere";
+"quicksearch.section.servers" = "Servers";
+"quicksearch.favorite" = "Favorite";
+"quicksearch.action.show" = "Show";
+"quicksearch.action.show_in_chat" = "Show in the Chat";
+"quicksearch.action.show_message" = "Show the Message";
+"quicksearch.action.private_chat" = "Private Chat";
+"quicksearch.action.download" = "Download";
+"quicksearch.type_more" = "Type at least two letters.";
+"quicksearch.placeholder" = "Search chats, messages, boards, files, people…";
+"quicksearch.all_servers" = "All Servers";
+"quicksearch.server_filter" = "Server";
+"quicksearch.all_sections" = "All";
+"quicksearch.nothing_in" = "Nothing in %@";
+"quicksearch.no_results" = "No results";
+"quicksearch.show_all" = "Show all %d";
+"quicksearch.empty" = "Search every connected server at once: chats, private messages, boards, files, people, favorites.";
+"quicksearch.recent" = "Recent Searches";
+"quicksearch.key.choose" = "Choose";
+"quicksearch.key.next_section" = "Next Section";
+"quicksearch.key.one_section" = "One Section";
+"Topic" = "Topic";
+"Private Chat" = "Private Chat";
+"Search Everywhere from any application" = "Search Everywhere from any application";
+"Search Everywhere has no shortcut: give it one below." = "Search Everywhere has no shortcut: give it one below.";
+"%@ opens the search even when Wired Client is not in front." = "%@ opens the search even when Wired Client is not in front.";

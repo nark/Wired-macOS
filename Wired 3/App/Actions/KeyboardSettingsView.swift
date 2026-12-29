@@ -36,6 +36,7 @@ struct KeyboardSettingsView: View {
     @State private var conflict: Conflict?
     @State private var refusal: Refusal?
     @State private var confirmsResetAll = false
+    @AppStorage(QuickSearchHotKey.defaultsKey) private var searchFromAnywhere = false
 
     private var sections: [(menu: ActionCatalog.Menu, actions: [ActionCatalog.Action])] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
@@ -63,6 +64,15 @@ struct KeyboardSettingsView: View {
                     .foregroundStyle(.secondary)
                 TextField("Search by name or by key", text: $searchText)
                     .textFieldStyle(.roundedBorder)
+            }
+
+            Section {
+                Toggle(isOn: $searchFromAnywhere) {
+                    Text("Search Everywhere from any application")
+                    Text(systemWideNote)
+                }
+                .accessibilityIdentifier("search-everywhere-system-wide")
+                .onChange(of: searchFromAnywhere) { _, _ in QuickSearchHotKey.shared.refresh() }
             }
 
             ForEach(sections, id: \.menu.id) { section in
@@ -97,6 +107,14 @@ struct KeyboardSettingsView: View {
             Text("Every action gets its shortcut of origin back.")
         }
         .onDisappear { stopRecording() }
+    }
+
+    private var systemWideNote: String {
+        guard let shortcut = store.shortcut(for: QuickSearchHotKey.actionID) else {
+            return NSLocalizedString("Search Everywhere has no shortcut: give it one below.", comment: "Settings › Keyboard")
+        }
+        return String(format: NSLocalizedString("%@ opens the search even when Wired Client is not in front.", comment: "Settings › Keyboard"),
+                      shortcut.display)
     }
 
     @ViewBuilder

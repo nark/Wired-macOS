@@ -819,6 +819,7 @@ struct Wired3App: App {
 #if os(macOS)
         WindowGroup(appDisplayName, id: "main") {
             AppRootView(defaultTrackerSeeder: defaultTrackerSeeder, appTerminationDelegate: appTerminationDelegate)
+                .modifier(QuickSearchHookup(controller: controller, transfers: transfers))
                 .environment(controller)
                 .environment(trackerBrowser)
                 .environment(errorLogStore)

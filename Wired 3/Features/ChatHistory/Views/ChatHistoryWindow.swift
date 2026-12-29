@@ -11,6 +11,9 @@ struct ChatHistoryWindow: View {
     @State private var selectedConnectionKey: String?
     @State private var selectedDayKey: String?
     @State private var searchText = ""
+    /// The line Search Everywhere asked for.
+    @State private var shownEventID: UUID?
+    private let navigation = ChatHistoryNavigation.shared
 
     var body: some View {
         NavigationSplitView {
@@ -38,7 +41,8 @@ struct ChatHistoryWindow: View {
                 ChatHistoryMessagesView(
                     connectionKey: selectedConnectionKey,
                     dayKey: selectedDayKey,
-                    searchText: searchText
+                    searchText: searchText,
+                    shownEventID: shownEventID
                 )
             } else {
                 ContentUnavailableView(
@@ -53,6 +57,18 @@ struct ChatHistoryWindow: View {
         .wiredSearchFieldFocus()
         .onChange(of: selectedConnectionKey) { _, _ in
             selectedDayKey = nil
+        }
+        .onChange(of: navigation.request, initial: true) { _, request in
+            guard let request else { return }
+            navigation.request = nil
+            searchText = ""
+            selectedConnectionKey = request.connectionKey
+            Task { @MainActor in
+                // After the change of connection, which forgets the day.
+                await Task.yield()
+                selectedDayKey = request.dayKey
+                shownEventID = request.eventID
+            }
         }
     }
 }

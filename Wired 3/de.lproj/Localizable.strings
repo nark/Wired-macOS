@@ -1437,3 +1437,32 @@
 "Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "„Ersetzen“ lässt %@ ohne Kürzel: orange angezeigt, neu zu setzen oder zurückzusetzen.";
 "%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ ist macOS oder der Textbearbeitung vorbehalten: es kann keiner Aktion gegeben werden.";
 "%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ allein würde als Text getippt: ⌘, ⌃ oder ⌥ hinzufügen.";
+
+/* Search Everywhere */
+"Search Everywhere" = "Überall suchen";
+"quicksearch.section.servers" = "Server";
+"quicksearch.favorite" = "Favorit";
+"quicksearch.action.show" = "Zeigen";
+"quicksearch.action.show_in_chat" = "Im Chat zeigen";
+"quicksearch.action.show_message" = "Nachricht zeigen";
+"quicksearch.action.private_chat" = "Privater Chat";
+"quicksearch.action.download" = "Laden";
+"quicksearch.type_more" = "Gib mindestens zwei Buchstaben ein.";
+"quicksearch.placeholder" = "Chats, Nachrichten, Boards, Dateien, Personen durchsuchen…";
+"quicksearch.all_servers" = "Alle Server";
+"quicksearch.server_filter" = "Server";
+"quicksearch.all_sections" = "Alle";
+"quicksearch.nothing_in" = "Nichts in %@";
+"quicksearch.no_results" = "Keine Ergebnisse";
+"quicksearch.show_all" = "Alle %d zeigen";
+"quicksearch.empty" = "Durchsucht alle verbundenen Server auf einmal: Chats, private Nachrichten, Boards, Dateien, Personen, Favoriten.";
+"quicksearch.recent" = "Letzte Suchen";
+"quicksearch.key.choose" = "Wählen";
+"quicksearch.key.next_section" = "Nächster Bereich";
+"quicksearch.key.one_section" = "Ein Bereich";
+"Topic" = "Thema";
+"Private Chat" = "Privater Chat";
+"Search Everywhere from any application" = "Überall suchen aus jedem Programm";
+"Search Everywhere has no shortcut: give it one below." = "„Überall suchen“ hat keinen Kurzbefehl: Gib ihm unten einen.";
+"%@ opens the search even when Wired Client is not in front." = "%@ öffnet die Suche, auch wenn Wired Client nicht im Vordergrund ist.";
+"Private Message" = "Private Nachricht";

@@ -27,7 +27,7 @@ struct MacMenuActions {
         "connection.connect", "connection.disconnect",
         "connection.server_info", "connection.change_password", "connection.add_bookmark",
         "connection.next_server", "connection.previous_server", "connection.close_window",
-        "edit.copy_link", "edit.chat_about", "edit.find",
+        "edit.copy_link", "edit.chat_about", "edit.find", "edit.search_everywhere",
         "view.section.chats", "view.section.messages", "view.section.boards", "view.section.files",
         "view.section.administration", "view.section.info", "view.toggle_sections", "view.toggle_users",
         "view.transfers", "view.chat_history", "view.errors", "view.full_screen",
@@ -181,6 +181,7 @@ struct MacMenuActions {
         case "edit.copy_link": controller.copyLinkOfSelection()
         case "edit.chat_about": controller.chatAboutSelection()
         case "edit.find": focusSearch?()
+        case "edit.search_everywhere": QuickSearchPanelController.shared.toggle()
         case "view.section.chats": runtime?.selectedTab = .chats
         case "view.section.messages": runtime?.selectedTab = .messages
         case "view.section.boards": runtime?.selectedTab = .boards
@@ -317,7 +318,10 @@ enum MenuBarWatcher {
     /// Follows what is being typed in, and names the File menu « Connexion », as on every client.
     static func start(controller: ConnectionController, catalog: ActionCatalog = .bundled) {
         guard observer == nil else { return }
-        ShortcutStore.shared.didChange = { applyShortcuts(of: .shared) }
+        ShortcutStore.shared.didChange = {
+            applyShortcuts(of: .shared)
+            QuickSearchHotKey.shared.refresh()
+        }
         // macOS adds its Enter Full Screen when the View menu opens.
         fullScreenObserver = NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated { hideSystemFullScreenItems() }

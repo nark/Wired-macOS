@@ -11,6 +11,8 @@ struct ChatHistoryMessagesView: View {
     let connectionKey: String
     let dayKey: String
     var searchText: String
+    /// Brought into view and set off: asked for by Search Everywhere.
+    var shownEventID: UUID?
 
     @AppStorage("TimestampInChat") private var timestampInChat: Bool = false
     @AppStorage("TimestampEveryMin") private var timestampEveryMin = 5
@@ -104,15 +106,27 @@ struct ChatHistoryMessagesView: View {
                             showAvatar: showAvatar,
                             isGroupedWithNext: isGroupedWithNext
                         )
+                        .listRowBackground(msg.eventID == shownEventID ? Color.yellow.opacity(0.18) : nil)
                     }
                 }
             }
             .listStyle(.plain)
+            .onChange(of: shownEventID, initial: true) { _, _ in bringShownIntoView(proxy) }
+            .onChange(of: allMessages.count) { _, _ in bringShownIntoView(proxy) }
         }
         .navigationTitle(formattedDayTitle)
         .onAppear { loadMessages() }
         .onChange(of: connectionKey) { _, _ in loadMessages() }
         .onChange(of: dayKey) { _, _ in loadMessages() }
+    }
+
+    private func bringShownIntoView(_ proxy: ScrollViewProxy) {
+        guard let shownEventID, let index = allMessages.firstIndex(where: { $0.eventID == shownEventID }) else { return }
+        displayedMessageCount = max(displayedMessageCount, allMessages.count - index + 20)
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(150))
+            proxy.scrollTo(shownEventID.uuidString, anchor: .center)
+        }
     }
 
     private var formattedDayTitle: String {

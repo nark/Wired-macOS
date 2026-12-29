@@ -1448,3 +1448,31 @@
 "Replace leaves %@ without a shortcut: shown in orange, to set again or reset." = "« Remplacer » laisse %@ sans raccourci : il apparaîtra en orange, à refaire ou à rétablir.";
 "%@ is kept by macOS or by text editing: it cannot be given to an action." = "%@ est réservé à macOS ou à l’édition de texte : il ne peut pas être donné à une action.";
 "%@ alone would be typed as text: add ⌘, ⌃ or ⌥." = "%@ seul s’écrirait dans le texte : ajoutez ⌘, ⌃ ou ⌥.";
+
+/* Search Everywhere */
+"Search Everywhere" = "Rechercher partout";
+"quicksearch.section.servers" = "Serveurs";
+"quicksearch.favorite" = "Favori";
+"quicksearch.action.show" = "Afficher";
+"quicksearch.action.show_in_chat" = "Afficher dans le chat";
+"quicksearch.action.show_message" = "Afficher le message";
+"quicksearch.action.private_chat" = "Discussion privée";
+"quicksearch.action.download" = "Télécharger";
+"quicksearch.type_more" = "Tapez au moins deux lettres.";
+"quicksearch.placeholder" = "Chercher dans les chats, messages, forums, fichiers, personnes…";
+"quicksearch.all_servers" = "Tous les serveurs";
+"quicksearch.server_filter" = "Serveur";
+"quicksearch.all_sections" = "Tout";
+"quicksearch.nothing_in" = "Rien dans %@";
+"quicksearch.no_results" = "Aucun résultat";
+"quicksearch.show_all" = "Tout afficher (%d)";
+"quicksearch.empty" = "Cherche sur tous les serveurs connectés à la fois : chats, messages privés, forums, fichiers, personnes, favoris.";
+"quicksearch.recent" = "Recherches récentes";
+"quicksearch.key.choose" = "Choisir";
+"quicksearch.key.next_section" = "Section suivante";
+"quicksearch.key.one_section" = "Une section";
+"Topic" = "Sujet";
+"Private Chat" = "Discussion privée";
+"Search Everywhere from any application" = "Rechercher partout depuis n’importe quelle application";
+"Search Everywhere has no shortcut: give it one below." = "« Rechercher partout » n’a pas de raccourci : donnez-lui en un plus bas.";
+"%@ opens the search even when Wired Client is not in front." = "%@ ouvre la recherche même quand Wired Client n’est pas au premier plan.";

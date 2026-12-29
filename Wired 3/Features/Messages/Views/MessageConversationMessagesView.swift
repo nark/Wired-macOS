@@ -191,6 +191,11 @@ struct MessageConversationMessagesView: View {
             .chatQuickLookSpaceMonitor(isEnabled: selectedImageSource != nil) {
                 openSelectedImageQuickLook()
             }
+            .onChange(of: conversation.messageToShow, initial: true) { _, id in
+                guard let id else { return }
+                conversation.messageToShow = nil
+                show(id, with: proxy)
+            }
 #endif
             .onChange(of: conversation.messages.last?.id) {
                 guard let lastMessage = conversation.messages.last else { return }
@@ -244,6 +249,20 @@ struct MessageConversationMessagesView: View {
             }
         }
     }
+
+#if os(macOS)
+    /// Brings a message into view, asked for by Search Everywhere.
+    private func show(_ id: UUID, with proxy: ScrollViewProxy) {
+        guard let index = conversation.messages.lastIndex(where: { $0.id == id }) else { return }
+        displayedMessageCount = max(displayedMessageCount, conversation.messages.count - index + 20)
+        Task { @MainActor in
+            // The list may only have just appeared, and goes to its end by itself.
+            try? await Task.sleep(for: .milliseconds(150))
+            end.letGo()
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("message-\(id.uuidString)", anchor: .center) }
+        }
+    }
+#endif
 
     /// Whoever reads back is left alone: the button is there to return.
     private func goToEnd(with proxy: ScrollViewProxy) {
