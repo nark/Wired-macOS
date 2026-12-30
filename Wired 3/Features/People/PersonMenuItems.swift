@@ -61,7 +61,9 @@ struct PersonMenuItems: View {
         if let runtime, let subject = target.subject(in: runtime) {
             if hasItemsBefore { Divider() }
             if target.isHidden(in: runtime) {
-                Button("Show “\(subject.name)” Again") { runtime.show(nick: subject.nick, origin: subject.origin, login: subject.login, userID: subject.userID) }
+                Button("Show “\(subject.name)” Again") {
+                    runtime.show(nick: subject.nick, origin: subject.origin, login: subject.login, userID: subject.userID)
+                }
             } else {
                 Button("Hide “\(subject.name)”") { runtime.hide(nick: subject.nick, origin: subject.origin, login: subject.login, userID: subject.userID) }
                     .disabled(!runtime.canHide(nick: subject.nick, origin: subject.origin))

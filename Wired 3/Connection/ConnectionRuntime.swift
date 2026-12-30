@@ -1009,7 +1009,8 @@ final class ConnectionRuntime: Identifiable {
         guard let key = persistedBoardReadIDsKey() else { return }
         if let key = persistenceKey() {
             mentionedThreads = Set(defaults.stringArray(forKey: "BoardMentions|\(key)") ?? [])
-            mentionAuthors = (defaults.dictionary(forKey: "BoardMentionAuthors|\(key)") as? [String: [String]] ?? [:]).filter { mentionedThreads.contains($0.key) }
+            let authors = defaults.dictionary(forKey: "BoardMentionAuthors|\(key)") as? [String: [String]] ?? [:]
+            mentionAuthors = authors.filter { mentionedThreads.contains($0.key) }
         }
         guard let data = defaults.data(forKey: key) else {
             boardReadIDs = []

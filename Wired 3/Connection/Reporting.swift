@@ -99,7 +99,9 @@ extension ConnectionRuntime {
         guard event.type == .say || event.type == .me, event.isFromCurrentUser != true else { return nil }
         let quote = ReportSubject.quote(event.text, attachments: event.attachments)
         // From the history, the number is that of another session.
-        guard event.isFromCurrentUser == nil else { return ReportSubject(nick: event.user.nick, chatID: event.chat.id, quote: quote) }
+        guard event.isFromCurrentUser == nil else {
+            return ReportSubject(nick: event.user.nick, chatID: event.chat.id, quote: quote)
+        }
         guard var subject = reportSubject(for: event.user) else { return nil }
         subject.chatID = event.chat.id
         subject.quote = quote
@@ -122,7 +124,8 @@ extension ConnectionRuntime {
     func reportSubject(for thread: BoardThread) -> ReportSubject? {
         guard !thread.isOwn else { return nil }
         let text = thread.body.map { ReportSubject.quote($0.text, attachments: $0.attachments) } ?? ""
-        return ReportSubject(nick: thread.nick, origin: thread.authorServer, threadUUID: thread.uuid, quote: [thread.subject, text].filter { !$0.isEmpty }.joined(separator: "\n"))
+        return ReportSubject(nick: thread.nick, origin: thread.authorServer, threadUUID: thread.uuid,
+                             quote: [thread.subject, text].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 
     func reportSubject(for post: BoardPost) -> ReportSubject? {
@@ -190,6 +193,7 @@ extension ConnectionRuntime {
     static func copiedText(about subject: ReportSubject, reason: ReportReason?, comment: String) -> String {
         let comment = comment.trimmingCharacters(in: .whitespacesAndNewlines)
         let quote = subject.quote.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { "> \($0)" }.joined(separator: "\n")
-        return [subject.name + (reason.map { " — \($0.title)" } ?? ""), subject.quote.isEmpty ? "" : quote, comment].filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return [subject.name + (reason.map { " — \($0.title)" } ?? ""),
+                subject.quote.isEmpty ? "" : quote, comment].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 }
