@@ -3143,12 +3143,13 @@ final class ConnectionRuntime: Identifiable {
             let m = P7Message(withName: "wired.board.get_thread", spec: spec)
             m.addParameter(field: "wired.board.thread", value: thread.uuid)
             do {
-                if let response = try await send(m), response.name == "wired.error" {
-                    throw WiredError(message: response)
+                // Not through `send`, which only keeps the text of an error.
+                if let response = try await connectionController.socketClient.send(m, on: id), response.name == "wired.error" {
+                    throw AsyncConnectionError.serverError(response)
                 }
             } catch {
                 if LinkedServerError(error) == .unreachable { thread.isUnreachable = true }
-                throw error
+                throw normalizedRequestError(error)
             }
         }
     }
