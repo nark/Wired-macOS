@@ -764,7 +764,7 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func setChatTyping(chatID: UInt32, isTyping: Bool) async {
-        guard chat(withID: chatID) != nil else {
+        guard let chat = chat(withID: chatID), chat.canWrite || !isTyping else {
             activeOutgoingTypingChatIDs.remove(chatID)
             return
         }
@@ -1566,7 +1566,7 @@ final class ConnectionRuntime: Identifiable {
     func candidates(for conversation: MessageConversation) -> [User] {
         guard conversation.kind == .direct, let nick = conversation.participantNick else { return [] }
         var seen: Set<UInt32> = [userID]
-        let namesakes = (chats + private_chats).flatMap(\.users).filter { $0.nick == nick && seen.insert($0.id).inserted }
+        let namesakes = peopleHere.filter { $0.nick == nick && seen.insert($0.id).inserted }
         guard let login = conversation.participantLogin else { return namesakes }
         return namesakes.filter { $0.login.isEmpty || $0.login.caseInsensitiveCompare(login) == .orderedSame }
     }
@@ -2026,6 +2026,7 @@ final class ConnectionRuntime: Identifiable {
             dayKey: Self.dayKeyFormatter.string(from: event.date),
             isFromCurrentUser: event.user.id == userID
         )
+        stored.senderOrigin = event.user.origin
         modelContext.insert(stored)
         do {
             try modelContext.save()
@@ -2074,6 +2075,7 @@ final class ConnectionRuntime: Identifiable {
                     idle: false
                 )
                 user.color = stored.senderColor
+                user.origin = stored.senderOrigin
                 let event = ChatEvent(
                     chat: chat,
                     user: user,
@@ -2105,7 +2107,7 @@ final class ConnectionRuntime: Identifiable {
             let results = try modelContext.fetch(descriptor)
             let matched = results.filter {
                 ($0.senderNick.localizedStandardContains(query) || $0.text.localizedStandardContains(query))
-                    && ($0.isFromCurrentUser || !hidesSomebody || !hiddenPeople.hides(nick: $0.senderNick))
+                    && ($0.isFromCurrentUser || !hidesSomebody || !hiddenPeople.hides(nick: $0.senderNick, origin: $0.senderOrigin))
             }
             return matched.prefix(limit).map { stored in
                 let user = User(
@@ -2115,6 +2117,7 @@ final class ConnectionRuntime: Identifiable {
                     idle: false
                 )
                 user.color = stored.senderColor
+                user.origin = stored.senderOrigin
                 let event = ChatEvent(
                     chat: chat,
                     user: user,
@@ -2132,9 +2135,7 @@ final class ConnectionRuntime: Identifiable {
     }
 
     private func onlineUser(withID userID: UInt32) -> User? {
-        (chats + private_chats)
-            .flatMap(\.users)
-            .first(where: { $0.id == userID })
+        peopleHere.first(where: { $0.id == userID })
     }
 
     func resolvedRecipientUserID(for conversation: MessageConversation) -> UInt32? {
@@ -2517,7 +2518,7 @@ final class ConnectionRuntime: Identifiable {
                     return nil
                 default: break
                 }
-                return try await self.send(message)
+                return try await sendToChat(message, message.uint32(forField: "wired.chat.id").flatMap { self.chat(withID: $0) })
             }
         } else {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2538,7 +2539,7 @@ final class ConnectionRuntime: Identifiable {
             if !attachmentIDs.isEmpty {
                 message.addParameter(field: "wired.attachment.ids", value: attachmentIDs)
             }
-            return try await self.send(message)
+            return try await sendToChat(message, chat(withID: chatID))
         }
 
         return nil
@@ -2901,7 +2902,7 @@ final class ConnectionRuntime: Identifiable {
 
         message.addParameter(field: "wired.chat.id", value: chatID)
 
-        _ = try await self.send(message)
+        try await sendToChat(message, chat(withID: chatID))
     }
 
     func leaveChat(_ chatID: UInt32) async throws {
@@ -3963,7 +3964,7 @@ extension ConnectionRuntime {
 
         let supportsCopies = serverSupports("wired.message.send_offline_copies")
         // An older server would show the encrypted text to a connected recipient.
-        let seemsConnected = (chats + private_chats).flatMap(\.users).contains { $0.nick == nick && $0.id != userID }
+        let seemsConnected = peopleHere.contains { $0.nick == nick && $0.id != userID }
         if !supportsCopies, seemsConnected {
             throw failure(NSLocalizedString("This person seems to be connected. Open a private message from the user list.", comment: ""))
         }

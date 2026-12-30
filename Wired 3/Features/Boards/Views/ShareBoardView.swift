@@ -2,17 +2,35 @@
 //  ShareBoardView.swift
 //  Wired 3
 //
-//  The linked servers whose users may read a board.
+//  The linked servers whose users may read a board, or are in a public chat.
 //
 
 import SwiftUI
 import WiredSwift
 
+enum SharedPlace: Identifiable {
+    case board(Board), chat(Chat)
+
+    @MainActor var id: String {
+        switch self {
+        case .board(let board): board.path
+        case .chat(let chat): "chat-\(chat.id)"
+        }
+    }
+
+    @MainActor var name: String {
+        switch self {
+        case .board(let board): board.name
+        case .chat(let chat): chat.name
+        }
+    }
+}
+
 struct ShareBoardView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ConnectionRuntime.self) private var runtime
 
-    let board: Board
+    let place: SharedPlace
 
     @State private var ticked: Set<String> = []
     /// nil until the server has said them.
@@ -26,14 +44,16 @@ struct ShareBoardView: View {
 
     private var servers: [LinkedServer] { runtime.linkedServers ?? [] }
 
+    private var board: Board? { if case .board(let board) = place { board } else { nil } }
+
     /// The sub-boards, at any depth.
-    private var boardsBelow: [Board] {
+    private func boards(below board: Board) -> [Board] {
         runtime.boardsByPath.values.filter { $0.path.hasPrefix(board.path + "/") }.sorted { $0.path < $1.path }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(String(format: String(localized: "Share “%@” with linked servers"), board.name)).font(.headline)
+            Text(String(format: String(localized: "Share “%@” with linked servers"), place.name)).font(.headline)
 
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(servers) { server in row(for: server) }
@@ -73,7 +93,7 @@ struct ShareBoardView: View {
     @ViewBuilder
     private func row(for server: LinkedServer) -> some View {
         // A private board is not shared with the one above it.
-        let above = isPrivate ? nil : server.boardSharing(board.path)
+        let above = isPrivate ? nil : board.flatMap { server.boardSharing($0.path) }
         Toggle(isOn: Binding(
             get: { ticked.contains(server.id) || above != nil },
             set: { isOn in if isOn { ticked.insert(server.id) } else { ticked.remove(server.id) } }
@@ -91,7 +111,35 @@ struct ShareBoardView: View {
         saved != nil && (ticked != saved || (isWritable != savedWritable && !ticked.isEmpty))
     }
 
-    private var explanation: String {
+    private var explanation: String { board == nil ? chatExplanation : boardExplanation }
+
+    private var chatExplanation: String {
+        let names = servers.count == 1 ? servers.first?.name : nil
+        switch (names, isWritable) {
+        case (let name?, true):
+            return String(format: String(localized: """
+                The users of %1$@ will be able to come into this chat and talk. %1$@ decides who, among its users, has access. \
+                Files stay here. You can stop sharing at any time.
+                """), name)
+        case (let name?, false):
+            return String(format: String(localized: """
+                The users of %1$@ will be able to read this chat. %1$@ decides who, among its users, has access. Files stay \
+                here. You can stop sharing at any time.
+                """), name)
+        case (nil, true):
+            return String(localized: """
+                The users of the servers you tick will be able to come into this chat and talk. Each server decides who, among \
+                its users, has access. Files stay here. You can stop sharing at any time.
+                """)
+        case (nil, false):
+            return String(localized: """
+                The users of the servers you tick will be able to read this chat. Each server decides who, among its users, \
+                has access. Files stay here. You can stop sharing at any time.
+                """)
+        }
+    }
+
+    private var boardExplanation: String {
         guard let only = servers.first, servers.count == 1 else {
             if isWritable {
                 return String(localized: """
@@ -131,15 +179,16 @@ struct ShareBoardView: View {
 
     private func load() async {
         do {
-            let shares = try await runtime.shares(ofBoard: board.path)
+            let shares = try await runtime.shares(of: place)
             ticked = shares.links
             saved = shares.links
             isWritable = shares.writable
             savedWritable = shares.writable
         } catch {
-            failure = String(localized: "The server did not say with whom this board is shared. Close this window and try again.")
+            failure = String(localized: "The server did not say with whom this is shared. Close this window and try again.")
         }
-        var readable = await runtime.areReadableByAll([board.path] + boardsBelow.map(\.path))
+        guard let board else { return }
+        var readable = await runtime.areReadableByAll([board.path] + boards(below: board).map(\.path))
         isPrivate = readable.removeValue(forKey: board.path) == false
         privateBoards = Self.leftOut(readable)
     }
@@ -150,11 +199,11 @@ struct ShareBoardView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await runtime.setShares(ofBoard: board.path, with: ticked, writable: isWritable)
+                try await runtime.setShares(of: place, with: ticked, writable: isWritable)
                 dismiss()
             } catch {
                 failure = LinkedServerError(error) == .linkNotFound ? String(localized: "This server is no longer linked.")
-                    : String(localized: "The board could not be shared. Try again.")
+                    : String(localized: "This could not be shared. Try again.")
             }
         }
     }

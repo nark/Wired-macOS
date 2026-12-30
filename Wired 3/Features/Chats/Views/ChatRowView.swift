@@ -44,6 +44,7 @@ struct ChatRowView: View {
             UnreadCountBadge(count: chat.totalUnreadCount)
         }
         .contentShape(Rectangle())
+        .opacity(chat.isAvailable ? 1 : 0.45)
 #if os(macOS)
         .background(isDropTargeted ? Color.accentColor.opacity(0.12) : Color.clear)
 #endif

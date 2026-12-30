@@ -103,7 +103,8 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         for runtime in connected {
             let serverName = name(of: runtime)
             var seen = Set<UInt32>()
-            let users = (runtime.chats + runtime.private_chats).flatMap(\.users)
+            // Those of linked servers cannot be written to.
+            let users = runtime.peopleHere
             for user in users where user.id != runtime.userID && !runtime.isHidden(user) && seen.insert(user.id).inserted {
                 let status = user.status ?? ""
                 guard let score = QuickSearchMatcher.score(title: user.nick, others: [status, user.login], query) else { continue }
@@ -132,9 +133,9 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             let historyKey = runtime.historyKey
             if let historyKey { connectedKeys[historyKey] = runtime }
             for chat in runtime.chats + runtime.private_chats {
-                if let score = QuickSearchMatcher.score(title: chat.name, others: [chat.topic?.topic ?? ""], query) {
+                if let score = QuickSearchMatcher.score(title: chat.fullName, others: [chat.topic?.topic ?? ""], query) {
                     results.append(QuickSearchResult(
-                        section: .chats, serverID: runtime.id, serverName: serverName, title: chat.name,
+                        section: .chats, serverID: runtime.id, serverName: serverName, title: chat.fullName,
                         subtitle: chat.topic?.topic ?? serverName, score: score + 100,
                         target: .chat(connectionID: runtime.id, chatID: chat.id, isPrivate: chat.isPrivate,
                                       topic: chat.topic?.topic, userCount: chat.users.count),
@@ -146,8 +147,8 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
                     liveLines.insert(Self.lineSignature(historyKey, chat.id, event.date, event.text))
                     guard !event.isHidden else { continue }
                     let line = QuickSearchResult.ChatLine(
-                        connectionID: runtime.id, historyKey: historyKey, chatID: chat.id, chatName: chat.name,
-                        liveMessageID: event.id, nick: event.user.nick, text: text, date: event.date)
+                        connectionID: runtime.id, historyKey: historyKey, chatID: chat.id, chatName: chat.fullName,
+                        liveMessageID: event.id, nick: event.user.name, text: text, date: event.date)
                     results.append(Self.lineResult(line, serverID: runtime.id, serverName: serverName, score: score, query: query))
                 }
             }
@@ -164,7 +165,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             let serverName = runtime.map(name(of:)) ?? bookmark?.name ?? Self.hostname(ofHistoryKey: stored.connectionKey)
             let line = QuickSearchResult.ChatLine(
                 connectionID: runtime?.id, historyKey: stored.connectionKey, chatID: stored.chatID, chatName: stored.chatName,
-                storedID: stored.eventID, dayKey: stored.dayKey, nick: stored.senderNick, text: text, date: stored.date)
+                storedID: stored.eventID, dayKey: stored.dayKey, nick: stored.senderName, text: text, date: stored.date)
             results.append(Self.lineResult(line, serverID: serverID, serverName: serverName, score: score, query: query))
         }
         return results
@@ -186,7 +187,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
     }
 
     private static func isHidden(_ stored: StoredChatMessage) -> Bool {
-        !stored.isFromCurrentUser && HiddenPeopleStore.shared.hides(nick: stored.senderNick, onConnection: stored.connectionKey)
+        !stored.isFromCurrentUser && HiddenPeopleStore.shared.hides(nick: stored.senderNick, origin: stored.senderOrigin, onConnection: stored.connectionKey)
     }
 
     private static func isHidden(_ conversation: StoredPrivateConversation) -> Bool {
@@ -225,8 +226,8 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             guard let found = said.firstIndex(where: { $0.id == liveID }) else { return [line] }
             let shown = said[max(found - count, said.startIndex)...min(found + count, said.endIndex - 1)]
             return shown.map { event in
-                QuickSearchResult.ChatLine(connectionID: connectionID, chatID: chat.id, chatName: chat.name, liveMessageID: event.id,
-                                           nick: event.user.nick, text: event.text.withSharedItemsByTitle, date: event.date)
+                QuickSearchResult.ChatLine(connectionID: connectionID, chatID: chat.id, chatName: chat.fullName, liveMessageID: event.id,
+                                           nick: event.user.name, text: event.text.withSharedItemsByTitle, date: event.date)
             }
         }
         guard let key = line.historyKey, let context = container?.mainContext else { return [line] }
@@ -243,7 +244,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         let lower = max(index - count, 0), upper = min(index + count, around.count - 1)
         return around[lower...upper].map { stored in
             QuickSearchResult.ChatLine(historyKey: key, chatID: chatID, chatName: stored.chatName, storedID: stored.eventID,
-                                       dayKey: stored.dayKey, nick: stored.senderNick, text: stored.text.withSharedItemsByTitle,
+                                       dayKey: stored.dayKey, nick: stored.senderName, text: stored.text.withSharedItemsByTitle,
                                        date: stored.date)
         }
     }

@@ -20,8 +20,7 @@ struct MessagesView: View {
     /// People one can write to now: everyone connected but oneself, once each.
     private var reachableUsers: [User] {
         var seen = Set<UInt32>()
-        return (runtime.chats + runtime.private_chats)
-            .flatMap(\.users)
+        return runtime.peopleHere
             .filter { $0.id != runtime.userID && !runtime.isHidden($0) && seen.insert($0.id).inserted }
             .sorted { $0.nick.localizedCaseInsensitiveCompare($1.nick) == .orderedAscending }
     }

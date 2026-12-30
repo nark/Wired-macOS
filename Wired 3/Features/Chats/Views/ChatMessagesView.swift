@@ -928,11 +928,11 @@ private struct ChatIncomingLiveSlotView: View {
     }
 
     private var nicknameText: String {
-        user?.nick ?? " "
+        user?.name ?? " "
     }
 
     private var typingStatusText: String {
-        "\(user?.nick ?? "User") is typing..."
+        "\(user?.name ?? "User") is typing..."
     }
 
     private var messageText: AttributedString {

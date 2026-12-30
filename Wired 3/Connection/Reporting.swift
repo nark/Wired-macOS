@@ -89,7 +89,7 @@ extension ConnectionRuntime {
 
     func reportSubject(for user: User) -> ReportSubject? {
         guard user.id != userID else { return nil }
-        return ReportSubject(nick: user.nick, login: user.login.isEmpty ? nil : user.login, userID: isConnected(user) ? user.id : nil)
+        return ReportSubject(nick: user.nick, origin: user.origin, login: user.login.isEmpty ? nil : user.login, userID: isConnected(user) ? user.id : nil)
     }
 
     func reportSubject(for user: OfflineUser) -> ReportSubject? {
@@ -102,7 +102,7 @@ extension ConnectionRuntime {
         let quote = ReportSubject.quote(event.text, attachments: event.attachments)
         // From the history, the number is that of another session.
         guard event.isFromCurrentUser == nil else {
-            return ReportSubject(nick: event.user.nick, chatID: event.chat.id, quote: quote)
+            return ReportSubject(nick: event.user.nick, origin: event.user.origin, chatID: event.chat.id, quote: quote)
         }
         guard var subject = reportSubject(for: event.user) else { return nil }
         subject.chatID = event.chat.id
@@ -116,7 +116,7 @@ extension ConnectionRuntime {
         let quote = message.map { ReportSubject.quote($0.text, attachments: $0.attachments) } ?? ""
         guard conversation.kind == .direct else {
             guard let message, let sender = message.senderUserID, sender != userID, !message.senderNick.hasPrefix("User #") else { return nil }
-            let user = (chats + private_chats).lazy.flatMap(\.users).first { $0.id == sender && $0.nick == message.senderNick }
+            let user = peopleHere.first { $0.id == sender && $0.nick == message.senderNick }
             return ReportSubject(nick: message.senderNick, userID: user?.id, quote: quote)
         }
         guard let nick = message?.senderNick ?? conversation.participantNick else { return nil }
@@ -157,6 +157,7 @@ extension ConnectionRuntime {
             }
         } else {
             if let userID = subject.userID { message.addParameter(field: "wired.user.id", value: userID) }
+            if let origin = subject.origin { message.addParameter(field: "wired.federation.author", value: origin) }
             if let chatID = subject.chatID { message.addParameter(field: "wired.chat.id", value: chatID) }
             addQuote(of: subject, to: message)
         }

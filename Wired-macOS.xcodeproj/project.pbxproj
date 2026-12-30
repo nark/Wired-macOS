@@ -24,6 +24,7 @@
 		2FB12DCF49AFA494F25C009F /* SharedItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */; };
 		EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9F653040F234173086DDB4 /* SharedItems.swift */; };
 		93DA7DC2A102C201959DD537 /* ConnectionRuntime+LinkedServers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */; };
+		43CD1677B04A49F9289A852B /* ConnectionRuntime+LinkedChats.swift in Sources */ = {isa = PBXBuildFile; fileRef = 167E46DA5BDA7AB47A68C6E0 /* ConnectionRuntime+LinkedChats.swift */; };
 		4CD0A0012FB0000100213277 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0022FB0000100213277 /* LICENSE */; };
 		4CD0A0052FB0000100213277 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0062FB0000100213277 /* NOTICE */; };
 		4CD0A0032FB0000100213277 /* THIRD_PARTY_LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */; };
@@ -131,6 +132,7 @@
 		4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E02F879481004196FD /* MoveThreadView.swift */; };
 		48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */; };
 		2A3026C1E75CDAE846631C3C /* ReadElsewhere.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFF691986AD7733E44E454E /* ReadElsewhere.swift */; };
+		F3B60715DB3BA7120F94BA7A /* LinkedSectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B80A7055A7DFC5E745D2C4 /* LinkedSectionHeader.swift */; };
 		4CBF09F72F879481004196FD /* PostRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E42F879481004196FD /* PostRowView.swift */; };
 		4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E22F879481004196FD /* NewThreadView.swift */; };
 		4CBF09F92F879481004196FD /* EditPostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09DB2F879481004196FD /* EditPostView.swift */; };
@@ -221,6 +223,7 @@
 		3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItemCard.swift; sourceTree = "<group>"; };
 		5D9F653040F234173086DDB4 /* SharedItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItems.swift; sourceTree = "<group>"; };
 		566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+LinkedServers.swift"; sourceTree = "<group>"; };
+		167E46DA5BDA7AB47A68C6E0 /* ConnectionRuntime+LinkedChats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+LinkedChats.swift"; sourceTree = "<group>"; };
 		4CD0A0022FB0000100213277 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		4CD0A0062FB0000100213277 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE; sourceTree = "<group>"; };
 		4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSES.txt; sourceTree = "<group>"; };
@@ -333,6 +336,7 @@
 		4CBF09E02F879481004196FD /* MoveThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveThreadView.swift; sourceTree = "<group>"; };
 		7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBoardView.swift; sourceTree = "<group>"; };
 		9EFF691986AD7733E44E454E /* ReadElsewhere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadElsewhere.swift; sourceTree = "<group>"; };
+		B8B80A7055A7DFC5E745D2C4 /* LinkedSectionHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedSectionHeader.swift; sourceTree = "<group>"; };
 		4CBF09E12F879481004196FD /* NewBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBoardView.swift; sourceTree = "<group>"; };
 		4CBF09E22F879481004196FD /* NewThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewThreadView.swift; sourceTree = "<group>"; };
 		4CBF09E32F879481004196FD /* PostActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostActionButton.swift; sourceTree = "<group>"; };
@@ -478,6 +482,7 @@
 				E26E4D0000000000000000A5 /* Mentioning.swift */,
 				5D9F653040F234173086DDB4 /* SharedItems.swift */,
 				566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */,
+				167E46DA5BDA7AB47A68C6E0 /* ConnectionRuntime+LinkedChats.swift */,
 				E26E4D0000000000000000B1 /* HidingPeople.swift */,
 				E26E4D0000000000000000B3 /* Reporting.swift */,
 				4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */,
@@ -701,6 +706,7 @@
 				4CBF09E02F879481004196FD /* MoveThreadView.swift */,
 				7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */,
 				9EFF691986AD7733E44E454E /* ReadElsewhere.swift */,
+				B8B80A7055A7DFC5E745D2C4 /* LinkedSectionHeader.swift */,
 				4CBF09E12F879481004196FD /* NewBoardView.swift */,
 				4CBF09E22F879481004196FD /* NewThreadView.swift */,
 				4CBF09E32F879481004196FD /* PostActionButton.swift */,
@@ -1076,6 +1082,7 @@
 				4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */,
 				48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */,
 				2A3026C1E75CDAE846631C3C /* ReadElsewhere.swift in Sources */,
+				F3B60715DB3BA7120F94BA7A /* LinkedSectionHeader.swift in Sources */,
 				4CBF09F72F879481004196FD /* PostRowView.swift in Sources */,
 				4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */,
 				4CBF09F92F879481004196FD /* EditPostView.swift in Sources */,
@@ -1172,6 +1179,7 @@
 				E26E4D0000000000000000A6 /* Mentioning.swift in Sources */,
 				EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */,
 				93DA7DC2A102C201959DD537 /* ConnectionRuntime+LinkedServers.swift in Sources */,
+				43CD1677B04A49F9289A852B /* ConnectionRuntime+LinkedChats.swift in Sources */,
 				E26E4D0000000000000000B2 /* HidingPeople.swift in Sources */,
 				E26E4D0000000000000000B4 /* Reporting.swift in Sources */,
 				E26E4D0000000000000000B6 /* PersonMenuItems.swift in Sources */,

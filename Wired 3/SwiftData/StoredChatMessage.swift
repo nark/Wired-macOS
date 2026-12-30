@@ -14,6 +14,8 @@ final class StoredChatMessage {
     var chatName: String
     var senderNick: String
     var senderUserID: UInt32
+    /// The linked server they are of; nil for somebody of the server itself.
+    var senderOrigin: String?
     var senderIcon: Data?
     var senderColor: UInt32
     var text: String
@@ -51,4 +53,6 @@ final class StoredChatMessage {
         self.dayKey = dayKey
         self.isFromCurrentUser = isFromCurrentUser
     }
+
+    var senderName: String { LinkedAuthor.name(senderNick, from: senderOrigin) }
 }

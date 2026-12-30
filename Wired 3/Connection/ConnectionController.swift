@@ -1491,8 +1491,12 @@ final class ConnectionController {
             }
 
         case "wired.chat.user_kick":
-            let runtimeUserID = await MainActor.run { runtime.userID }
-            if let targetUserID = message.uint32(forField: "wired.user.disconnected_id"), targetUserID == runtimeUserID {
+            // Out of the chat of a linked server is not out of this one.
+            let isOut = await MainActor.run {
+                message.uint32(forField: "wired.user.disconnected_id") == runtime.userID
+                    && message.uint32(forField: "wired.chat.id").flatMap { runtime.chat(withID: $0) }?.origin == nil
+            }
+            if isOut {
                 withStateLock {
                     autoReconnectBlockedReasons[id] = .kicked
                 }
@@ -1502,8 +1506,12 @@ final class ConnectionController {
             }
 
         case "wired.chat.user_ban":
-            let runtimeUserID = await MainActor.run { runtime.userID }
-            if let targetUserID = message.uint32(forField: "wired.user.disconnected_id"), targetUserID == runtimeUserID {
+            // Out of the chat of a linked server is not out of this one.
+            let isOut = await MainActor.run {
+                message.uint32(forField: "wired.user.disconnected_id") == runtime.userID
+                    && message.uint32(forField: "wired.chat.id").flatMap { runtime.chat(withID: $0) }?.origin == nil
+            }
+            if isOut {
                 withStateLock {
                     autoReconnectBlockedReasons[id] = .banned
                 }
@@ -1625,18 +1633,8 @@ final class ConnectionController {
                 runtime.serverInfo = connection.serverInfo
             }
 
-        case "wired.chat.chat_list":
-            if let chat = await parseChat(from: message) {
-                await runtime.appendChat(chat)
-
-                if await runtime.shouldJoinPublicChatAtLogin(chat.id) {
-                    do {
-                        try await runtime.joinChat(chat.id)
-                    } catch {
-                        await runtime.reportUnlessDisconnected(error)
-                    }
-                }
-            }
+        case "wired.chat.chat_list", "wired.chat.public_chat_created", "wired.chat.public_chat_changed":
+            await runtime.receivePublicChat(message)
         case "wired.chat.chat_created":
             if let chatID = message.uint32(forField: "wired.chat.id") {
                 await MainActor.run {
@@ -1668,19 +1666,6 @@ final class ConnectionController {
                         body: "Invitation to a private chat.",
                         chatText: "\(inviter) invited you to a private chat."
                     )
-                }
-            }
-
-        case "wired.chat.public_chat_created":
-            if let chat = await parseChat(from: message) {
-                await runtime.appendChat(chat)
-
-                if await runtime.shouldJoinPublicChatAtLogin(chat.id) {
-                    do {
-                        try await runtime.joinChat(chat.id)
-                    } catch {
-                        await runtime.reportUnlessDisconnected(error)
-                    }
                 }
             }
 
@@ -1727,7 +1712,7 @@ final class ConnectionController {
                        let nick = message.string(forField: "wired.user.nick"),
                        let time = message.date(forField: "wired.chat.topic.time") {
                         await MainActor.run {
-                            chat.topic = Topic(topic: topic, nick: nick, time: time)
+                            chat.topic = Topic(topic: topic, nick: LinkedAuthor.name(nick, from: message.string(forField: "wired.federation.author")), time: time)
                         }
                     }
                 }
@@ -1743,14 +1728,14 @@ final class ConnectionController {
                             runtime.follow(user)
                             if wasInserted {
                                 // chat.messages.append(ChatEvent(chat: chat, user: user, type: .join, text: ""))
-                                if user.id != runtime.userID, !runtime.isHidden(user) {
+                                if user.id != runtime.userID, !runtime.isHidden(user), chat.tellsMoves(of: user) {
                                     self.triggerEvent(
                                         .userJoined,
                                         runtime: runtime,
                                         chat: chat,
-                                        subtitle: user.nick,
-                                        body: "\(user.nick) joined \(chat.name).",
-                                        chatText: "\(user.nick) joined \(chat.name)."
+                                        subtitle: user.name,
+                                        body: "\(user.name) joined \(chat.name).",
+                                        chatText: "\(user.name) joined \(chat.name)."
                                     )
                                 }
                             }
@@ -1766,9 +1751,9 @@ final class ConnectionController {
                     await MainActor.run {
                         runtime.clearIncomingChatTyping(chatID: chatID, userID: userID)
                         if let user = chat.users.first(where: { $0.id == userID }) {
-                            let nick = user.nick
+                            let nick = user.name
                             // chat.messages.append(ChatEvent(chat: chat, user: user, type: .leave, text: ""))
-                            let isHidden = runtime.isHidden(user)
+                            let isHidden = runtime.isHidden(user) || !chat.tellsMoves(of: user)
                             chat.users.removeAll { $0.id == user.id }
                             runtime.forgetIfGone(userID: userID)
                             if userID != runtime.userID, !isHidden {
@@ -1860,13 +1845,13 @@ final class ConnectionController {
                                 .userChangedNick,
                                 runtime: runtime,
                                 chat: chat,
-                                subtitle: previousNick,
-                                body: "\(previousNick) is now \(incomingNick).",
-                                chatText: "\(previousNick) is now \(incomingNick)."
+                                subtitle: LinkedAuthor.name(previousNick, from: user.origin),
+                                body: "\(LinkedAuthor.name(previousNick, from: user.origin)) is now \(incomingNick).",
+                                chatText: "\(LinkedAuthor.name(previousNick, from: user.origin)) is now \(incomingNick)."
                             )
 
                             // Propagate nick change to any open direct message conversation
-                            if let conv = runtime.messageConversations.first(where: {
+                            if user.origin == nil, let conv = runtime.messageConversations.first(where: {
                                 $0.kind == .direct && $0.participantUserID == userID
                             }) {
                                 conv.participantNick = incomingNick
@@ -1879,9 +1864,9 @@ final class ConnectionController {
                                 .userChangedStatus,
                                 runtime: runtime,
                                 chat: chat,
-                                subtitle: user.nick,
-                                body: "\(user.nick) changed status.",
-                                chatText: "\(user.nick) changed status."
+                                subtitle: user.name,
+                                body: "\(user.name) changed status.",
+                                chatText: "\(user.name) changed status."
                             )
                         }
                     }
@@ -1909,14 +1894,14 @@ final class ConnectionController {
                                     )
 
                                     if userID != runtime.userID {
-                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.name)] <\(user.nick)> \(say)")
+                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.fullName)] <\(user.name)> \(say)")
                                     } else {
                                         self.triggerEvent(
                                             .chatSent,
                                             runtime: runtime,
                                             subtitle: user.nick,
                                             body: say,
-                                            chatText: "[\(chat.name)] <\(user.nick)> \(say)"
+                                            chatText: "[\(chat.fullName)] <\(user.name)> \(say)"
                                         )
                                     }
                                 }
@@ -1946,14 +1931,14 @@ final class ConnectionController {
                                     )
 
                                     if userID != runtime.userID {
-                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.name)] * \(user.nick) \(say)")
+                                        self.tell(of: event, in: chat, runtime: runtime, chatText: "[\(chat.fullName)] * \(user.name) \(say)")
                                     } else {
                                         self.triggerEvent(
                                             .chatSent,
                                             runtime: runtime,
                                             subtitle: user.nick,
                                             body: say,
-                                            chatText: "[\(chat.name)] * \(user.nick) \(say)"
+                                            chatText: "[\(chat.fullName)] * \(user.name) \(say)"
                                         )
                                     }
                                 }
@@ -2543,20 +2528,6 @@ final class ConnectionController {
     }
 
     // MARK: -
-    @MainActor private func parseChat(from message: P7Message) -> Chat? {
-        guard
-            let id = message.uint32(forField: "wired.chat.id"),
-            let name = message.string(forField: "wired.chat.name")
-        else {
-            return nil
-        }
-
-        return .init(
-            id: id,
-            name: name
-        )
-    }
-
     @MainActor private func parseUser(from message: P7Message) -> User? {
         guard
             let id = message.uint32(forField: "wired.user.id"),
@@ -2579,6 +2550,7 @@ final class ConnectionController {
             ?? message.uint32(forField: "wired.account.color")
             ?? 0
         user.activeTransfer = parseActiveTransfer(from: message)
+        user.origin = message.string(forField: "wired.federation.author")
 
         return user
     }
@@ -2816,14 +2788,14 @@ final class ConnectionController {
         guard !event.isHidden else { return }
 
         let target = NotificationTarget(connectionID: runtime.id, chatID: chat.id, messageID: event.id)
-        let nick = event.user.nick
+        let nick = event.user.name
         // What it shares is told by its title.
         let shown = event.text.withSharedItemsByTitle
         var events: [ToldEvent] = []
         if event.mentionedNick != nil, isAway {
             events.append(ToldEvent(tag: .mentioned, title: String(format: String(localized: "%@ mentioned you"), nick),
-                                    subtitle: "\(chat.name) · \(runtimeDisplayName(runtime))", body: shown,
-                                    chatText: chat.id == 1 ? nil : String(format: String(localized: "%1$@ mentioned you in “%2$@”: %3$@"), nick, chat.name, shown),
+                                    subtitle: "\(chat.fullName) · \(runtimeDisplayName(runtime))", body: shown,
+                                    chatText: chat.id == 1 ? nil : String(format: String(localized: "%1$@ mentioned you in “%2$@”: %3$@"), nick, chat.fullName, shown),
                                     target: target, showsInFront: true))
         }
         if ChatHighlightRule.stored().first(matching: event.text) != nil {
@@ -2874,7 +2846,7 @@ final class ConnectionController {
         if let runtime,
            message.type == .say || message.type == .me,
            UserDefaults.standard.bool(forKey: "ArchiveChatHistory") {
-            runtime.archiveChatMessage(message, chatID: chat.id, chatName: chat.name)
+            runtime.archiveChatMessage(message, chatID: chat.id, chatName: chat.fullName)
         }
     }
 
@@ -2894,7 +2866,7 @@ final class ConnectionController {
         let eventUser: User
 
         if let removedUser {
-            displayName = removedUser.nick
+            displayName = removedUser.name
             eventUser = User(
                 id: removedUser.id,
                 nick: removedUser.nick,
@@ -2903,6 +2875,7 @@ final class ConnectionController {
                 idle: removedUser.idle
             )
             eventUser.color = removedUser.color
+            eventUser.origin = removedUser.origin
         } else {
             displayName = targetUserID == runtime.userID ? (currentNick ?? "You") : "User \(targetUserID)"
             eventUser = User(id: targetUserID, nick: displayName, icon: Data(), idle: false)

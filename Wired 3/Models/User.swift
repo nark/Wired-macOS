@@ -198,8 +198,10 @@ final class User: Identifiable {
     var idleTime: Date?
     var activeTransfer: UserActiveTransfer?
 
-    /// Name of the linked server they are of, for the writer of a post read here.
+    /// Name of the linked server they are of; nil for somebody of this one.
     var origin: String?
+    /// « Paul · The Workshop » for somebody of a linked server.
+    var name: String { LinkedAuthor.name(nick, from: origin) }
     /// The nickname they were hidden by, once they have taken another.
     var hiddenNick: String?
 

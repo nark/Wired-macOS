@@ -1146,39 +1146,12 @@ struct BoardsView: View {
                 ForEach(boardRows(of: root.children ?? [])) { boardRow($0) }
             }
         } header: {
-            HStack(spacing: 6) {
-                Button {
-                    toggleBoardExpanded(root)
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(root.displayName).textCase(.uppercase).lineLimit(1)
-                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(root.displayName)
-                .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
-
-                Spacer(minLength: 8)
-
-                if !isOpen {
-                    MentionBadge(count: root.unreadMentionsCount)
-                    UnreadCountBadge(count: root.unreadPostsCount)
-                }
-                if canChange(root) {
-                    Menu { linkedSectionMenu(root) } label: { Image(systemName: "ellipsis") }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .accessibilityLabel("More")
-                }
+            LinkedSectionHeader(title: root.displayName, isOpen: isOpen, isAvailable: root.isAvailable, mentions: root.unreadMentionsCount,
+                                unread: root.unreadPostsCount, hasMenu: canChange(root)) {
+                toggleBoardExpanded(root)
+            } menu: {
+                linkedSectionMenu(root)
             }
-            .opacity(root.isAvailable ? 1 : 0.45)
-            .contentShape(Rectangle())
-            .contextMenu { linkedSectionMenu(root) }
         }
     }
 
@@ -1400,21 +1373,10 @@ struct BoardsView: View {
                 .environment(runtime)
         }
         .sheet(item: $boardToShare) { board in
-            ShareBoardView(board: board)
+            ShareBoardView(place: .board(board))
                 .environment(runtime)
         }
-        .confirmationDialog(
-            "Stop showing these boards here?",
-            isPresented: Binding(get: { boardToHide != nil }, set: { if !$0 { boardToHide = nil } }),
-            titleVisibility: .visible,
-            presenting: boardToHide
-        ) { board in
-            Button("Stop Showing") { hide(board) }
-        } message: { board in
-            Text(String(format: String(localized: """
-                “%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers.
-                """), board.displayName))
-        }
+        .stopShowingConfirmation($boardToHide, title: \.displayName, hide: hide)
         .sheet(item: $boardToRename) { board in
             BoardPathActionView(
                 title: "Rename Board",

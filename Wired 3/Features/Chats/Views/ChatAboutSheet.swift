@@ -98,14 +98,14 @@ struct ChatAboutSheet: View {
 
     /// The public chats the user is in: one can only speak in those. The main one comes first.
     private var publicChats: [Chat] {
-        runtime.chats.filter { $0.joined || $0.id == 1 }.sorted { ($0.id == 1 ? 0 : 1, $0.name) < ($1.id == 1 ? 0 : 1, $1.name) }
+        runtime.chats.filter { ($0.joined || $0.id == 1) && $0.canWrite }.sorted { ($0.id == 1 ? 0 : 1, $0.name) < ($1.id == 1 ? 0 : 1, $1.name) }
     }
 
     @ViewBuilder
     private var destinations: some View {
         Picker("Where", selection: $choice) {
             ForEach(publicChats) { chat in
-                Text(chat.id == 1 && publicChats.count == 1 ? String(localized: "Public Chat") : chat.name).tag(Choice.publicChat(chat.id))
+                Text(chat.id == 1 && publicChats.count == 1 ? String(localized: "Public Chat") : chat.fullName).tag(Choice.publicChat(chat.id))
             }
             ForEach(privateChats) { chat in
                 Text(privateChatLabel(chat)).tag(Choice.privateChat(chat.id))

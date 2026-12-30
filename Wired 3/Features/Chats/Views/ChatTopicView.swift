@@ -23,7 +23,7 @@ struct ChatTopicView: View {
     var chat: Chat
 
     private var canSetTopic: Bool {
-        runtime.hasPrivilege("wired.account.chat.set_topic")
+        chat.origin == nil && runtime.hasPrivilege("wired.account.chat.set_topic")
     }
 
     private var hasTopic: Bool {
@@ -211,6 +211,17 @@ struct ChatTopicView: View {
 #if os(macOS)
             .padding(.top, 5)
 #endif
+
+            if let line = chat.linkedLine {
+                Text(line)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(chat.sharedWith.isEmpty ? line : chat.sharedWith.joined(separator: "\n"))
+                    .padding(.horizontal, 30)
+                    .padding(.top, -14)
+                    .padding(.bottom, 8)
+            }
         }
         // .background(.clear)
         .backgroundEdgeFade(top: 30, bottom: 0)

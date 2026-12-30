@@ -229,11 +229,11 @@ extension WiredServerEvent {
             guard parameters.count >= 2 else { return NSLocalizedString("Unlinked a server", comment: "Event") }
             return String(format: NSLocalizedString("Unlinked from %1$@ (%2$@)", comment: "Event"), parameters[0], parameters[1])
         case .federationOpenedShare:
-            guard parameters.count >= 2 else { return NSLocalizedString("Shared a board with a linked server", comment: "Event") }
-            return String(format: NSLocalizedString("Shared the board %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
+            guard parameters.count >= 2 else { return NSLocalizedString("Shared something with a linked server", comment: "Event") }
+            return String(format: NSLocalizedString("Shared %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
         case .federationClosedShare:
-            guard parameters.count >= 2 else { return NSLocalizedString("Stopped sharing a board with a linked server", comment: "Event") }
-            return String(format: NSLocalizedString("Stopped sharing the board %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
+            guard parameters.count >= 2 else { return NSLocalizedString("Stopped sharing something with a linked server", comment: "Event") }
+            return String(format: NSLocalizedString("Stopped sharing %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
         }
     }
 

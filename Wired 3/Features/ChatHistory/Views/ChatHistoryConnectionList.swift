@@ -57,7 +57,7 @@ struct ChatHistoryConnectionList: View {
 
             var grouped: [String: (displayName: String, lastDate: Date, count: Int)] = [:]
             for msg in allMessages {
-                if !msg.isFromCurrentUser, HiddenPeopleStore.shared.hides(nick: msg.senderNick, onConnection: msg.connectionKey) { continue }
+                if !msg.isFromCurrentUser, HiddenPeopleStore.shared.hides(nick: msg.senderNick, origin: msg.senderOrigin, onConnection: msg.connectionKey) { continue }
                 if !searchText.isEmpty {
                     let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !query.isEmpty,

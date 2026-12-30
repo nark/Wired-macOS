@@ -38,7 +38,7 @@ struct ChatMeMessageView: View {
                 Spacer()
 
                 (
-                    Text("**\(message.user.nick)** ")
+                    Text("**\(message.user.name)** ")
                     +
                     Text(message.text.attributedWithDetectedLinks(linkColor: .blue).markingMentions(of: message.mentionedNick))
                 )

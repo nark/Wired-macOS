@@ -17,6 +17,15 @@ final class Chat: Identifiable {
     var topic: Topic?
     var joined = false
 
+    /// The linked server it comes from; nil for a chat of this one.
+    var origin: String?
+    /// False while that server is away.
+    var isAvailable = true
+    var isWritable = true
+    /// For a chat of this server: those that read it too.
+    var sharedWith: [String] = []
+    @ObservationIgnored var quietUntil = Date.distantPast
+
     var users: [User] = []
     var messages: [ChatEvent] = []
     var typingUsersByID: [UInt32: Date] = [:]
@@ -101,7 +110,7 @@ extension ChatEvent {
     var reactionNotificationSubject: String {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedText.isEmpty {
-            return "a message from \(user.nick)"
+            return "a message from \(user.name)"
         }
 
         let preview = trimmedText.count > 80
@@ -165,7 +174,7 @@ extension Chat {
 
     var typingIndicatorText: String? {
         let names = activeTypingUserIDs.map { userID in
-            users.first(where: { $0.id == userID })?.nick ?? "User"
+            users.first(where: { $0.id == userID })?.name ?? "User"
         }
 
         guard !names.isEmpty else { return nil }

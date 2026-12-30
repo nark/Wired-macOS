@@ -50,8 +50,12 @@ struct UserListRowView: View {
                 .opacity(isHidden ? 0.5 : 1)
 
             VStack(alignment: .leading) {
-                Text(user.nick)
-                    .foregroundStyle(nickColor)
+                if let origin = user.origin {
+                    Text(user.nick).foregroundStyle(nickColor) + Text(verbatim: " · \(origin)").foregroundStyle(.secondary)
+                } else {
+                    Text(user.nick)
+                        .foregroundStyle(nickColor)
+                }
 
                 if hasStatus {
                     Text(user.status ?? "")
@@ -68,23 +72,49 @@ struct UserListRowView: View {
         .opacity(user.idle || isHidden ? 0.6 : 1.0)
         .listRowSeparator(.hidden)
 #if os(macOS)
-        .draggable(
-            UserDragPayload(
-                userID: user.id,
-                nick: user.nick
-            )
-        )
+        .modifier(InvitedByDragging(user: user))
 #endif
     }
 
 }
+
+#if os(macOS)
+/// To a private chat. Somebody of a linked server cannot come there.
+private struct InvitedByDragging: ViewModifier {
+    let user: User
+
+    func body(content: Content) -> some View {
+        if user.origin == nil {
+            content.draggable(UserDragPayload(userID: user.id, nick: user.nick))
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 struct UserInfosView: View {
     @Environment(ConnectionRuntime.self) private var runtime
 
     var user: User
 
+    /// All that is known here of somebody of a linked server.
+    private func linkedInfos(from origin: String) -> some View {
+        Form {
+            LabeledContent("Nick", value: user.nick)
+            if let status = user.status, !status.isEmpty { LabeledContent("Status", value: status) }
+            Text(String(format: String(localized: "User of %@"), origin)).foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+        .frame(minWidth: 260)
+    }
+
+    @ViewBuilder
     var body: some View {
+        if let origin = user.origin { linkedInfos(from: origin) } else { infos }
+    }
+
+    private var infos: some View {
         Form {
             Section {
                 LabeledContent {

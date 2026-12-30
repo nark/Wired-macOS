@@ -25,7 +25,7 @@ struct ChatHistoryMessagesView: View {
     private var shownMessages: [StoredChatMessage] {
         let store = HiddenPeopleStore.shared
         guard !store.servers.isEmpty else { return allMessages }
-        return allMessages.filter { $0.isFromCurrentUser || !store.hides(nick: $0.senderNick, onConnection: connectionKey) }
+        return allMessages.filter { $0.isFromCurrentUser || !store.hides(nick: $0.senderNick, origin: $0.senderOrigin, onConnection: connectionKey) }
     }
 
     private var windowedMessages: [StoredChatMessage] {

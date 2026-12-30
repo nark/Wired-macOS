@@ -75,7 +75,7 @@ struct ChatSayMessageView: View {
                     Spacer()
                     VStack(alignment: .trailing) {
                         if showNickname {
-                            Text(message.user.nick)
+                            Text(message.user.name)
                                 .font(.caption)
                                 .foregroundStyle(.gray)
                                 .padding(.trailing, 10)
@@ -104,7 +104,7 @@ struct ChatSayMessageView: View {
 
                     VStack(alignment: .leading) {
                         if showNickname {
-                            Text(message.user.nick)
+                            Text(message.user.name)
                                 .font(.caption)
                                 .foregroundStyle(.gray)
                                 .padding(.leading, 10)

@@ -14,6 +14,8 @@ struct ComposerBar<Field: View>: View {
     let onRemoveAttachment: (ChatDraftAttachment) -> Void
     /// Nil where files cannot be sent.
     var onAddFiles: (([URL]) -> Void)?
+    /// Said before sending.
+    var notice: String?
     /// Its whole height, for the list behind to end above it.
     @Binding var height: CGFloat
     @ViewBuilder let field: Field
@@ -22,6 +24,13 @@ struct ComposerBar<Field: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let notice {
+                Text(notice)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 4)
+            }
             if !attachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {

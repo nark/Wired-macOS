@@ -26,13 +26,13 @@ struct ChatEventView: View {
             Spacer()
 
             if message.type == .join {
-                Text("**\(message.user.nick)** joined")
+                Text("**\(message.user.name)** joined")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(.gray)
                     .font(.caption)
             } else if message.type == .leave {
-                Text("**\(message.user.nick)** left")
+                Text("**\(message.user.name)** left")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .foregroundStyle(.gray)

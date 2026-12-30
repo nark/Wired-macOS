@@ -26,6 +26,9 @@ struct LinkedServer: Identifiable, Equatable {
     let sharedBoards: [String]
     /// The boards it shares, without their sub-boards.
     let offeredBoards: [String]
+    /// The public chats of this server shared with it, and those it shares.
+    let sharedChats: [String]
+    let offeredChats: [String]
 
     init?(_ message: P7Message) {
         guard let id = message.uuid(forField: "wired.federation.link"),
@@ -40,10 +43,12 @@ struct LinkedServer: Identifiable, Equatable {
         offered = Int(message.uint32(forField: "wired.federation.offered") ?? 0)
         sharedBoards = (message.stringList(forField: "wired.federation.shared_boards") ?? []).filter { !$0.isEmpty }
         offeredBoards = (message.stringList(forField: "wired.federation.offered_boards") ?? []).filter { !$0.isEmpty }
+        sharedChats = (message.stringList(forField: "wired.federation.shared_chats") ?? []).filter { !$0.isEmpty }
+        offeredChats = (message.stringList(forField: "wired.federation.offered_chats") ?? []).filter { !$0.isEmpty }
     }
 
-    /// It shares boards nobody here sees yet: the administrator who invited it has to show them once.
-    var waitsToBeShown: Bool { !isShown && offered > 0 }
+    /// It shares something nobody here sees yet: the administrator who invited it has to show them once.
+    var waitsToBeShown: Bool { !isShown && (offered > 0 || !offeredChats.isEmpty) }
 
     /// The board above `path` through which it already reads it, when there is one.
     func boardSharing(_ path: String) -> String? {

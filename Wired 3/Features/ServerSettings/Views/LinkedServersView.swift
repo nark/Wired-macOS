@@ -75,7 +75,7 @@ struct LinkedServersView: View {
                     ForEach(servers) { server in
                         LinkedServerRow(
                             server: server,
-                            show: { perform { try await runtime.showBoards(of: server) } },
+                            show: { perform { try await runtime.show(server) } },
                             unlink: { serverToUnlink = server }
                         )
                     }
@@ -193,11 +193,19 @@ struct LinkedServerRow: View {
     }
 
     static func sharedText(_ server: LinkedServer) -> String {
-        guard !server.sharedBoards.isEmpty else { return String(localized: "Nothing is shared with it yet.") }
-        return String(format: String(localized: "Shared with it: %@"), server.sharedBoards.joined(separator: ", "))
+        let names = server.sharedBoards + server.sharedChats.map(chatName)
+        guard !names.isEmpty else { return String(localized: "Nothing is shared with it yet.") }
+        return String(format: String(localized: "Shared with it: %@"), names.joined(separator: ", "))
     }
 
+    /// Among boards.
+    private static func chatName(_ name: String) -> String { String(format: String(localized: "%@ (public chat)"), name) }
+
     static func offerText(_ server: LinkedServer) -> String {
+        guard server.offeredChats.isEmpty else {
+            return String(format: String(localized: "%1$@ shares with you: %2$@."), server.name,
+                          (server.offeredBoards + server.offeredChats.map(chatName)).joined(separator: ", "))
+        }
         let names = server.offeredBoards.isEmpty ? "" : " " + server.offeredBoards.joined(separator: ", ")
         // Its sub-boards are not counted: they are not named either.
         let count = server.offeredBoards.isEmpty ? server.offered : server.offeredBoards.count

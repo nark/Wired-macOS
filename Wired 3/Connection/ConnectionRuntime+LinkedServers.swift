@@ -53,7 +53,7 @@ extension ConnectionRuntime {
         for try await reply in try requireAsyncConnection().sendAndWaitMany(message) {
             replies.append(reply)
             // It is alone, and does not say it is the last one.
-            if reply.name == "wired.federation.invitation" || reply.name == "wired.federation.board_shares" { break }
+            if ["wired.federation.invitation", "wired.federation.board_shares", "wired.federation.chat_shares"].contains(reply.name) { break }
         }
         return replies
     }
@@ -88,10 +88,13 @@ extension ConnectionRuntime {
         _ = try await linkedServerReplies("wired.federation.unlink") { $0.addParameter(field: "wired.federation.link", value: server.id) }
     }
 
-    /// Shows its boards to the users of this server.
-    func showBoards(of server: LinkedServer) async throws {
+    /// Shows what it shares to the users of this server, or no longer.
+    func show(_ server: LinkedServer, _ isShown: Bool = true) async throws {
         defer { Task { await refreshLinkedServers() } }
-        _ = try await linkedServerReplies("wired.federation.show_link") { $0.addParameter(field: "wired.federation.link", value: server.id) }
+        _ = try await linkedServerReplies("wired.federation.show_link") {
+            $0.addParameter(field: "wired.federation.link", value: server.id)
+            $0.addParameter(field: "wired.federation.shown", value: isShown)
+        }
     }
 
     // MARK: - Sharing a board
@@ -102,16 +105,16 @@ extension ConnectionRuntime {
         return board.map { !$0.isFromLinkedServer } ?? true
     }
 
-    /// The links a board is itself shared with, and whether their users may write in it.
-    func shares(ofBoard path: String) async throws -> (links: Set<String>, writable: Bool) {
-        let replies = try await linkedServerReplies("wired.federation.get_shares") { $0.addParameter(field: "wired.board.board", value: path) }
+    /// The links a board or a chat is itself shared with, and whether their users may write in it.
+    func shares(of place: SharedPlace) async throws -> (links: Set<String>, writable: Bool) {
+        let replies = try await linkedServerReplies("wired.federation.get_shares") { place.write(to: $0) }
         let links = Set((replies.first?.stringList(forField: "wired.federation.links") ?? []).filter { !$0.isEmpty }.map { $0.uppercased() })
         return (links, replies.first?.bool(forField: "wired.federation.writable") ?? false)
     }
 
-    func setShares(ofBoard path: String, with links: Set<String>, writable: Bool) async throws {
+    func setShares(of place: SharedPlace, with links: Set<String>, writable: Bool) async throws {
         _ = try await linkedServerReplies("wired.federation.set_shares") {
-            $0.addParameter(field: "wired.board.board", value: path)
+            place.write(to: $0)
             $0.addParameter(field: "wired.federation.links", value: links.sorted())
             $0.addParameter(field: "wired.federation.writable", value: writable)
         }
@@ -382,5 +385,14 @@ extension ConnectionController {
         activeConnectionID = runtime.id
         runtime.selectedTab = .settings
         runtime.invitationToAccept = text
+    }
+}
+
+private extension SharedPlace {
+    @MainActor func write(to message: P7Message) {
+        switch self {
+        case .board(let board): message.addParameter(field: "wired.board.board", value: board.path)
+        case .chat(let chat): message.addParameter(field: "wired.chat.id", value: chat.id)
+        }
     }
 }

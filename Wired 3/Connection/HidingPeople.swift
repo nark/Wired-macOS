@@ -60,9 +60,9 @@ final class HiddenPeopleStore {
     }
 
     /// Whether a message of the history is from somebody hidden.
-    func hides(nick: String, login: String? = nil, onConnection connectionKey: String) -> Bool {
+    func hides(nick: String, origin: String? = nil, login: String? = nil, onConnection connectionKey: String) -> Bool {
         guard !servers.isEmpty, let server = Self.key(forConnection: connectionKey) else { return false }
-        return servers[server]?.hides(nick: nick, login: login) ?? false
+        return servers[server]?.hides(nick: nick, origin: origin, login: login) ?? false
     }
 }
 
@@ -74,7 +74,10 @@ extension ConnectionRuntime {
 
     func isHidden(_ user: User) -> Bool {
         guard hidesSomebody, user.id != userID || userID == 0 else { return false }
-        if let origin = user.origin { return hiddenPeople.hides(nick: user.nick, origin: origin) }
+        if let origin = user.origin {
+            return hiddenPeople.hides(nick: user.nick, origin: origin, userID: user.id)
+                || user.hiddenNick.map { hiddenPeople.hides(nick: $0, origin: origin) } ?? false
+        }
         return hiddenPeople.hides(nick: user.nick, login: user.login, userID: user.id)
             || user.hiddenNick.map { hiddenPeople.hides(nick: $0) } ?? false
     }
@@ -84,7 +87,11 @@ extension ConnectionRuntime {
     /// For the boards, which only tell the nickname: also the one a hidden person has taken since.
     /// `origin` is the linked server they are of: a nickname there is not the same one here.
     func isHidden(nick: String, origin: String? = nil) -> Bool {
-        hidesSomebody && (hiddenPeople.hides(nick: nick, origin: origin) || (origin == nil && hiddenNewNicks.contains(nick)))
+        guard hidesSomebody else { return false }
+        if hiddenPeople.hides(nick: nick, origin: origin) || (origin == nil && hiddenNewNicks.contains(nick)) { return true }
+        // Those who react in a shared chat are only named: « Paul · The Workshop ».
+        guard origin == nil, let mark = nick.range(of: " · ", options: .backwards) else { return false }
+        return hiddenPeople.hides(nick: String(nick[..<mark.lowerBound]), origin: String(nick[mark.upperBound...]))
     }
 
     func isHidden(_ conversation: MessageConversation) -> Bool {
@@ -97,7 +104,7 @@ extension ConnectionRuntime {
         if let quoted = event.quotedUser { return isHidden(quoted) || isHidden(nick: quoted.nick, origin: quoted.origin) }
         guard event.type != .event else { return false }
         // From the history: its numbers are those of another session.
-        if let isOwn = event.isFromCurrentUser { return !isOwn && hiddenPeople.hides(nick: event.user.nick) }
+        if let isOwn = event.isFromCurrentUser { return !isOwn && hiddenPeople.hides(nick: event.user.nick, origin: event.user.origin) }
         return isHidden(event.user)
     }
 
@@ -140,7 +147,7 @@ extension ConnectionRuntime {
     /// Goes through everything again: somebody was hidden or shown, or is no longer called the same.
     func refreshHidden() {
         let chats = chats + private_chats
-        hiddenNewNicks = hidesSomebody ? Set(chats.flatMap(\.users).filter { isHidden($0) }.map(\.nick)) : []
+        hiddenNewNicks = hidesSomebody ? Set(chats.flatMap(\.users).filter { $0.origin == nil && isHidden($0) }.map(\.nick)) : []
 
         for chat in chats {
             var hasHidden = false
@@ -182,14 +189,14 @@ extension ConnectionRuntime {
 
     func follow(_ user: User) {
         guard hidesSomebody, user.id != userID else { return }
-        hiddenPeople.follow(userID: user.id, nick: user.nick)
-        if isHidden(user) { hiddenNewNicks.insert(user.nick) }
+        hiddenPeople.follow(userID: user.id, nick: user.nick, origin: user.origin)
+        if user.origin == nil, isHidden(user) { hiddenNewNicks.insert(user.nick) }
     }
 
     /// To call before the nickname of somebody changes. What they wrote keeps the name they are hidden by, for
     /// when they are gone.
     func rememberHiddenNick(of user: User) {
-        if hidesSomebody, hiddenPeople.hides(nick: user.nick) { user.hiddenNick = user.nick }
+        if hidesSomebody, hiddenPeople.hides(nick: user.nick, origin: user.origin) { user.hiddenNick = user.nick }
     }
 
     /// Somebody is no longer in a chat: gone from the server when no other chat holds them.
@@ -239,7 +246,7 @@ extension ConnectionRuntime {
     private func giveBackNicks() {
         for conversation in messageConversations where conversation.kind == .direct && !conversation.isHidden {
             guard let id = conversation.participantUserID,
-                  let nick = (chats + private_chats).lazy.flatMap(\.users).first(where: { $0.id == id })?.nick,
+                  let nick = peopleHere.first(where: { $0.id == id })?.nick,
                   nick != conversation.participantNick else { continue }
             conversation.participantNick = nick
             conversation.title = nick

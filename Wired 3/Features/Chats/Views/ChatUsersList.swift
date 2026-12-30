@@ -42,6 +42,12 @@ enum UserModerationActionKind: String {
             return "Disconnects this person and refuses their address until the ban ends. You can lift it in Administration › Bans."
         }
     }
+
+    /// Somebody of a linked server is only in the chats.
+    func explanation(from origin: String?) -> LocalizedStringKey {
+        guard self == .ban, origin != nil else { return explanation }
+        return "Removes this person from the shared chats until the ban ends. You can lift it in Administration › Bans."
+    }
 }
 
 struct UserModerationSheet: Identifiable {
@@ -50,10 +56,13 @@ struct UserModerationSheet: Identifiable {
     let nick: String
     /// The chat a kick removes the person from: the public chat, 1, from the monitor.
     let chatID: UInt32
+    /// The linked server they are of.
+    var origin: String?
 
     @MainActor
     init(kind: UserModerationActionKind, user: User, chatID: UInt32) {
-        self.init(kind: kind, userID: user.id, nick: user.nick, chatID: chatID)
+        self.init(kind: kind, userID: user.id, nick: user.name, chatID: chatID)
+        origin = user.origin
     }
 
     init(kind: UserModerationActionKind, userID: UInt32, nick: String, chatID: UInt32) {
@@ -124,7 +133,7 @@ struct ChatUsersList: View {
         // stable nick; collisions or post-disconnect nick changes are rare
         // enough that a temporary duplicate row is acceptable.
         let onlineLogins = Set(chat.users.compactMap { $0.login.isEmpty ? nil : $0.login })
-        let onlineNicks = Set(chat.users.map { $0.nick }.filter { !$0.isEmpty })
+        let onlineNicks = Set(chat.users.filter { $0.origin == nil }.map { $0.nick }.filter { !$0.isEmpty })
         return runtime.offlineUsers.filter { offline in
             !onlineLogins.contains(offline.login) && !onlineNicks.contains(offline.nick)
         }
@@ -139,7 +148,7 @@ struct ChatUsersList: View {
         guard let id = selection.first,
               let user = chat.users.first(where: { $0.id == id }) else { return }
         guard runtime.hasPrivilege("wired.account.message.send_messages"),
-              user.id != runtime.userID, !runtime.isHidden(user) else { return }
+              user.id != runtime.userID, user.origin == nil, !runtime.isHidden(user) else { return }
         _ = runtime.openPrivateMessageConversation(with: user)
     }
 
@@ -156,7 +165,8 @@ struct ChatUsersList: View {
 
     private func canKick(_ user: User?) -> Bool {
         guard let user, canModerate(user) else { return false }
-        return chat.isPrivate || runtime.hasPrivilege("wired.account.chat.kick_users")
+        // In the chat of another server, it is done there.
+        return chat.origin == nil && (chat.isPrivate || runtime.hasPrivilege("wired.account.chat.kick_users"))
     }
 
     private func canDisconnect(_ user: User?) -> Bool {
@@ -166,7 +176,7 @@ struct ChatUsersList: View {
 
     private func canBan(_ user: User?) -> Bool {
         guard let user, canModerate(user) else { return false }
-        return runtime.hasPrivilege("wired.account.user.ban_users")
+        return (user.origin == nil || chat.origin == nil) && runtime.hasPrivilege("wired.account.user.ban_users")
     }
 
     var body: some View {
@@ -240,7 +250,7 @@ struct ChatUsersList: View {
             .background(.bar)
 
             List(selection: $selectedOnlineID) {
-                ForEach(chat.users) { user in
+                ForEach(chat.usersInOrder) { user in
                     UserListRowView(user: user, isHidden: runtime.isHidden(user))
                         .environment(runtime)
                         .tag(user.id)
@@ -256,59 +266,54 @@ struct ChatUsersList: View {
                 }
                 .disabled(!runtime.hasPrivilege("wired.account.user.get_info") || user == nil)
 
-                Divider()
+                if user?.origin == nil {
+                    Divider()
 
-                Button("Send Private Message") {
-                    openPrivateMessage(for: selection)
-                }
-                .disabled({
-                    guard let user else { return true }
-                    return !runtime.hasPrivilege("wired.account.message.send_messages")
-                        || user.id == runtime.userID || runtime.isHidden(user)
-                }())
+                    Button("Send Private Message") {
+                        openPrivateMessage(for: selection)
+                    }
+                    .disabled({
+                        guard let user else { return true }
+                        return !runtime.hasPrivilege("wired.account.message.send_messages")
+                            || user.id == runtime.userID || runtime.isHidden(user)
+                    }())
 
-                Button("Invite to Private Chat") {
-                    guard let user else { return }
-                    Task {
-                        do {
-                            if chat.isPrivate {
-                                try await runtime.inviteUserToPrivateChat(userID: user.id, chatID: chat.id)
-                            } else {
-                                try await runtime.createPrivateChat(inviting: user.id)
+                    Button("Invite to Private Chat") {
+                        guard let user else { return }
+                        Task {
+                            do {
+                                if chat.isPrivate {
+                                    try await runtime.inviteUserToPrivateChat(userID: user.id, chatID: chat.id)
+                                } else {
+                                    try await runtime.createPrivateChat(inviting: user.id)
+                                }
+                            } catch {
+                                runtime.lastError = error
                             }
-                        } catch {
-                            runtime.lastError = error
                         }
                     }
+                    .disabled({
+                        guard let user else { return true }
+                        return !runtime.hasPrivilege("wired.account.chat.create_chats")
+                            || user.id == runtime.userID || runtime.isHidden(user)
+                    }())
                 }
-                .disabled({
-                    guard let user else { return true }
-                    return !runtime.hasPrivilege("wired.account.chat.create_chats")
-                        || user.id == runtime.userID || runtime.isHidden(user)
-                }())
 
                 if let user { PersonMenuItems(.user(user), hasItemsBefore: true) }
 
-                if user != nil {
+                if let user, user.origin == nil || chat.origin == nil {
                     Divider()
 
-                    Button("Disconnect") {
-                        guard let user else { return }
-                        moderationSheet = UserModerationSheet(kind: .disconnect, user: user, chatID: chat.id)
+                    if user.origin == nil {
+                        Button("Disconnect") { moderationSheet = UserModerationSheet(kind: .disconnect, user: user, chatID: chat.id) }
+                            .disabled(!canDisconnect(user))
                     }
-                    .disabled(!canDisconnect(user))
 
-                    Button("Kick") {
-                        guard let user else { return }
-                        moderationSheet = UserModerationSheet(kind: .kick, user: user, chatID: chat.id)
-                    }
-                    .disabled(!canKick(user))
+                    Button("Kick") { moderationSheet = UserModerationSheet(kind: .kick, user: user, chatID: chat.id) }
+                        .disabled(!canKick(user))
 
-                    Button("Ban") {
-                        guard let user else { return }
-                        moderationSheet = UserModerationSheet(kind: .ban, user: user, chatID: chat.id)
-                    }
-                    .disabled(!canBan(user))
+                    Button("Ban") { moderationSheet = UserModerationSheet(kind: .ban, user: user, chatID: chat.id) }
+                        .disabled(!canBan(user))
                 }
             } primaryAction: { selection in
                 openPrivateMessage(for: selection)
@@ -387,7 +392,7 @@ struct UserModerationSheetView: View {
             Text(sheet.nick)
                 .font(.headline)
 
-            Text(sheet.kind.explanation)
+            Text(sheet.kind.explanation(from: sheet.origin))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 

@@ -56,7 +56,7 @@ struct ChatView: View {
 
     private var topicOverlayInset: CGFloat {
         #if os(macOS)
-        76
+        chat.linkedLine == nil ? 76 : 98
         #else
         84
         #endif
@@ -71,11 +71,17 @@ struct ChatView: View {
 #endif
     }
 
+    private var placeholder: String {
+        if !chat.isAvailable, let line = chat.linkedLine { return line }
+        if !chat.isWritable { return "This chat is read only here." }
+        return chatDraftAttachments.isEmpty ? "Chat here…" : "Add a message or press Return to send…"
+    }
+
     private var composer: some View {
         ConversationComposer(
             text: chatInputBinding,
-            placeholder: chatDraftAttachments.isEmpty ? "Chat here…" : "Add a message or press Return to send…",
-            isEnabled: true,
+            placeholder: placeholder,
+            isEnabled: chat.canWrite,
             allowsEmptySubmit: !chatDraftAttachments.isEmpty,
             nicks: { runtime.nicksToComplete(in: chat) },
             onSend: { text in
@@ -129,7 +135,8 @@ struct ChatView: View {
                 ComposerBar(
                     attachments: chatDraftAttachments,
                     onRemoveAttachment: { runtime.removeChatDraftAttachment($0, for: chat.id) },
-                    onAddFiles: { addFiles($0) },
+                    onAddFiles: chat.origin == nil ? { addFiles($0) } : nil,
+                    notice: chat.staysHere(files: chatDraftAttachments.count, text: chatInput),
                     height: $composerHeight
                 ) {
                     composer
@@ -173,7 +180,7 @@ struct ChatView: View {
             }
             .onDrop(of: [UTType.fileURL.identifier, wiredRemotePathPasteboardType.rawValue, UTType.utf8PlainText.identifier, UTType.plainText.identifier],
                     isTargeted: $isAttachmentDropTargeted) { providers in
-                handleSharedDrop(providers: providers) || handleFileDrop(providers: providers)
+                handleSharedDrop(providers: providers) || (chat.origin == nil && handleFileDrop(providers: providers))
             }
 #endif
             .contentMargins(.bottom, 30, for: .scrollIndicators)
@@ -197,7 +204,7 @@ struct ChatView: View {
                 ToolbarAction("Set Topic", systemImage: "text.bubble") {
                     runtime.pendingTopicSheet = true
                 }
-                .disabled(!runtime.hasPrivilege("wired.account.chat.set_topic"))
+                .disabled(chat.origin != nil || !runtime.hasPrivilege("wired.account.chat.set_topic"))
 
                 ToolbarAction(showsUserList ? "Hide Users" : "Show Users", systemImage: "person.2") {
                     withAnimation(.snappy(duration: 0.2)) { showsUserList.toggle() }

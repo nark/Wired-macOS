@@ -46,9 +46,9 @@ struct ArchiveMessageBubbleView: View {
         case .me:
             meMessageView
         case .join:
-            eventTextView("**\(message.senderNick)** joined")
+            eventTextView("**\(message.senderName)** joined")
         case .leave:
-            eventTextView("**\(message.senderNick)** left")
+            eventTextView("**\(message.senderName)** left")
         case .event:
             eventTextView(message.text)
         }
@@ -71,7 +71,7 @@ struct ArchiveMessageBubbleView: View {
                     Spacer()
                     VStack(alignment: .trailing) {
                         if showNickname {
-                            Text(message.senderNick)
+                            Text(message.senderName)
                                 .font(.caption)
                                 .foregroundStyle(.gray)
                                 .padding(.trailing, 10)
@@ -89,7 +89,7 @@ struct ArchiveMessageBubbleView: View {
                     avatarView
                     VStack(alignment: .leading) {
                         if showNickname {
-                            Text(message.senderNick)
+                            Text(message.senderName)
                                 .font(.caption)
                                 .foregroundStyle(.gray)
                                 .padding(.leading, 10)
@@ -184,7 +184,7 @@ struct ArchiveMessageBubbleView: View {
         HStack {
             Spacer()
             (
-                Text("**\(message.senderNick)** ")
+                Text("**\(message.senderName)** ")
                 +
                 Text(message.text.attributedForChat(linkColor: .blue))
             )

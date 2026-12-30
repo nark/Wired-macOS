@@ -23,6 +23,11 @@ struct ChatsView: View {
     @State var showEditPublicChatSheet = false
     @State var showDeletePublicChatConfirm = false
     @State private var chatIDToDelete: UInt32?
+    @State private var chatToShare: Chat?
+    /// The linked server whose chats and boards are to go from here, by its name.
+    @State private var serverToHide: String?
+    /// Those whose section is folded.
+    @State private var foldedServers: Set<String> = []
     #if os(macOS)
     @AppStorage("chatListWidth") private var chatListWidth: Double = 200
     #endif
@@ -38,6 +43,9 @@ struct ChatsView: View {
     private var filteredPublicChats: [Chat] {
         runtime.chats.filter { $0.matchesSearch(normalizedSearchText) }
     }
+
+    /// What each linked server shares has its own section.
+    private var ownPublicChats: [Chat] { filteredPublicChats.filter { $0.origin == nil } }
 
     private var filteredPrivateChats: [Chat] {
         runtime.private_chats.filter { $0.matchesSearch(normalizedSearchText) }
@@ -62,15 +70,19 @@ struct ChatsView: View {
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     List(selection: scope.chatIDBinding) {
-                        if !filteredPublicChats.isEmpty {
+                        if !ownPublicChats.isEmpty {
                             Section {
-                                ForEach(filteredPublicChats) { chat in
+                                ForEach(ownPublicChats) { chat in
                                     ChatRowView(chat: chat, searchText: normalizedSearchText)
                                         .environment(runtime)
                                 }
                             } header: {
                                 Text("Public Chats")
                             }
+                        }
+
+                        ForEach(ConnectionRuntime.linkedSections(of: filteredPublicChats), id: \.origin) { section in
+                            linkedSection(section.origin, section.chats)
                         }
 
                         if !filteredPrivateChats.isEmpty {
@@ -119,7 +131,7 @@ struct ChatsView: View {
                                             }
                                         }
                                     }
-                                    .disabled(chat.joined || chat.id == 1)
+                                    .disabled(chat.joined || chat.id == 1 || !chat.isAvailable)
                                 }
 
                                 if !chat.isPrivate {
@@ -135,13 +147,19 @@ struct ChatsView: View {
 
                                     Divider()
 
+                                    if runtime.canShareWithLinkedServers(chat) {
+                                        Button("Share With Linked Servers…") { chatToShare = chat }
+                                    }
+
                                     // TODO: add `wired.account.chat.edit_public_chats` message ?
 
-                                    Button("Delete") {
-                                        chatIDToDelete = UInt32(Int(first))
-                                        showDeletePublicChatConfirm.toggle()
+                                    if chat.origin == nil {
+                                        Button("Delete") {
+                                            chatIDToDelete = UInt32(Int(first))
+                                            showDeletePublicChatConfirm.toggle()
+                                        }
+                                        .disabled(chat.id == 1 || !runtime.hasPrivilege("wired.account.chat.delete_public_chats"))
                                     }
-                                    .disabled(chat.id == 1 || !runtime.hasPrivilege("wired.account.chat.delete_public_chats"))
                                 }
                             }
                         }
@@ -149,7 +167,7 @@ struct ChatsView: View {
                     }, primaryAction: { selectedIDs in
                         if let first = selectedIDs.first {
                             if let chat = runtime.chat(withID: UInt32(Int(first))) {
-                                if !chat.joined {
+                                if !chat.joined, chat.isAvailable {
                                     Task {
                                         do {
                                             try await runtime.joinChat(chat.id)
@@ -179,7 +197,16 @@ struct ChatsView: View {
                     }
                     .onAppear {
                         ensureDefaultSelectedChat()
+                        foldedServers = Set(UserDefaults.standard.stringArray(forKey: foldedServersKey) ?? [])
                     }
+                    // A chat opened from elsewhere is not left in a folded section.
+                    .onChange(of: scope.chatID) { _, id in
+                        if let origin = id.flatMap({ runtime.chat(withID: $0) })?.origin { setFolded(origin, false) }
+                    }
+                    .sheet(item: $chatToShare) { chat in
+                        ShareBoardView(place: .chat(chat)).environment(runtime)
+                    }
+                    .stopShowingConfirmation($serverToHide, title: Self.sectionTitle, hide: hide)
                     .onChange(of: runtime.chats.count) { _, _ in
                         ensureDefaultSelectedChat()
                     }
@@ -222,7 +249,7 @@ struct ChatsView: View {
                                 ContentUnavailableView(
                                     "Join Chat",
                                     systemImage: "ellipsis.message",
-                                    description: Text("You are not joined to this chat.")
+                                    description: chat.isAvailable ? Text("You are not joined to this chat.") : Text(chat.linkedLine ?? "")
                                 )
 
                                 Button {
@@ -236,6 +263,7 @@ struct ChatsView: View {
                                 } label: {
                                     Text("Join Chat")
                                 }
+                                .disabled(!chat.isAvailable)
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -384,6 +412,53 @@ struct ChatsView: View {
         }
 #endif
     }
+
+#if os(macOS)
+    // MARK: - What linked servers share
+
+    private var foldedServersKey: String { "chats.foldedServers.\(runtime.id.uuidString)" }
+
+    private static func sectionTitle(_ origin: String) -> String { String(format: String(localized: "Shared by %@"), origin) }
+
+    private func linkedSection(_ origin: String, _ chats: [Chat]) -> some View {
+        // What is searched for is not left in a folded section either.
+        let isOpen = isSearching || !foldedServers.contains(origin)
+        return Section {
+            if isOpen {
+                ForEach(chats) { chat in
+                    ChatRowView(chat: chat, searchText: normalizedSearchText)
+                        .environment(runtime)
+                }
+            }
+        } header: {
+            LinkedSectionHeader(title: Self.sectionTitle(origin), isOpen: isOpen, isAvailable: chats.contains(where: \.isAvailable),
+                                mentions: chats.reduce(0) { $0 + $1.unreadMentionsCount }, unread: chats.reduce(0) { $0 + $1.totalUnreadCount },
+                                hasMenu: runtime.linkedServer(named: origin) != nil) {
+                setFolded(origin, isOpen)
+            } menu: {
+                Button("Mark as read") { chats.forEach(runtime.resetUnreads) }
+                    .disabled(!chats.contains { $0.totalUnreadCount > 0 })
+                if runtime.linkedServer(named: origin) != nil {
+                    Divider()
+                    Button("Stop Showing Here…") { serverToHide = origin }
+                }
+            }
+        }
+    }
+
+    private func setFolded(_ origin: String, _ isFolded: Bool) {
+        guard foldedServers.contains(origin) != isFolded else { return }
+        if isFolded { foldedServers.insert(origin) } else { foldedServers.remove(origin) }
+        UserDefaults.standard.set(foldedServers.sorted(), forKey: foldedServersKey)
+    }
+
+    private func hide(_ origin: String) {
+        guard let server = runtime.linkedServer(named: origin) else { return }
+        Task {
+            do { try await runtime.show(server, false) } catch { runtime.lastError = error }
+        }
+    }
+#endif
 
     private func ensureDefaultSelectedChat() {
         if let selected = scope.chatID,
