@@ -66,12 +66,12 @@ struct LinkedServer: Identifiable, Equatable {
         sharedFolders.filter { path.hasPrefix($0 + "/") }.max { $0.count < $1.count }
     }
 
-    /// The servers that have just accepted an invitation of this one. On the side that accepts, a
-    /// link is shown from the start; nothing is said of the links found when connecting.
-    static func justAccepted(before: [LinkedServer]?, after: [LinkedServer]) -> [LinkedServer] {
-        guard let before else { return [] }
+    /// The servers that have just accepted an invitation of this one: it goes as the link comes. The
+    /// side that accepts uses none of its own; nothing is said of the links found when connecting.
+    static func justAccepted(before: [LinkedServer]?, after: [LinkedServer], usedInvitation: Bool) -> [LinkedServer] {
+        guard let before, usedInvitation else { return [] }
         let known = Set(before.map(\.id))
-        return after.filter { !$0.isShown && !known.contains($0.id) }
+        return after.filter { !known.contains($0.id) }
     }
 }
 

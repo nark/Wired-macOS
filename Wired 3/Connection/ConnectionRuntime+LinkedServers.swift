@@ -35,7 +35,9 @@ extension ConnectionRuntime {
             let invitations = try await linkedServerReplies("wired.federation.list_invitations").compactMap(PendingInvitation.init)
             // A later request has a later answer.
             guard request == linkedServersRequest, status == .connected else { return }
-            let accepted = LinkedServer.justAccepted(before: linkedServers, after: links)
+            let left = Set(invitations.map(\.id))
+            let accepted = LinkedServer.justAccepted(before: linkedServers, after: links,
+                                                     usedInvitation: pendingInvitations.contains { !left.contains($0.id) })
             linkedServers = links.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             pendingInvitations = invitations.sorted { $0.created > $1.created }
             for server in accepted {

@@ -99,10 +99,12 @@ struct LinkedServersTests {
 
     @Test
     func onlyTheOneWhoInvitedIsToldOfANewLink() throws {
-        let old = try link("Old", shown: false), new = try link("New", shown: false), accepted = try link("Accepted", shown: true)
-        #expect(LinkedServer.justAccepted(before: nil, after: [old, new]).isEmpty, "found when connecting")
-        #expect(LinkedServer.justAccepted(before: [old], after: [old, new, accepted]) == [new])
-        #expect(LinkedServer.justAccepted(before: [old, new], after: [old]).isEmpty)
+        // Both sides show at once what the other shares: only the invitation tells who accepted.
+        let old = try link("Old", shown: true), new = try link("New", shown: true)
+        #expect(LinkedServer.justAccepted(before: nil, after: [old, new], usedInvitation: true).isEmpty, "found when connecting")
+        #expect(LinkedServer.justAccepted(before: [old], after: [old, new], usedInvitation: true) == [new])
+        #expect(LinkedServer.justAccepted(before: [old], after: [old, new], usedInvitation: false).isEmpty, "accepted here")
+        #expect(LinkedServer.justAccepted(before: [old, new], after: [old], usedInvitation: true).isEmpty)
     }
 
     @Test
