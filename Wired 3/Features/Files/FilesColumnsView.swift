@@ -34,6 +34,7 @@ struct FilesColumnsView: View {
     let canDropRemoteItem: (String, FileItem, Bool) -> Bool
     let canSetLabel: Bool
     var linkedActionsForItem: (FileItem) -> [FileMenuAction] = { _ in [] }
+    var isSharedFolder: (FileItem) -> Bool = { _ in false }
     let onRequestSetLabel: ([FileItem], FileLabelValue) -> Void
     let onUploadURLs: ([URL], FileItem) -> Void
     let onMoveRemoteItem: (_ sourcePath: String, _ destinationDirectory: FileItem, _ link: Bool) async throws -> Void
@@ -189,6 +190,7 @@ struct FilesColumnsView: View {
             canDropRemoteItem: canDropRemoteItem,
             canSetLabel: canSetLabel,
             linkedActionsForItem: linkedActionsForItem,
+            isSharedFolder: isSharedFolder,
             isFromLinkedServer: { filesViewModel.isFromLinkedServer($0) },
             onRequestSetLabel: onRequestSetLabel,
             savedScrollOffset: filesViewModel.columnScrollOffsets[column.id] ?? 0,

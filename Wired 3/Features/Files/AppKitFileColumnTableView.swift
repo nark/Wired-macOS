@@ -209,6 +209,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
     let canDropRemoteItem: (String, FileItem, Bool) -> Bool
     let canSetLabel: Bool
     let linkedActionsForItem: (FileItem) -> [FileMenuAction]
+    let isSharedFolder: (FileItem) -> Bool
     let isFromLinkedServer: (FileItem) -> Bool
     let onRequestSetLabel: ([FileItem], FileLabelValue) -> Void
     let savedScrollOffset: CGFloat
@@ -359,7 +360,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 String(item.rsrcSize),
                 String(modified),
                 String(item.label.rawValue),
-                String(item.isAvailable)
+                "\(item.isAvailable) \(item.sharedWith)"
             ].joined(separator: "|")
         }
 
@@ -544,7 +545,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 statusIcon?.image = NSImage(systemSymbolName: "link.circle", accessibilityDescription: "Pair inactive")
                 cell.toolTip = NSLocalizedString("Sync inactive", comment: "")
             }
-            cell.showLink(of: item, in: statusIcon)
+            cell.showLink(of: item, isShared: parent.isSharedFolder(item), in: statusIcon)
             return cell
         }
 

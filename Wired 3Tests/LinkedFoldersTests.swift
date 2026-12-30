@@ -7,6 +7,7 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import WiredSwift
 @testable import Wired_Client
@@ -74,6 +75,72 @@ struct LinkedFoldersTests {
         #expect(files.linkedLine(for: "/Plans")?.text == ReadElsewhere.line(["Garden Exchange"]))
         #expect(files.linkedLine(for: "/Archives") == nil && files.linkedLine(for: "/") == nil)
         #expect(self.files(available: false).linkedLine(for: "/Shared by The Workshop")?.text != files.linkedLine(for: "/Shared by The Workshop")?.text)
+    }
+
+    @Test
+    func onlyTheFolderThatWasSharedIsMarked() {
+        let files = files(), garden = ["wired.federation.shared_with": ["Garden Exchange"]]
+        let inside = item("/Plans/Old", .directory, garden), more = item("/Plans/More", .directory, ["wired.federation.shared_with": ["Garden Exchange", "Attic"]])
+        files.treeChildrenByPath["/Plans"] = [inside, more]
+        let root = files.treeChildrenByPath["/"] ?? []
+        #expect(root.filter(files.isSharedFolder).map(\.path) == ["/Plans"])
+        #expect(!files.isSharedFolder(inside) && files.isSharedFolder(more))
+        #expect(!files.isSharedFolder(item("/Plans/notes.txt", .file, garden)))
+
+        let cell = NSTableCellView(), icon = NSImageView()
+        icon.isHidden = true
+        cell.showLink(of: root[0], isShared: files.isSharedFolder(root[0]), in: icon)
+        #expect(icon.isHidden && cell.toolTip == nil)
+        cell.showLink(of: root[1], isShared: files.isSharedFolder(root[1]), in: icon)
+        #expect(!icon.isHidden && icon.image != nil && cell.toolTip?.contains("Garden Exchange") == true)
+    }
+
+    /// What is said of a folder comes and goes with the selection: the rows must not move under the pointer.
+    @Test(arguments: [FileViewType.tree, .columns])
+    func selectingAFolderMovesNothing(type: FileViewType) async throws {
+        let controller = ConnectionController(socketClient: SocketClient())
+        let runtime = ConnectionRuntime(id: UUID(), connectionController: controller)
+        runtime.status = .connected
+        controller.runtimeStores = [runtime]
+        let files = files(), root = files.treeChildrenByPath["/"] ?? []
+        files.columns = [FileColumn(path: "/", items: root)]
+        let defaults = UserDefaults.standard, key = "filesPreferredViewType", former = defaults.object(forKey: key)
+        defaults.set(type.rawValue, forKey: key)
+        defer { defaults.set(former, forKey: key) }
+        files.selectedFileViewType = type
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: FilesView(connectionID: runtime.id, filesViewModel: files).environment(runtime).environment(controller)
+            .environment(ErrorLogStore()).environment(ErrorToastCenter()).environmentObject(TransferManager(spec: spec, connectionController: controller)))
+        func settle() async throws { for _ in 0..<15 { try await Task.sleep(for: .milliseconds(40)); window.layoutIfNeeded() } }
+        func table(in view: NSView?) -> NSTableView? {
+            (view as? NSTableView) ?? view?.subviews.lazy.compactMap { table(in: $0) }.first
+        }
+        func place() throws -> NSRect {
+            let table = try #require(table(in: window.contentView))
+            return try #require(table.enclosingScrollView).convert(try #require(table.enclosingScrollView).bounds, to: nil)
+        }
+        func picture(_ name: String) throws {
+            guard let folder = ProcessInfo.processInfo.environment["WIRED_PICTURES"], let view = window.contentView,
+                  let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+            view.cacheDisplay(in: view.bounds, to: image)
+            try image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(type).png"))
+        }
+
+        try await settle()
+        let before = try place()
+        try picture("nothing")
+        for path in ["/Plans", "/Shared by The Workshop"] {
+            let item = try #require(root.first { $0.path == path })
+            files.treeSelectionPath = path
+            if type == .columns { files.columns[0].selection = item.id }
+            try await settle()
+            #expect(files.linkedLine(for: path) != nil)
+            #expect(try place() == before)
+            try picture(item.displayName)
+        }
     }
 
     @Test

@@ -84,6 +84,12 @@ extension FilesViewModel {
 
     func isFromLinkedServer(_ item: FileItem) -> Bool { item.origin != nil || linkedRoot(of: item.path) != nil }
 
+    /// Whether this folder of this server is the one that was shared: what it holds is read elsewhere too, and says it nowhere.
+    func isSharedFolder(_ item: FileItem) -> Bool {
+        guard item.type.isDirectoryLike, item.origin == nil, !item.sharedWith.isEmpty else { return false }
+        return currentItem(path: (item.path as NSString).deletingLastPathComponent)?.sharedWith != item.sharedWith
+    }
+
     /// A path as people read it.
     func displayPath(_ path: String) -> String {
         guard let root = linkedRoot(of: path) else { return path }
@@ -136,7 +142,7 @@ struct LinkedFolderLine: View {
 
     var body: some View {
         if let line = files.linkedLine(for: path) {
-            Label(line.text, systemImage: "link")
+            Label(line.text, systemImage: files.linkedRoot(of: path) == nil ? "person.2.fill" : "link")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -188,9 +194,18 @@ extension NSMenu {
 }
 
 extension NSTableCellView {
-    /// The discreet mark of the folder of a linked server, greyed with all it holds while that server is away.
-    func showLink(of item: FileItem, in icon: NSImageView?) {
+    /// The discreet mark of the folder of a linked server, greyed with all it holds while that server is away; or of a
+    /// folder of this one that linked servers read.
+    func showLink(of item: FileItem, isShared: Bool, in icon: NSImageView?) {
         alphaValue = item.isAvailable ? 1 : 0.45
+        if isShared, let line = ReadElsewhere.line(item.sharedWith) {
+            toolTip = [toolTip, line, ReadElsewhere.tooltip(item.sharedWith)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            // The state of a synchronised folder keeps its place.
+            guard item.type != .sync else { return }
+            icon?.isHidden = false
+            icon?.contentTintColor = .secondaryLabelColor
+            icon?.image = NSImage(systemSymbolName: "person.2.fill", accessibilityDescription: line)
+        }
         guard item.isLinkedRoot, let origin = item.origin else { return }
         icon?.isHidden = false
         icon?.contentTintColor = .secondaryLabelColor

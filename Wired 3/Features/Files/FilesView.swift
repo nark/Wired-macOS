@@ -936,6 +936,7 @@ struct FilesView: View {
             },
             canSetLabel: runtime.hasPrivilege("wired.account.file.set_label"),
             linkedActionsForItem: linkedActions(for:),
+            isSharedFolder: filesViewModel.isSharedFolder(_:),
             onRequestSetLabel: { items, label in
                 setLabel(label, on: items)
             },
@@ -1034,6 +1035,7 @@ struct FilesView: View {
             },
             canSetLabel: runtime.hasPrivilege("wired.account.file.set_label"),
             linkedActionsForItem: linkedActions(for:),
+            isSharedFolder: filesViewModel.isSharedFolder(_:),
             onRequestSetLabel: { items, label in
                 setLabel(label, on: items)
             },
