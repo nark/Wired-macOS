@@ -213,6 +213,27 @@ extension WiredServerEvent {
         case .trackerRegisteredServer:
             guard parameters.count >= 1 else { return NSLocalizedString("Registered a server with the tracker", comment: "Event") }
             return String(format: NSLocalizedString("Registered the server “%1$@” with the tracker", comment: "Event"), parameters[0])
+        case .federationCreatedInvitation:
+            return NSLocalizedString("Created an invitation to link a server", comment: "Event")
+        case .federationCancelledInvitation:
+            return NSLocalizedString("Cancelled an invitation to link a server", comment: "Event")
+        case .federationLinkedServer:
+            guard parameters.count >= 2 else { return NSLocalizedString("Linked a server", comment: "Event") }
+            return String(format: NSLocalizedString("Linked with %1$@ (%2$@)", comment: "Event"), parameters[0], parameters[1])
+        case .federationSuspendedLink:
+            guard parameters.count >= 2 else { return NSLocalizedString("Suspended a link: another identity answers", comment: "Event") }
+            return String(format: NSLocalizedString("""
+                Suspended the link with %1$@ (%2$@): another identity answers at its address
+                """, comment: "Event"), parameters[0], parameters[1])
+        case .federationUnlinkedServer:
+            guard parameters.count >= 2 else { return NSLocalizedString("Unlinked a server", comment: "Event") }
+            return String(format: NSLocalizedString("Unlinked from %1$@ (%2$@)", comment: "Event"), parameters[0], parameters[1])
+        case .federationOpenedShare:
+            guard parameters.count >= 2 else { return NSLocalizedString("Shared a board with a linked server", comment: "Event") }
+            return String(format: NSLocalizedString("Shared the board %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
+        case .federationClosedShare:
+            guard parameters.count >= 2 else { return NSLocalizedString("Stopped sharing a board with a linked server", comment: "Event") }
+            return String(format: NSLocalizedString("Stopped sharing the board %1$@ with %2$@", comment: "Event"), parameters[0], parameters[1])
         }
     }
 
