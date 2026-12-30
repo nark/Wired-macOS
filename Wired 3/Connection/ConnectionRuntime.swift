@@ -3442,7 +3442,8 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    func getBoardInfo(path: String) async throws {
+    /// `board` also gets the answer: the folder of a server that shares no board is in no list of boards.
+    func getBoardInfo(path: String, into board: Board? = nil) async throws {
         try await withBoardNetworkActivity {
             let m = P7Message(withName: "wired.board.get_board_info", spec: spec)
             m.addParameter(field: "wired.board.board", value: path)
@@ -3454,6 +3455,7 @@ final class ConnectionRuntime: Identifiable {
             if response.name == "wired.error" {
                 throw WiredError(message: response)
             }
+            board?.apply(response)
         }
     }
 

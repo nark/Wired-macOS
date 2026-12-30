@@ -22,7 +22,7 @@ struct LinkedSectionHeader<Items: View>: View {
         HStack(spacing: 6) {
             Button(action: toggle) {
                 HStack(spacing: 6) {
-                    Text(title).textCase(.uppercase).lineLimit(1)
+                    Text(title).textCase(.uppercase).lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     Image(systemName: isOpen ? "chevron.down" : "chevron.right")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -30,6 +30,7 @@ struct LinkedSectionHeader<Items: View>: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(title)
             .accessibilityLabel(title)
             .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
 

@@ -78,6 +78,12 @@ extension FilesViewModel {
 
     func isFromLinkedServer(_ item: FileItem) -> Bool { item.origin != nil || linkedRoot(of: item.path) != nil }
 
+    /// A path as people read it.
+    func displayPath(_ path: String) -> String {
+        guard let root = linkedRoot(of: path) else { return path }
+        return (["", root.displayName] + path.split(separator: "/").dropFirst().map(String.init)).joined(separator: "/")
+    }
+
     /// Above the files: whose they are, or who else reads them.
     func linkedLine(for path: String) -> (text: String, tooltip: String)? {
         if let root = linkedRoot(of: path), let origin = root.origin {

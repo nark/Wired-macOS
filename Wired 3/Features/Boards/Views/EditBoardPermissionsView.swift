@@ -156,7 +156,7 @@ struct EditBoardPermissionsView: View {
         defer { isLoading = false }
         if runtime.hasPrivilege("wired.account.board.get_board_info") {
             do {
-                try await runtime.getBoardInfo(path: board.path)
+                try await runtime.getBoardInfo(path: board.path, into: board)
             } catch {
                 runtime.lastError = error
             }
@@ -193,7 +193,7 @@ struct EditBoardPermissionsView: View {
                     everyoneRead: everyoneLevel.read,
                     everyoneWrite: everyoneLevel.write
                 )
-                try await runtime.getBoardInfo(path: board.path)
+                try await runtime.getBoardInfo(path: board.path, into: board)
                 await MainActor.run { dismiss() }
             } catch {
                 await MainActor.run {

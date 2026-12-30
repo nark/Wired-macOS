@@ -1104,7 +1104,7 @@ struct FilesView: View {
         .onChange(of: itemToChatAbout?.path, initial: true) { _, _ in
             runtime.filesChatAboutCandidate = itemToChatAbout.map { SharedItem.file($0) }
         }
-        .navigationSubtitle(breadcrumbPath)
+        .navigationSubtitle(filesViewModel.displayPath(breadcrumbPath))
 #endif
         .onAppear {
             let persistedViewType = preferredFileViewType

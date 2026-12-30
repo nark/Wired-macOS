@@ -56,6 +56,7 @@ struct LinkedFoldersTests {
         #expect(files.isFromLinkedServer(FileItem("Plans", path: "/Shared by The Workshop/Plans", type: .directory)))
         #expect(!files.isFromLinkedServer(FileItem("Plans", path: "/Plans", type: .directory)))
         #expect(!files.isFromLinkedServer(FileItem("/", path: "/", type: .directory)))
+        #expect(files.displayPath("/Shared by The Workshop/Plans") == "/The Workshop/Plans" && files.displayPath("/Plans") == "/Plans")
         #expect(!files.isFromLinkedServer(FileItem("X", path: "/Shared by The Workshopping", type: .directory)))
     }
 

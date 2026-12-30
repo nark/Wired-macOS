@@ -269,7 +269,7 @@ struct FileInfoSheet: View {
                         .lineLimit(1)
                 }
 
-                Text(info.path)
+                Text(filesViewModel.displayPath(info.path))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

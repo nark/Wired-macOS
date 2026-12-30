@@ -1619,6 +1619,11 @@
 "The users of the servers you tick will be able to read and download what this folder contains. Each server decides who, among its users, has access. You can stop sharing at any time." = "Les utilisateurs des serveurs cochés pourront lire et télécharger ce que contient ce dossier. Chaque serveur décide qui, chez lui, y a accès. Vous pourrez arrêter le partage à tout moment.";
 "The users of %1$@ will be able to read and download what this folder contains. %1$@ decides who, among its users, has access. You can stop sharing at any time." = "Les utilisateurs de %1$@ pourront lire et télécharger ce que contient ce dossier. C’est %1$@ qui décide qui, chez lui, y a accès. Vous pourrez arrêter le partage à tout moment.";
 "“%@” will no longer appear for the users of this server, neither its boards, its chats nor its folders. You can show it again in Administration › Linked Servers." = "« %@ » n’apparaîtra plus pour les utilisateurs de ce serveur : ni ses forums, ni ses chats, ni ses dossiers. Vous pourrez l’afficher de nouveau dans Administration › Serveurs liés.";
+"Public Chats" = "Chats publics";
+"Private Chats" = "Discussions privées";
+"*No topic set*" = "*Aucun sujet*";
+"Join Chat" = "Rejoindre le chat";
+"You are not joined to this chat." = "Vous n’êtes pas dans ce chat.";
 "links.rename" = "Renommer…";
 "Expanded" = "Déplié";
 "Collapsed" = "Replié";
