@@ -217,7 +217,7 @@
 "Italic" = "Italique";
 "Inline Code" = "Code inline";
 "Link" = "Lien";
-"Quote" = "Citation";
+"Quote" = "Citer";
 "List" = "Liste";
 "Edit" = "Éditer";
 "Preview" = "Aperçu";
@@ -475,7 +475,7 @@
 "Loading boards…" = "Chargement des forums…";
 "No Boards" = "Aucun forum";
 "No Smart Boards" = "Aucun forum intelligent";
-"SMART BOARDS" = "SMART BOARDS";
+"SMART BOARDS" = "FORUMS INTELLIGENTS";
 "BOARDS" = "FORUMS";
 "Delete Smart Board" = "Supprimer le forum intelligent";
 "Rename Board" = "Renommer le forum";

@@ -219,6 +219,29 @@ struct PostRowView: View {
         #endif
     }
 
+    private var actionButtons: some View {
+        HStack(spacing: 6) {
+            if canReply {
+                PostActionButton(label: "Reply", icon: "arrowshape.turn.up.left", action: onReply)
+                    .help("Reply")
+                PostActionButton(label: "Quote", icon: "quote.bubble", action: { onQuote(currentSelectedText()) })
+                    .help("Quote")
+            }
+            if let onChat {
+                PostActionButton(label: SharedItem.chatActionTitle, icon: "bubble.left.and.text.bubble.right", action: onChat)
+                    .help("Talk about this post in a chat or a private message")
+            }
+            if canEdit {
+                PostActionButton(label: "Edit", icon: "pencil", action: onEdit)
+                    .help("Edit")
+            }
+            if canDelete {
+                PostActionButton(label: "Delete", icon: "trash", destructive: true, action: onDelete)
+                    .help("Delete")
+            }
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Author header
@@ -363,19 +386,10 @@ struct PostRowView: View {
                     )
                 }
                 Spacer()
-                if canReply {
-                    PostActionButton(label: "Reply", icon: "arrowshape.turn.up.left", action: onReply)
-                    PostActionButton(label: "Quote", icon: "quote.bubble", action: { onQuote(currentSelectedText()) })
-                }
-                if let onChat {
-                    PostActionButton(label: SharedItem.chatActionTitle, icon: "bubble.left.and.text.bubble.right", action: onChat)
-                        .help("Talk about this post in a chat or a private message")
-                }
-                if canEdit {
-                    PostActionButton(label: "Edit", icon: "pencil", action: onEdit)
-                }
-                if canDelete {
-                    PostActionButton(label: "Delete", icon: "trash", destructive: true, action: onDelete)
+                // Icons alone when the column is too narrow for the words.
+                ViewThatFits(in: .horizontal) {
+                    actionButtons.labelStyle(.titleAndIcon)
+                    actionButtons.labelStyle(.iconOnly)
                 }
             }
             .padding(.top, 12)

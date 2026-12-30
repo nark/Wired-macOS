@@ -15,14 +15,19 @@ struct PostActionButton: View {
     let action: () -> Void
     @State private var isHovering = false
 
+    private var color: Color {
+        if destructive { return isHovering ? .red : .red.opacity(0.75) }
+        return isHovering ? .primary : .secondary
+    }
+
     var body: some View {
         Button(action: action) {
-            Label(label, systemImage: icon)
-                .labelStyle(.titleAndIcon)
+            // Titles come in English, or in the language of the user already.
+            Label(LocalizedStringKey(label), systemImage: icon)
+                .lineLimit(1)
+                .fixedSize()
                 .font(.caption)
-                .foregroundStyle(destructive
-                                 ? (isHovering ? Color.red : Color.red.opacity(0.75))
-                                 : (isHovering ? Color.primary : Color.secondary))
+                .foregroundStyle(color)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 4)
                 .background(
