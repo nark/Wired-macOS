@@ -64,10 +64,13 @@ struct EditBoardPermissionsView: View {
         return values.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
+    /// All that a linked server shares, not one board.
+    private var isLinkedRoot: Bool { board.isFromLinkedServer && !board.path.contains("/") }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Board Permissions")
+                Text(isLinkedRoot ? "Who sees what this server shares" : "Board Permissions")
                     .font(.headline)
                 Spacer()
             }
@@ -76,8 +79,8 @@ struct EditBoardPermissionsView: View {
             Divider()
 
             Form {
-                Section("Board") {
-                    LabeledContent("Path", value: board.displayName == board.name ? board.path : board.displayName)
+                Section(isLinkedRoot ? "Linked Server" : "Board") {
+                    LabeledContent(isLinkedRoot ? "Name" : "Path", value: board.displayName == board.name ? board.path : board.displayName)
                 }
 
                 Section("Permissions") {

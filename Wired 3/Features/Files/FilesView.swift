@@ -1068,8 +1068,6 @@ struct FilesView: View {
                 Divider()
             }
 
-            LinkedFolderLine(files: filesViewModel, path: breadcrumbPath)
-
             switch filesViewModel.selectedFileViewType {
             case .tree:
                 treeContent
@@ -1092,6 +1090,7 @@ struct FilesView: View {
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                LinkedFolderLine(files: filesViewModel, path: breadcrumbPath)
                 FilesServerInfos()
             }
             .frame(height: 40)

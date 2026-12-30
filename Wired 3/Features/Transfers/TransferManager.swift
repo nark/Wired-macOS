@@ -145,9 +145,9 @@ final class TransferManager: ObservableObject {
         let isFolder = (file.type.isDirectoryLike)
         if isFolder {
             // Download folders into Downloads/<foldername>
-            destination = (downloadPath as NSString).appendingPathComponent(file.name)
+            destination = (downloadPath as NSString).appendingPathComponent(file.localName)
         } else {
-            destination = (downloadPath as NSString).appendingPathComponent(file.name)
+            destination = (downloadPath as NSString).appendingPathComponent(file.localName)
         }
 
         _ = download(file, to: destination, with: connectionID)
@@ -160,7 +160,7 @@ final class TransferManager: ObservableObject {
 
     @discardableResult
     func queueDownload(_ file: FileItem, with connectionID: UUID, overwriteExistingFile: Bool) -> DownloadQueueOutcome {
-        let destination = (downloadPath as NSString).appendingPathComponent(file.name)
+        let destination = (downloadPath as NSString).appendingPathComponent(file.localName)
         return queueDownload(file, to: destination, with: connectionID, overwriteExistingFile: overwriteExistingFile)
     }
 
@@ -169,7 +169,7 @@ final class TransferManager: ObservableObject {
         let requestedFinalDestination = normalizedFinalDestination(for: destination)
         let finalDestination = canonicalResumeFinalDestination(
             requestedFinalDestination: requestedFinalDestination,
-            expectedName: file.name,
+            expectedName: file.localName,
             remotePath: file.path,
             connectionID: connectionID
         )

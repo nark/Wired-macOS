@@ -1646,3 +1646,7 @@
 "Suspended the link with %1$@ (%2$@): another identity answers at its address" = "Suspended the link with %1$@ (%2$@): another identity answers at its address";
 "Unlinked a server" = "Unlinked a server";
 "Unlinked from %1$@ (%2$@)" = "Unlinked from %1$@ (%2$@)";
+"Who sees what this server shares" = "Who sees what this server shares";
+"Linked Server" = "Linked Server";
+"%@ file" = "%@ file";
+"%@ files" = "%@ files";

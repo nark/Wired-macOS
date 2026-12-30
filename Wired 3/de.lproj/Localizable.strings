@@ -1643,3 +1643,7 @@
 "Suspended the link with %1$@ (%2$@): another identity answers at its address" = "Verbindung mit %1$@ (%2$@) ausgesetzt: Unter der Adresse antwortet eine andere Identität";
 "Unlinked a server" = "Einen Server getrennt";
 "Unlinked from %1$@ (%2$@)" = "Getrennt von %1$@ (%2$@)";
+"Who sees what this server shares" = "Wer sieht, was dieser Server teilt";
+"Linked Server" = "Verknüpfter Server";
+"%@ file" = "%@ Datei";
+"%@ files" = "%@ Dateien";

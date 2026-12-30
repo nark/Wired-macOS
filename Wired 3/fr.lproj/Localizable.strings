@@ -1653,3 +1653,7 @@
 "Suspended the link with %1$@ (%2$@): another identity answers at its address" = "Liaison avec %1$@ (%2$@) suspendue : une autre identité répond à son adresse";
 "Unlinked a server" = "A délié un serveur";
 "Unlinked from %1$@ (%2$@)" = "Délié de %1$@ (%2$@)";
+"Who sees what this server shares" = "Qui voit ce que ce serveur partage";
+"Linked Server" = "Serveur lié";
+"%@ file" = "%@ fichier";
+"%@ files" = "%@ fichiers";

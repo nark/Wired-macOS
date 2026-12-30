@@ -23,7 +23,7 @@ struct FilesServerInfos: View {
 
     private var serverSummary: String {
         guard let serverInfo = runtime.serverInfo else {
-            return "Loading server stats…"
+            return String(localized: "Loading server information…")
         }
 
         let size = ByteCountFormatter.string(
@@ -36,7 +36,6 @@ struct FilesServerInfos: View {
 
     private func fileCountString(_ count: UInt64) -> String {
         let formattedCount = count.formatted(.number.notation(.compactName))
-        let suffix = count == 1 ? "file" : "files"
-        return "\(formattedCount) \(suffix)"
+        return String(format: count == 1 ? String(localized: "%@ file") : String(localized: "%@ files"), formattedCount)
     }
 }

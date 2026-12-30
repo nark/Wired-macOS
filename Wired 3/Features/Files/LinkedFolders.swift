@@ -21,6 +21,12 @@ extension FileItem {
         return origin + name.dropFirst(given.count)
     }
 
+    /// Its name on this Mac, once downloaded.
+    var localName: String {
+        let shown = displayName.replacingOccurrences(of: "/", with: "-")
+        return shown.isEmpty || shown.hasPrefix(".") ? name : shown
+    }
+
     /// The board messages rename it, hide it and say who sees it: boards, chats and folders go together.
     @MainActor func linkedBoard(in runtime: ConnectionRuntime) -> Board {
         let path = path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -84,7 +90,7 @@ extension FilesViewModel {
         return (["", root.displayName] + path.split(separator: "/").dropFirst().map(String.init)).joined(separator: "/")
     }
 
-    /// Above the files: whose they are, or who else reads them.
+    /// Whose these files are, or who else reads them.
     func linkedLine(for path: String) -> (text: String, tooltip: String)? {
         if let root = linkedRoot(of: path), let origin = root.origin {
             return (String(format: root.isAvailable ? String(localized: "Shared by %@.") : String(localized: "%@ is away."), origin), "")
@@ -123,22 +129,22 @@ extension FilesViewModel {
     }
 }
 
-/// One quiet line above the files.
+/// In the bar below the files, which is always there: a line that comes and goes with the selection would move the list.
 struct LinkedFolderLine: View {
     @ObservedObject var files: FilesViewModel
     let path: String
 
     var body: some View {
         if let line = files.linkedLine(for: path) {
-            Text(line.text)
-                .font(.callout)
+            Label(line.text, systemImage: "link")
+                .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .help(line.tooltip)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-            Divider()
+                .truncationMode(.middle)
+                .help(line.tooltip.isEmpty ? line.text : line.tooltip)
+                .frame(maxWidth: 320, alignment: .trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
         }
     }
 }

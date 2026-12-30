@@ -45,6 +45,13 @@ struct LinkedFoldersTests {
         #expect(shared("/Shared by The Workshop (2)").displayName == "The Workshop (2)")
         #expect(shared("/Neighbours").displayName == "Neighbours")
         #expect(!shared("/Shared by The Workshop/Plans").isLinkedRoot)
+        // The name of a server never leads out of the downloads.
+        #expect(shared("/Shared by The Workshop").localName == "The Workshop" && shared("/Neighbours").localName == "Neighbours")
+        for origin in ["..", ".hidden", "../../x"] {
+            var folder = shared("/Shared by " + origin.replacingOccurrences(of: "/", with: "-"))
+            folder.origin = origin
+            #expect(!folder.localName.hasPrefix(".") && !folder.localName.contains("/"))
+        }
         // Its name alone proves nothing.
         #expect(item("/Shared by The Workshop").displayName == "Shared by The Workshop")
     }
