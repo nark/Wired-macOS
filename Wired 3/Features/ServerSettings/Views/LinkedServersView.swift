@@ -19,7 +19,8 @@ struct LinkedServersView: View {
     private var servers: [LinkedServer] { runtime.linkedServers ?? [] }
 
     var body: some View {
-        content
+        // One container whatever it shows: a window opened on the empty page stays when the list replaces it.
+        ZStack { content }
             .task(id: runtime.userID) { await runtime.refreshLinkedServers() }
             .sheet(isPresented: $isInviting) { InviteServerSheet(runtime: runtime) }
             .sheet(isPresented: Binding(
@@ -57,6 +58,7 @@ struct LinkedServersView: View {
                     acceptButton
                     inviteButton
                 }
+                .fixedSize()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -226,6 +228,8 @@ private struct PendingInvitationRow: View {
 /// the one this user came by is proposed.
 private struct OwnAddressField: View {
     @Binding var address: String
+    /// The other server is on this network too: a local address does.
+    var isLocalFine = false
 
     static func proposal(for runtime: ConnectionRuntime) -> String { runtime.sharedLinkServer ?? "" }
 
@@ -249,7 +253,7 @@ private struct OwnAddressField: View {
     private var warning: LocalizedStringKey? {
         guard !address.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         guard let parsed = ServerAddress(address) else { return "Write a name or an IPv4 address, with its port if needed: server.example:4871." }
-        return parsed.isLocal ? "This address only works on this network: the other server may not reach it." : nil
+        return parsed.isLocal && !isLocalFine ? "This address only works on this network: the other server may not reach it." : nil
     }
 }
 
@@ -315,7 +319,7 @@ struct InviteServerSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         HStack {
             Spacer()
-            Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            Button("links.done") { dismiss() }.keyboardShortcut(.defaultAction)
         }
     }
 
@@ -389,21 +393,22 @@ struct AcceptInvitationSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(title).font(.headline)
 
-            TextField("Paste the code or the link you received", text: $text, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(.caption, design: .monospaced))
-                .lineLimit(2...3)
-                .autocorrectionDisabled()
-                .disabled(acceptance.isLinking)
-
-            if let invitation, isOwn(invitation) {
-                Text("This invitation comes from this server: send it to the administrator of the other one.")
-                    .foregroundStyle(.secondary)
-            } else if let invitation {
+            if let invitation, !isOwn(invitation) {
+                // What the code says takes its place.
                 details(of: invitation)
-            } else if !trimmed.isEmpty {
-                Text("This code is incomplete or damaged. Copy it again in full.")
-                    .foregroundStyle(.secondary)
+            } else {
+                TextField("Paste the code or the link you received", text: $text, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(.caption, design: .monospaced))
+                    .lineLimit(2...3)
+                    .autocorrectionDisabled()
+                if invitation != nil {
+                    Text("This invitation comes from this server: send it to the administrator of the other one.")
+                        .foregroundStyle(.secondary)
+                } else if !trimmed.isEmpty {
+                    Text("This code is incomplete or damaged. Copy it again in full.")
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if let failure = acceptance.failure {
@@ -463,7 +468,7 @@ struct AcceptInvitationSheet: View {
             What %1$@ shares will appear to your users, under “Shared by %1$@”. You can unlink at any time.
             """), invitation.serverName))
             .fixedSize(horizontal: false, vertical: true)
-        OwnAddressField(address: $address)
+        OwnAddressField(address: $address, isLocalFine: invitation.address.isLocal)
             .disabled(acceptance.isLinking)
     }
 

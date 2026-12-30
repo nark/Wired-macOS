@@ -330,6 +330,16 @@ struct NewConnectionFormView: View {
     }
 
     private func connect() {
+        // An invitation pasted here is not the address of a server.
+        if let url = URL(string: hostname.trimmingCharacters(in: .whitespacesAndNewlines)), InvitationLink.isInvitation(url) {
+            connectionController.presentedNewConnection = nil
+            #if os(macOS)
+            connectionController.presentedNewConnectionWindowNumber = nil
+            #endif
+            dismiss()
+            DispatchQueue.main.async { InvitationOpener.open(url, with: connectionController) }
+            return
+        }
         let normalized = NewConnectionDraft(
             hostname: hostname.trimmingCharacters(in: .whitespacesAndNewlines),
             login: login.trimmingCharacters(in: .whitespacesAndNewlines),

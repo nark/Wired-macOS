@@ -1482,6 +1482,7 @@
 "links.hide" = "Hide";
 "links.share" = "Share";
 "links.details" = "Details";
+"links.done" = "Done";
 "links.copied" = "Copied";
 "links.try_again" = "Try Again";
 "Share With Linked Servers…" = "Share With Linked Servers…";

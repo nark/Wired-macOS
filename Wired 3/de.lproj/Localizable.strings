@@ -1479,6 +1479,7 @@
 "links.hide" = "Ausblenden";
 "links.share" = "Teilen";
 "links.details" = "Details";
+"links.done" = "Fertig";
 "links.copied" = "Kopiert";
 "links.try_again" = "Erneut versuchen";
 "Share With Linked Servers…" = "Mit verbundenen Servern teilen…";
