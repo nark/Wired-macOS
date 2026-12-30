@@ -34,6 +34,7 @@ struct FilesTreeView: View {
     let canCreateFolderInDirectory: (FileItem) -> Bool
     let canDropRemoteItem: (String, FileItem, Bool) -> Bool
     let canSetLabel: Bool
+    var linkedActionsForItem: (FileItem) -> [FileMenuAction] = { _ in [] }
     let onRequestSetLabel: ([FileItem], FileLabelValue) -> Void
     let onUploadURLs: ([URL], FileItem) -> Void
     let onMoveRemoteItem: (_ sourcePath: String, _ destinationDirectory: FileItem, _ link: Bool) async throws -> Void
@@ -139,6 +140,8 @@ struct FilesTreeView: View {
             canCreateFolderInDirectory: canCreateFolderInDirectory,
             canDropRemoteItem: canDropRemoteItem,
             canSetLabel: canSetLabel,
+            linkedActionsForItem: linkedActionsForItem,
+            isFromLinkedServer: { filesViewModel.isFromLinkedServer($0) },
             onRequestSetLabel: onRequestSetLabel,
             savedScrollOffset: filesViewModel.treeScrollOffset,
             onScrollOffsetChange: { filesViewModel.treeScrollOffset = $0 }

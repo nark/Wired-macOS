@@ -29,6 +29,10 @@ struct LinkedServer: Identifiable, Equatable {
     /// The public chats of this server shared with it, and those it shares.
     let sharedChats: [String]
     let offeredChats: [String]
+    /// The paths of the folders of this server shared with it, and the names of those it shares.
+    let sharedFolders: [String]
+    let offeredFolders: [String]
+    let offeredFolderCount: Int
 
     init?(_ message: P7Message) {
         guard let id = message.uuid(forField: "wired.federation.link"),
@@ -45,14 +49,21 @@ struct LinkedServer: Identifiable, Equatable {
         offeredBoards = (message.stringList(forField: "wired.federation.offered_boards") ?? []).filter { !$0.isEmpty }
         sharedChats = (message.stringList(forField: "wired.federation.shared_chats") ?? []).filter { !$0.isEmpty }
         offeredChats = (message.stringList(forField: "wired.federation.offered_chats") ?? []).filter { !$0.isEmpty }
+        sharedFolders = (message.stringList(forField: "wired.federation.shared_folders") ?? []).filter { !$0.isEmpty }
+        offeredFolders = (message.stringList(forField: "wired.federation.offered_folders") ?? []).filter { !$0.isEmpty }
+        offeredFolderCount = Int(message.uint32(forField: "wired.federation.offered_folder_count") ?? 0)
     }
 
     /// It shares something nobody here sees yet: the administrator who invited it has to show them once.
-    var waitsToBeShown: Bool { !isShown && (offered > 0 || !offeredChats.isEmpty) }
+    var waitsToBeShown: Bool { !isShown && (offered > 0 || !offeredChats.isEmpty || offeredFolderCount > 0) }
 
     /// The board above `path` through which it already reads it, when there is one.
     func boardSharing(_ path: String) -> String? {
         sharedBoards.filter { path.hasPrefix($0 + "/") }.max { $0.count < $1.count }
+    }
+
+    func folderSharing(_ path: String) -> String? {
+        sharedFolders.filter { path.hasPrefix($0 + "/") }.max { $0.count < $1.count }
     }
 
     /// The servers that have just accepted an invitation of this one. On the side that accepts, a

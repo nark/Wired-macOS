@@ -208,6 +208,8 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
     let canCreateFolderInDirectory: (FileItem) -> Bool
     let canDropRemoteItem: (String, FileItem, Bool) -> Bool
     let canSetLabel: Bool
+    let linkedActionsForItem: (FileItem) -> [FileMenuAction]
+    let isFromLinkedServer: (FileItem) -> Bool
     let onRequestSetLabel: ([FileItem], FileLabelValue) -> Void
     let savedScrollOffset: CGFloat
     let onScrollOffsetChange: (CGFloat) -> Void
@@ -356,7 +358,8 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 String(item.dataSize),
                 String(item.rsrcSize),
                 String(modified),
-                String(item.label.rawValue)
+                String(item.label.rawValue),
+                String(item.isAvailable)
             ].joined(separator: "|")
         }
 
@@ -489,7 +492,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 return cell
             }()
 
-            cell.textField?.stringValue = item.name
+            cell.textField?.stringValue = item.displayName
             cell.imageView?.image = remoteItemIconImage(for: item, size: 16)
             let labelDot = cell.subviews.compactMap { $0 as? FileLabelDotView }
                 .first(where: { $0.identifier == NSUserInterfaceItemIdentifier("FileLabelDot") })
@@ -541,12 +544,13 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 statusIcon?.image = NSImage(systemSymbolName: "link.circle", accessibilityDescription: "Pair inactive")
                 cell.toolTip = NSLocalizedString("Sync inactive", comment: "")
             }
+            cell.showLink(of: item, in: statusIcon)
             return cell
         }
 
         /// Typing the first letters goes to the item.
         func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
-            items.indices.contains(row) ? items[row].name : nil
+            items.indices.contains(row) ? items[row].displayName : nil
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -827,7 +831,7 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
                 return shouldLink ? .link : .move
             }
 
-            if !finderDroppedURLs(from: info).isEmpty {
+            if !finderDroppedURLs(from: info).isEmpty, !parent.isFromLinkedServer(destination) {
                 showDropFeedback(nil, highlightColumnBackground: target.highlightsColumnBackground)
                 updateDropTargetRow(target.row)
                 return .copy
@@ -1004,8 +1008,9 @@ struct AppKitFileColumnTableView: NSViewRepresentable {
             menu.item(withTag: SyncContextMenuItemTag.syncNow)?.isEnabled = selectedSyncItem != nil && pairExists && syncState != .checking
             menu.item(withTitle: NSLocalizedString("New Folder", comment: ""))?.isEnabled = parent.canCreateFolderInDirectory(contextDirectoryTarget)
             if let labelItem = menu.item(withTag: LabelContextMenuItemTag.submenu) {
-                labelItem.isEnabled = parent.canSetLabel && !selectedItems().isEmpty
+                labelItem.isEnabled = parent.canSetLabel && !selected.isEmpty && !selected.contains { $0.origin != nil }
             }
+            menu.showLinkedActions(selected.count == 1 ? parent.linkedActionsForItem(selected[0]) : [])
         }
 
         private func selectedItems() -> [FileItem] {

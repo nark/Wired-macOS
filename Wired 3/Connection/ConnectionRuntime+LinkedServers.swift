@@ -53,7 +53,7 @@ extension ConnectionRuntime {
         for try await reply in try requireAsyncConnection().sendAndWaitMany(message) {
             replies.append(reply)
             // It is alone, and does not say it is the last one.
-            if ["wired.federation.invitation", "wired.federation.board_shares", "wired.federation.chat_shares"].contains(reply.name) { break }
+            if ["wired.federation.invitation", "wired.federation.board_shares", "wired.federation.chat_shares", "wired.federation.folder_shares"].contains(reply.name) { break }
         }
         return replies
     }
@@ -116,9 +116,25 @@ extension ConnectionRuntime {
         _ = try await linkedServerReplies("wired.federation.set_shares") {
             place.write(to: $0)
             $0.addParameter(field: "wired.federation.links", value: links.sorted())
+            if case .folder = place { return }
             $0.addParameter(field: "wired.federation.writable", value: writable)
         }
         await refreshLinkedServers()
+    }
+
+    var canShareFolders: Bool { canShareWithLinkedServers(nil) && serverSupports("wired.federation.folder_shares") }
+
+    /// The server allows it to nobody, for this place.
+    func isRefused(_ error: Error) -> Bool {
+        guard case AsyncConnectionError.serverError(let message) = error else { return false }
+        return message.enumeration(forField: "wired.error").flatMap { spec.errorsByID[Int($0)]?.name } == "wired.error.permission_denied"
+    }
+
+    /// Whether some users of this server cannot read a folder, when the account may ask.
+    func isRestricted(_ folder: FileItem) async -> Bool {
+        guard folder.type.isManagedAccessType, let connection = try? requireAsyncConnection(),
+              let info = try? await FileService().getFileInfo(path: folder.path, connection: connection) else { return false }
+        return !info.everyoneRead
     }
 
     /// Whether every user may read each of these boards; those the account may not ask about are left out.
@@ -393,6 +409,7 @@ private extension SharedPlace {
         switch self {
         case .board(let board): message.addParameter(field: "wired.board.board", value: board.path)
         case .chat(let chat): message.addParameter(field: "wired.chat.id", value: chat.id)
+        case .folder(let folder): message.addParameter(field: "wired.file.path", value: folder.path)
         }
     }
 }

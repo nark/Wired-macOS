@@ -45,6 +45,8 @@ public final class Transfer {
     var isFolder: Bool = false
     var localPath: String?
     var remotePath: String?
+    /// The linked server it comes from, by name.
+    var origin: String?
     var dataTransferred: Int64 = 0
     var rsrcTransferred: Int64 = 0
     var actualTransferred: Int64 = 0
@@ -65,6 +67,8 @@ public final class Transfer {
     var state: TransferState = TransferState.waiting
     var error: String = ""
 
+    /// The place given is the one in the queue of that server.
+    @Transient var isQueuedAtOrigin = false
     @Transient var connection: AsyncConnection?
     @Transient var transferConnection: TransferConnection?
     @Transient var file: FileItem?
@@ -103,6 +107,8 @@ public final class Transfer {
     /// server, such as a new position in its queue, may still arrive after it.
     func advance(to next: TransferState, queuePosition position: Int = 0) {
         guard isWorking() else { return }
+        // It waits here first, then there: only there can its place go up again.
+        if next != .queued { isQueuedAtOrigin = false } else if origin != nil, state == .queued, position > queuePosition { isQueuedAtOrigin = true }
         state = next
         queuePosition = position
     }
@@ -132,9 +138,10 @@ public final class Transfer {
             return NSLocalizedString("Queued", comment: "")
 
         case .waiting:
-            return NSLocalizedString("Waiting", comment: "")
+            return origin.map { String(format: String(localized: "Waiting for %@"), $0) } ?? NSLocalizedString("Waiting", comment: "")
 
         case .queued:
+            if isQueuedAtOrigin, let origin { return String(format: String(localized: "Waiting for %1$@, position %2$lld"), origin, queuePosition) }
             return queuePosition > 0
                 ? String(format: NSLocalizedString("Queued at position %lld", comment: ""), queuePosition)
                 : NSLocalizedString("Queued", comment: "")

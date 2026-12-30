@@ -88,6 +88,9 @@ final class FilesViewModel: ObservableObject {
         let selectionPath: String?
     }
     private var savedBrowseState: SavedBrowseState?
+    var topLevelItemsBeforeSearch: [FileItem] {
+        (savedBrowseState?.childrenByPath["/"] ?? []) + (savedBrowseState?.columns.first { $0.path == "/" }?.items ?? [])
+    }
 
     // MARK: -
 
@@ -258,6 +261,18 @@ final class FilesViewModel: ObservableObject {
         await syncDirectorySubscriptions()
     }
 
+    private func list(_ path: String, _ fileService: FileServiceProtocol, _ connection: AsyncConnection) async throws -> [FileItem] {
+        do {
+            return try await withFileNetworkActivity {
+                var files: [FileItem] = []
+                for try await file in fileService.listDirectory(path: path, recursive: false, connection: connection) { files.append(file) }
+                return files
+            }
+        } catch {
+            throw inWords(error, about: path)
+        }
+    }
+
     /// `isStillWanted` is asked once the listing is there: the user may have gone elsewhere meanwhile.
     func loadColumn(for item: FileItem, isStillWanted: ((FileColumn) -> Bool)? = nil) async -> FileColumn? {
         guard let connection = runtime?.connection as? AsyncConnection,
@@ -265,18 +280,8 @@ final class FilesViewModel: ObservableObject {
             return nil
         }
 
-        var files: [FileItem] = []
-
         do {
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(
-                    path: item.path,
-                    recursive: false,
-                    connection: connection
-                ) {
-                    files.append(file)
-                }
-            }
+            let files = try await list(item.path, fileService, connection)
             deniedDirectoryPaths.remove(normalizedRemotePath(item.path))
 
             let column = FileColumn(
@@ -319,18 +324,8 @@ final class FilesViewModel: ObservableObject {
         let path = columns[index].path
         let previousSelection = columns[index].selection
 
-        var files: [FileItem] = []
-
         do {
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(
-                    path: path,
-                    recursive: false,
-                    connection: connection
-                ) {
-                    files.append(file)
-                }
-            }
+            var files = try await list(path, fileService, connection)
             deniedDirectoryPaths.remove(normalizedRemotePath(path))
 
             // The columns may have changed while the listing was in flight
@@ -452,8 +447,12 @@ final class FilesViewModel: ObservableObject {
             throw WiredError(withTitle: "File Info Error", message: "Not connected")
         }
 
-        return try await withFileNetworkActivity {
-            try await fileService.getFileInfo(path: path, connection: connection)
+        do {
+            return try await withFileNetworkActivity {
+                try await fileService.getFileInfo(path: path, connection: connection)
+            }
+        } catch {
+            throw inWords(error, about: path)
         }
     }
 
@@ -480,12 +479,7 @@ final class FilesViewModel: ObservableObject {
               let fileService else { return }
 
         do {
-            var items: [FileItem] = []
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(path: rootPath, recursive: false, connection: connection) {
-                    items.append(file)
-                }
-            }
+            let items = try await list(rootPath, fileService, connection)
             treeChildrenByPath[rootPath] = items
             expandedTreePaths.insert("/")
             expandedTreePaths.insert(rootPath)
@@ -508,12 +502,7 @@ final class FilesViewModel: ObservableObject {
               let fileService else { return }
 
         do {
-            var items: [FileItem] = []
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(path: directoryPath, recursive: false, connection: connection) {
-                    items.append(file)
-                }
-            }
+            let items = try await list(directoryPath, fileService, connection)
             deniedDirectoryPaths.remove(normalizedRemotePath(directoryPath))
             treeChildrenByPath[directoryPath] = items
             treeViewRevision &+= 1
@@ -612,12 +601,7 @@ final class FilesViewModel: ObservableObject {
               let fileService else { return false }
 
         do {
-            var items: [FileItem] = []
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(path: normalized, recursive: false, connection: connection) {
-                    items.append(file)
-                }
-            }
+            let items = try await list(normalized, fileService, connection)
 
             deniedDirectoryPaths.remove(normalized)
             treeRootPath = normalized
@@ -990,6 +974,7 @@ extension FilesViewModel {
         if treeChildrenByPath[normalized] != nil || expandedTreePaths.contains(normalized) || normalized == "/" {
             await reloadTreeDirectory(normalized)
         }
+        if normalized == "/" { spreadAvailability() }
     }
 
     @MainActor
@@ -998,12 +983,7 @@ extension FilesViewModel {
               let fileService else { return }
 
         do {
-            var items: [FileItem] = []
-            try await withFileNetworkActivity {
-                for try await file in fileService.listDirectory(path: path, recursive: false, connection: connection) {
-                    items.append(file)
-                }
-            }
+            var items = try await list(path, fileService, connection)
             items = FileItem.keepingIdentities(of: treeChildrenByPath[path] ?? [], in: items)
             if let shown = treeChildrenByPath[path], shown == items { return }
             treeChildrenByPath[path] = items

@@ -191,6 +191,8 @@ struct AppKitFilesTreeView: NSViewRepresentable {
     let canCreateFolderInDirectory: (FileItem) -> Bool
     let canDropRemoteItem: (String, FileItem, Bool) -> Bool
     let canSetLabel: Bool
+    let linkedActionsForItem: (FileItem) -> [FileMenuAction]
+    let isFromLinkedServer: (FileItem) -> Bool
     let onRequestSetLabel: ([FileItem], FileLabelValue) -> Void
     let savedScrollOffset: CGPoint
     let onScrollOffsetChange: (CGPoint) -> Void
@@ -551,7 +553,8 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                     String(item.dataSize),
                     String(item.rsrcSize),
                     String(modified),
-                    String(item.label.rawValue)
+                    String(item.label.rawValue),
+                    String(item.isAvailable)
                 ].joined(separator: "|")
             }
         }
@@ -878,7 +881,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                 ])
                 return cell
             }()
-            cell.textField?.stringValue = item.name
+            cell.textField?.stringValue = item.displayName
             cell.imageView?.image = remoteItemIconImage(for: item, size: 16)
             let labelDot = cell.subviews.compactMap { $0 as? TreeFileLabelDotView }
                 .first(where: { $0.identifier == NSUserInterfaceItemIdentifier("FileLabelDot") })
@@ -931,6 +934,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                 statusIcon?.image = NSImage(systemSymbolName: "link.circle", accessibilityDescription: "Pair inactive")
                 cell.toolTip = NSLocalizedString("Sync inactive", comment: "")
             }
+            cell.showLink(of: item, in: statusIcon)
             return cell
         }
 
@@ -1206,7 +1210,7 @@ struct AppKitFilesTreeView: NSViewRepresentable {
             }
 
             let urls = finderDroppedURLs(from: info)
-            guard !urls.isEmpty else {
+            guard !urls.isEmpty, !parent.isFromLinkedServer(destination) else {
                 clearDropState()
                 return []
             }
@@ -1418,8 +1422,9 @@ struct AppKitFilesTreeView: NSViewRepresentable {
                 newFolderItem.isEnabled = parent.canCreateFolderInDirectory(contextDirectoryTarget)
             }
             if let labelItem = menu.item(withTag: LabelContextMenuItemTag.submenu) {
-                labelItem.isEnabled = parent.canSetLabel && !selectedItems.isEmpty
+                labelItem.isEnabled = parent.canSetLabel && !selectedItems.isEmpty && !selectedItems.contains { $0.origin != nil }
             }
+            menu.showLinkedActions(selectedItems.count == 1 ? parent.linkedActionsForItem(selectedItems[0]) : [])
         }
 
         @objc private func contextQuickLook() { presentQuickLook() }

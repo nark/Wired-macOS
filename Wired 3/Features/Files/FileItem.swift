@@ -186,6 +186,11 @@ public struct FileItem: Identifiable, Hashable {
     var everyoneWrite = false
     var readable = false
     var writable = false
+    /// The linked server it comes from, by name; nil for what is on this one.
+    var origin: String?
+    var isAvailable = true
+    /// For what is on this one: the linked servers that read it too.
+    var sharedWith: [String] = []
     var syncUserMode: SyncModeValue = .disabled
     var syncGroupMode: SyncModeValue = .disabled
     var syncEveryoneMode: SyncModeValue = .disabled
@@ -208,6 +213,7 @@ public struct FileItem: Identifiable, Hashable {
 
     init(_ message: P7Message, connection: AsyncConnection) {
         self.connection = connection
+        applyFederation(message)
 
         if let p = message.string(forField: "wired.file.path") {
             self.path = p

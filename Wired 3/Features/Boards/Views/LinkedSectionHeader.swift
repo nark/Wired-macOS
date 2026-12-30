@@ -65,7 +65,8 @@ extension View {
             Button("Stop Showing") { hide(item) }
         } message: { item in
             Text(String(format: String(localized: """
-                “%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers.
+                “%@” will no longer appear for the users of this server, neither its boards, its chats nor its folders. You can \
+                show it again in Administration › Linked Servers.
                 """), title(item)))
         }
     }

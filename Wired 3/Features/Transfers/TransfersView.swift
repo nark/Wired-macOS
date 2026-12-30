@@ -177,7 +177,7 @@ struct TransfersView: View {
 //                                .help(transfer.error)
 //                            }
 
-                    Text(serverName(for: transfer))
+                    Text(sourceName(for: transfer))
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -315,6 +315,11 @@ struct TransfersView: View {
 
     private func canShowRemote(_ items: [Transfer]) -> Bool {
         items.contains { ($0.remotePath?.isEmpty == false) && $0.connectionID != nil }
+    }
+
+    private func sourceName(for transfer: Transfer) -> String {
+        guard let origin = transfer.origin else { return serverName(for: transfer) }
+        return String(format: String(localized: "%1$@, via %2$@"), origin, serverName(for: transfer))
     }
 
     private func serverName(for transfer: Transfer) -> String {

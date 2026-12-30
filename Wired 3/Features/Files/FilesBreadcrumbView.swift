@@ -122,7 +122,7 @@ struct FilesBreadcrumb: View {
     private func segment(for path: String) -> Segment {
         let normalized = normalizedRemotePath(path)
         let item = itemForPath(normalized) ?? fallbackItem(for: normalized)
-        let title = normalized == "/" ? "/" : item.name
+        let title = normalized == "/" ? "/" : item.displayName
         return Segment(path: normalized, title: title, item: item)
     }
 

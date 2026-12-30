@@ -68,6 +68,11 @@ struct FilesView: View {
 
     @State var currentSearchTask: Task<Void, Never>?
 
+    @State private var folderToShare: FileItem?
+    @State private var linkedRootToRename: FileItem?
+    @State private var linkedRootToEdit: FileItem?
+    @State private var linkedRootToHide: FileItem?
+
     private var preferredFileViewType: FileViewType {
         get { FileViewType(rawValue: preferredFileViewTypeRawValue) ?? .columns }
         nonmutating set { preferredFileViewTypeRawValue = newValue.rawValue }
@@ -442,11 +447,12 @@ struct FilesView: View {
     func canDownload(item: FileItem) -> Bool {
         runtime.hasPrivilege("wired.account.transfer.download_files")
         && isDownloadableRemoteItem(item)
+        && item.isAvailable
         && canReadDropbox(item)
     }
 
     func canDelete(item: FileItem) -> Bool {
-        guard item.path != "/" else { return false }
+        guard item.path != "/", !filesViewModel.isFromLinkedServer(item) else { return false }
         if item.type == .sync {
             return item.writable
         }
@@ -456,8 +462,9 @@ struct FilesView: View {
         return runtime.hasPrivilege("wired.account.file.delete_files")
     }
 
+    /// What a linked server shares is only read here.
     func canUpload(to directory: FileItem) -> Bool {
-        guard directory.type.isDirectoryLike else { return false }
+        guard directory.type.isDirectoryLike, !filesViewModel.isFromLinkedServer(directory) else { return false }
 
         let canUploadFiles = runtime.hasPrivilege("wired.account.transfer.upload_files")
         let canUploadDirectories = runtime.hasPrivilege("wired.account.transfer.upload_directories")
@@ -475,7 +482,7 @@ struct FilesView: View {
     }
 
     func canCreateFolder(in directory: FileItem) -> Bool {
-        guard directory.type.isDirectoryLike else { return false }
+        guard directory.type.isDirectoryLike, !filesViewModel.isFromLinkedServer(directory) else { return false }
         if directory.type.isManagedAccessType {
             return directory.writable
         }
@@ -485,6 +492,7 @@ struct FilesView: View {
     func canDropRemoteItem(from sourcePath: String, to destinationDirectory: FileItem, link: Bool) -> Bool {
         guard destinationDirectory.type.isDirectoryLike else { return false }
         guard sourcePath != "/", let sourceItem = itemForPath(sourcePath) else { return false }
+        guard !filesViewModel.isFromLinkedServer(sourceItem), !filesViewModel.isFromLinkedServer(destinationDirectory) else { return false }
 
         let requiredPrivilege = link ? "wired.account.file.create_links" : "wired.account.file.move_files"
         let sourceAllowed: Bool
@@ -511,6 +519,25 @@ struct FilesView: View {
             return true
         }
         return item.readable
+    }
+
+    private func linkedActions(for item: FileItem) -> [FileMenuAction] {
+        guard item.type.isDirectoryLike else { return [] }
+        guard item.isLinkedRoot else {
+            guard item.origin == nil, item.path != "/", runtime.canShareFolders else { return [] }
+            return [FileMenuAction(title: String(localized: "Share With Linked Servers…"), symbol: "link") { folderToShare = item }]
+        }
+        var actions: [FileMenuAction] = []
+        if runtime.hasPrivilege("wired.account.board.rename_boards") {
+            actions.append(FileMenuAction(title: String(localized: "links.rename"), symbol: "pencil") { linkedRootToRename = item })
+        }
+        if runtime.hasPrivilege("wired.account.board.set_board_info") {
+            actions.append(FileMenuAction(title: String(localized: "Edit Permissions"), symbol: "lock") { linkedRootToEdit = item })
+        }
+        if runtime.hasPrivilege("wired.account.board.delete_boards") {
+            actions.append(FileMenuAction(title: String(localized: "Stop Showing Here…"), symbol: "eye.slash") { linkedRootToHide = item })
+        }
+        return actions
     }
 
     private func activateSync(for directory: FileItem) {
@@ -610,7 +637,7 @@ struct FilesView: View {
 
     private func setLabel(_ label: FileLabelValue, on items: [FileItem]) {
         Task {
-            for item in items {
+            for item in items where !filesViewModel.isFromLinkedServer(item) {
                 do {
                     try await filesViewModel.setFileLabel(path: item.path, label: label)
                 } catch {
@@ -908,6 +935,7 @@ struct FilesView: View {
                 canDropRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
             },
             canSetLabel: runtime.hasPrivilege("wired.account.file.set_label"),
+            linkedActionsForItem: linkedActions(for:),
             onRequestSetLabel: { items, label in
                 setLabel(label, on: items)
             },
@@ -1005,6 +1033,7 @@ struct FilesView: View {
                 canDropRemoteItem(from: sourcePath, to: destinationDirectory, link: link)
             },
             canSetLabel: runtime.hasPrivilege("wired.account.file.set_label"),
+            linkedActionsForItem: linkedActions(for:),
             onRequestSetLabel: { items, label in
                 setLabel(label, on: items)
             },
@@ -1038,6 +1067,8 @@ struct FilesView: View {
 
                 Divider()
             }
+
+            LinkedFolderLine(files: filesViewModel, path: breadcrumbPath)
 
             switch filesViewModel.selectedFileViewType {
             case .tree:
@@ -1145,6 +1176,8 @@ struct FilesView: View {
                 createFolderTargetOverride = nil
             }
         }
+        .modifier(LinkedFolderSheets(toShare: $folderToShare, toRename: $linkedRootToRename,
+                                     toEditPermissions: $linkedRootToEdit, toHide: $linkedRootToHide))
         .sheet(item: $infoSheetItem) { item in
             FileInfoSheet(filesViewModel: filesViewModel, file: item)
                 .environment(runtime)

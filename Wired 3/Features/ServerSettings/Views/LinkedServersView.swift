@@ -193,7 +193,7 @@ struct LinkedServerRow: View {
     }
 
     static func sharedText(_ server: LinkedServer) -> String {
-        let names = server.sharedBoards + server.sharedChats.map(chatName)
+        let names = server.sharedBoards + server.sharedChats.map(chatName) + server.sharedFolders.map { folderName(($0 as NSString).lastPathComponent) }
         guard !names.isEmpty else { return String(localized: "Nothing is shared with it yet.") }
         return String(format: String(localized: "Shared with it: %@"), names.joined(separator: ", "))
     }
@@ -201,10 +201,14 @@ struct LinkedServerRow: View {
     /// Among boards.
     private static func chatName(_ name: String) -> String { String(format: String(localized: "%@ (public chat)"), name) }
 
+    private static func folderName(_ name: String) -> String { String(format: String(localized: "%@ (folder)"), name) }
+
     static func offerText(_ server: LinkedServer) -> String {
-        guard server.offeredChats.isEmpty else {
-            return String(format: String(localized: "%1$@ shares with you: %2$@."), server.name,
-                          (server.offeredBoards + server.offeredChats.map(chatName)).joined(separator: ", "))
+        guard server.offeredChats.isEmpty, server.offeredFolderCount == 0 else {
+            let names = server.offeredBoards + server.offeredChats.map(chatName) + server.offeredFolders.map(folderName)
+            // Until it is back after a restart, how many folders is all that is known.
+            guard !names.isEmpty else { return String(format: String(localized: "%1$@ shares %2$lld folders with you."), server.name, server.offeredFolderCount) }
+            return String(format: String(localized: "%1$@ shares with you: %2$@."), server.name, names.joined(separator: ", "))
         }
         let names = server.offeredBoards.isEmpty ? "" : " " + server.offeredBoards.joined(separator: ", ")
         // Its sub-boards are not counted: they are not named either.

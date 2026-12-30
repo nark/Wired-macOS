@@ -89,7 +89,12 @@ extension ConnectionRuntime {
 
     func reportSubject(for user: User) -> ReportSubject? {
         guard user.id != userID else { return nil }
-        return ReportSubject(nick: user.nick, origin: user.origin, login: user.login.isEmpty ? nil : user.login, userID: isConnected(user) ? user.id : nil)
+        if let origin = user.origin {
+            // Their number is that of this chat only.
+            let chat = chats.first { $0.users.contains { $0 === user } }
+            return ReportSubject(nick: user.nick, origin: origin, userID: chat == nil ? nil : user.id, chatID: chat?.id)
+        }
+        return ReportSubject(nick: user.nick, login: user.login.isEmpty ? nil : user.login, userID: isConnected(user) ? user.id : nil)
     }
 
     func reportSubject(for user: OfflineUser) -> ReportSubject? {

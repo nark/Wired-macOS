@@ -153,6 +153,7 @@
 		4CBF0A0D2F879555004196FD /* String+EmojiSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF0A0C2F879555004196FD /* String+EmojiSearch.swift */; };
 		4CBF0A272F8CCBB2004196FD /* FilesBreadcrumbView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF0A262F8CCBA5004196FD /* FilesBreadcrumbView.swift */; };
 		4CBF0A292F8CD448004196FD /* FilesServerInfos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF0A282F8CD448004196FD /* FilesServerInfos.swift */; };
+		B1329FA777F930A11CEC7F56 /* LinkedFolders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F39232DF68A973C9304491 /* LinkedFolders.swift */; };
 		4CBF0A2B2F8CE999004196FD /* Executable.icns in Resources */ = {isa = PBXBuildFile; fileRef = 4CBF0A2A2F8CE999004196FD /* Executable.icns */; };
 		4CDBA0012F80000100213277 /* RelativeDateText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDBA0022F80000100213277 /* RelativeDateText.swift */; };
 		4CF01A922F20000100213277 /* FileInfoSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CF01A912F20000100213277 /* FileInfoSheet.swift */; };
@@ -354,6 +355,7 @@
 		4CBF0A0C2F879555004196FD /* String+EmojiSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "String+EmojiSearch.swift"; sourceTree = "<group>"; };
 		4CBF0A262F8CCBA5004196FD /* FilesBreadcrumbView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesBreadcrumbView.swift; sourceTree = "<group>"; };
 		4CBF0A282F8CD448004196FD /* FilesServerInfos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesServerInfos.swift; sourceTree = "<group>"; };
+		A2F39232DF68A973C9304491 /* LinkedFolders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedFolders.swift; sourceTree = "<group>"; };
 		4CBF0A2A2F8CE999004196FD /* Executable.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Executable.icns; sourceTree = "<group>"; };
 		4CDBA0022F80000100213277 /* RelativeDateText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelativeDateText.swift; sourceTree = "<group>"; };
 		4CF01A912F20000100213277 /* FileInfoSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileInfoSheet.swift; sourceTree = "<group>"; };
@@ -603,6 +605,7 @@
 				4C0C2E532F110DC400213277 /* FilesView.swift */,
 				4CBF0A262F8CCBA5004196FD /* FilesBreadcrumbView.swift */,
 				4CBF0A282F8CD448004196FD /* FilesServerInfos.swift */,
+				A2F39232DF68A973C9304491 /* LinkedFolders.swift */,
 				AA200010FA00000100213277 /* FilesTreeView.swift */,
 				AA200012FA00000100213277 /* FilesColumnsView.swift */,
 				AA200014FA00000100213277 /* FilePreviewColumn.swift */,
@@ -1133,6 +1136,7 @@
 				E26E4D0000000000000000A4 /* NickCompleter.swift in Sources */,
 				4C0C2E352EFDBD4000213277 /* SettingsView.swift in Sources */,
 				4CBF0A292F8CD448004196FD /* FilesServerInfos.swift in Sources */,
+				B1329FA777F930A11CEC7F56 /* LinkedFolders.swift in Sources */,
 				4C0C2E3A2F00421F00213277 /* ChatUsersList.swift in Sources */,
 				8483CA4B2F9CD0830071A0DC /* OfflineMessageCrypto.swift in Sources */,
 				8483CA4C2F9CD0830071A0DC /* OfflineMessageKeyManager.swift in Sources */,

@@ -54,7 +54,7 @@ struct FilePreviewColumn: View {
             FinderFileIconView(item: item, size: 72)
                 .shadow(color: .black.opacity(0.10), radius: 4, y: 2)
 
-            Text(item.name.isEmpty ? item.path : item.name)
+            Text(item.name.isEmpty ? item.path : item.displayName)
                 .font(.subheadline).fontWeight(.semibold)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)

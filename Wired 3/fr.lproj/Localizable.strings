@@ -1567,7 +1567,6 @@
 "Without access for everyone, this board will no longer be shared with %@." = "Sans accès pour tout le monde, ce forum ne sera plus partagé avec %@.";
 "Stop Showing Here…" = "Ne plus afficher ici…";
 "Stop Showing" = "Ne plus afficher";
-"“%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers." = "« %@ » n’apparaîtra plus pour les utilisateurs de ce serveur. Vous pourrez l’afficher de nouveau dans Administration › Serveurs liés.";
 "You are the only one who receives the reports of this server." = "Vous êtes la seule personne à recevoir les signalements de ce serveur.";
 "Their users can write" = "Leurs utilisateurs peuvent écrire";
 "Shared by %1$@. What you write here is published on %1$@." = "Partagé par %1$@. Ce que vous écrivez ici est publié sur %1$@.";
@@ -1607,6 +1606,19 @@
 "The users of %1$@ will be able to read this chat. %1$@ decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "Les utilisateurs de %1$@ pourront lire ce chat. C’est %1$@ qui décide qui, chez lui, y a accès. Les fichiers restent ici. Vous pourrez arrêter le partage à tout moment.";
 "The users of the servers you tick will be able to come into this chat and talk. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "Les utilisateurs des serveurs cochés pourront venir dans ce chat et y parler. Chaque serveur décide qui, chez lui, y a accès. Les fichiers restent ici. Vous pourrez arrêter le partage à tout moment.";
 "The users of the servers you tick will be able to read this chat. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "Les utilisateurs des serveurs cochés pourront lire ce chat. Chaque serveur décide qui, chez lui, y a accès. Les fichiers restent ici. Vous pourrez arrêter le partage à tout moment.";
+"Shared by %@." = "Partagé par %@.";
+"%@ cannot be reached. What was received is kept: start again later." = "%@ est injoignable. Ce qui a été reçu est gardé : relancez plus tard.";
+"Waiting for %@" = "En attente de %@";
+"Waiting for %1$@, position %2$lld" = "En attente de %1$@, position %2$lld";
+"%1$@, via %2$@" = "%1$@, par %2$@";
+"%@ (folder)" = "%@ (dossier)";
+"%1$@ shares %2$lld folders with you." = "%1$@ partage des dossiers avec vous (%2$lld).";
+"Not everyone can read this folder here: it is shared all the same if you tick a server." = "Tout le monde ici ne peut pas lire ce dossier : il est partagé quand même si vous cochez un serveur.";
+"A drop box is never shared: what is put in it is only for those who can open it." = "Une boîte de dépôt ne se partage jamais : ce qu’on y met n’est que pour ceux qui peuvent l’ouvrir.";
+"Without access for everyone, this folder will no longer be shared with %@." = "Sans accès pour tout le monde, ce dossier ne sera plus partagé avec %@.";
+"The users of the servers you tick will be able to read and download what this folder contains. Each server decides who, among its users, has access. You can stop sharing at any time." = "Les utilisateurs des serveurs cochés pourront lire et télécharger ce que contient ce dossier. Chaque serveur décide qui, chez lui, y a accès. Vous pourrez arrêter le partage à tout moment.";
+"The users of %1$@ will be able to read and download what this folder contains. %1$@ decides who, among its users, has access. You can stop sharing at any time." = "Les utilisateurs de %1$@ pourront lire et télécharger ce que contient ce dossier. C’est %1$@ qui décide qui, chez lui, y a accès. Vous pourrez arrêter le partage à tout moment.";
+"“%@” will no longer appear for the users of this server, neither its boards, its chats nor its folders. You can show it again in Administration › Linked Servers." = "« %@ » n’apparaîtra plus pour les utilisateurs de ce serveur : ni ses forums, ni ses chats, ni ses dossiers. Vous pourrez l’afficher de nouveau dans Administration › Serveurs liés.";
 "links.rename" = "Renommer…";
 "Expanded" = "Déplié";
 "Collapsed" = "Replié";

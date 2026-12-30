@@ -44,7 +44,8 @@ extension ConnectionRuntime {
         } catch AsyncConnectionError.serverError(let response) {
             let code = response.enumeration(forField: "wired.error").flatMap { spec.errorsByID[Int($0)]?.name }
             if code == "wired.error.not_on_chat" { chat.joined = false }
-            throw WiredError(withTitle: origin, message: chatSentence(for: response, code: code, isJoining: message.name == "wired.chat.join_chat", from: origin))
+            let text = chatSentence(for: response, code: code, isJoining: message.name == "wired.chat.join_chat", from: origin)
+            throw WiredError(withTitle: origin, message: text)
         }
     }
 

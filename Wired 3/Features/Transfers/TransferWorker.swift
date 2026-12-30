@@ -29,7 +29,9 @@ actor TransferWorker {
     /// The connection was lost: the transfer can be resumed where it stopped.
     private struct ConnectionLost: LocalizedError {
         let reason: String
-        var errorDescription: String? { "Connection lost (\(reason))" }
+        /// Said in place of it when a linked server is away.
+        var sentence: String?
+        var errorDescription: String? { sentence ?? "Connection lost (\(reason))" }
     }
 
     private static let retryDelays: [Duration] = [.seconds(1), .seconds(3), .seconds(10), .seconds(30)]
@@ -277,7 +279,16 @@ actor TransferWorker {
         // Ensure local root exists
         try FileManager.default.createDirectory(atPath: localRoot, withIntermediateDirectories: true, attributes: nil)
 
-        let entries = try await listRemoteDirectoryRecursive(path: remoteRoot, connection: control)
+        let entries: [ListedEntry]
+        do {
+            entries = try await listRemoteDirectoryRecursive(path: remoteRoot, connection: control)
+        } catch AsyncConnectionError.serverError(let message) {
+            let origin = await MainActor.run { transfer.origin }
+            guard let origin, let sentence = LinkedFileError.sentence(for: message, from: origin, isDownload: true) else {
+                throw AsyncConnectionError.serverError(message)
+            }
+            throw WiredError(withTitle: origin, message: sentence)
+        }
 
         // Build local dirs and file list
         var directories: Set<String> = []
@@ -951,6 +962,12 @@ actor TransferWorker {
             }
 
             if message.name == "wired.error" {
+                if let origin = await MainActor.run(body: { transfer.origin }),
+                   let sentence = LinkedFileError.sentence(for: message, from: origin, isDownload: true) {
+                    // It may be back in a moment.
+                    if LinkedFileError.isAway(message) { throw ConnectionLost(reason: "linked server away", sentence: sentence) }
+                    throw WiredError(withTitle: origin, message: sentence)
+                }
                 let wiredError = WiredError(message: message)
                 let errorName = connection.spec.error(forMessage: message)?.name ?? "wired.error"
                 let errorMessage = wiredError.message.trimmingCharacters(in: .whitespacesAndNewlines)

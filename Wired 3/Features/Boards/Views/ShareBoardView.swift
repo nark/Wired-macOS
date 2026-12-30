@@ -2,19 +2,20 @@
 //  ShareBoardView.swift
 //  Wired 3
 //
-//  The linked servers whose users may read a board, or are in a public chat.
+//  The linked servers whose users may read a board or a folder, or are in a public chat.
 //
 
 import SwiftUI
 import WiredSwift
 
 enum SharedPlace: Identifiable {
-    case board(Board), chat(Chat)
+    case board(Board), chat(Chat), folder(FileItem)
 
     @MainActor var id: String {
         switch self {
         case .board(let board): board.path
         case .chat(let chat): "chat-\(chat.id)"
+        case .folder(let folder): folder.path
         }
     }
 
@@ -22,6 +23,7 @@ enum SharedPlace: Identifiable {
         switch self {
         case .board(let board): board.name
         case .chat(let chat): chat.name
+        case .folder(let folder): folder.name
         }
     }
 }
@@ -41,10 +43,14 @@ struct ShareBoardView: View {
     @State private var privateBoards: [String] = []
     @State private var isSaving = false
     @State private var failure: String?
+    /// Why a folder is never shared.
+    @State private var refusal: String?
 
     private var servers: [LinkedServer] { runtime.linkedServers ?? [] }
 
     private var board: Board? { if case .board(let board) = place { board } else { nil } }
+
+    private var folder: FileItem? { if case .folder(let folder) = place { folder } else { nil } }
 
     /// The sub-boards, at any depth.
     private func boards(below board: Board) -> [Board] {
@@ -55,34 +61,14 @@ struct ShareBoardView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(String(format: String(localized: "Share “%@” with linked servers"), place.name)).font(.headline)
 
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(servers) { server in row(for: server) }
-            }
-            .disabled(saved == nil || isSaving)
-
-            Toggle("Their users can write", isOn: $isWritable)
-                .disabled(saved == nil || isSaving || ticked.isEmpty)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(explanation)
-                if isPrivate {
-                    Text("Not everyone can read this board here: it is shared all the same if you tick a server.")
+            if let refusal {
+                Text(refusal).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("OK") { dismiss() }.keyboardShortcut(.defaultAction)
                 }
-                if !privateBoards.isEmpty { Text(Self.leftOutText(privateBoards)) }
-            }
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-            if let failure {
-                Label(failure, systemImage: "exclamationmark.triangle")
-            }
-
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(ticked.isEmpty && saved?.isEmpty == false ? "Stop Sharing" : "links.share") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!hasChanged || isSaving)
+            } else {
+                choice
             }
         }
         .padding(20)
@@ -91,9 +77,46 @@ struct ShareBoardView: View {
     }
 
     @ViewBuilder
+    private var choice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(servers) { server in row(for: server) }
+        }
+        .disabled(saved == nil || isSaving)
+
+        // A folder is only read.
+        if folder == nil {
+            Toggle("Their users can write", isOn: $isWritable)
+                .disabled(saved == nil || isSaving || ticked.isEmpty)
+        }
+
+        VStack(alignment: .leading, spacing: 8) {
+            Text(explanation)
+            if isPrivate {
+                Text(folder == nil ? "Not everyone can read this board here: it is shared all the same if you tick a server."
+                    : "Not everyone can read this folder here: it is shared all the same if you tick a server.")
+            }
+            if !privateBoards.isEmpty { Text(Self.leftOutText(privateBoards)) }
+        }
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+
+        if let failure {
+            Label(failure, systemImage: "exclamationmark.triangle")
+        }
+
+        HStack {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(ticked.isEmpty && saved?.isEmpty == false ? "Stop Sharing" : "links.share") { save() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!hasChanged || isSaving)
+        }
+    }
+
+    @ViewBuilder
     private func row(for server: LinkedServer) -> some View {
         // A private board is not shared with the one above it.
-        let above = isPrivate ? nil : board.flatMap { server.boardSharing($0.path) }
+        let above = isPrivate ? nil : board.flatMap { server.boardSharing($0.path) } ?? folder.flatMap { server.folderSharing($0.path) }
         Toggle(isOn: Binding(
             get: { ticked.contains(server.id) || above != nil },
             set: { isOn in if isOn { ticked.insert(server.id) } else { ticked.remove(server.id) } }
@@ -111,7 +134,20 @@ struct ShareBoardView: View {
         saved != nil && (ticked != saved || (isWritable != savedWritable && !ticked.isEmpty))
     }
 
-    private var explanation: String { board == nil ? chatExplanation : boardExplanation }
+    private var explanation: String { folder != nil ? folderExplanation : board == nil ? chatExplanation : boardExplanation }
+
+    private var folderExplanation: String {
+        guard let only = servers.first, servers.count == 1 else {
+            return String(localized: """
+                The users of the servers you tick will be able to read and download what this folder contains. Each server \
+                decides who, among its users, has access. You can stop sharing at any time.
+                """)
+        }
+        return String(format: String(localized: """
+            The users of %1$@ will be able to read and download what this folder contains. %1$@ decides who, among its users, \
+            has access. You can stop sharing at any time.
+            """), only.name)
+    }
 
     private var chatExplanation: String {
         let names = servers.count == 1 ? servers.first?.name : nil
@@ -185,8 +221,13 @@ struct ShareBoardView: View {
             isWritable = shares.writable
             savedWritable = shares.writable
         } catch {
+            if folder != nil, runtime.isRefused(error) {
+                refusal = String(localized: "A drop box is never shared: what is put in it is only for those who can open it.")
+                return
+            }
             failure = String(localized: "The server did not say with whom this is shared. Close this window and try again.")
         }
+        if let folder { isPrivate = await runtime.isRestricted(folder) }
         guard let board else { return }
         var readable = await runtime.areReadableByAll([board.path] + boards(below: board).map(\.path))
         isPrivate = readable.removeValue(forKey: board.path) == false

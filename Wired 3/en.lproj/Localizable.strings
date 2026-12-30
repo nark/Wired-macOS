@@ -1560,7 +1560,6 @@
 "Without access for everyone, this board will no longer be shared with %@." = "Without access for everyone, this board will no longer be shared with %@.";
 "Stop Showing Here…" = "Stop Showing Here…";
 "Stop Showing" = "Stop Showing";
-"“%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers." = "“%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers.";
 "You are the only one who receives the reports of this server." = "You are the only one who receives the reports of this server.";
 "Their users can write" = "Their users can write";
 "Shared by %1$@. What you write here is published on %1$@." = "Shared by %1$@. What you write here is published on %1$@.";
@@ -1600,6 +1599,19 @@
 "The users of %1$@ will be able to read this chat. %1$@ decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "The users of %1$@ will be able to read this chat. %1$@ decides who, among its users, has access. Files stay here. You can stop sharing at any time.";
 "The users of the servers you tick will be able to come into this chat and talk. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "The users of the servers you tick will be able to come into this chat and talk. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time.";
 "The users of the servers you tick will be able to read this chat. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time." = "The users of the servers you tick will be able to read this chat. Each server decides who, among its users, has access. Files stay here. You can stop sharing at any time.";
+"Shared by %@." = "Shared by %@.";
+"%@ cannot be reached. What was received is kept: start again later." = "%@ cannot be reached. What was received is kept: start again later.";
+"Waiting for %@" = "Waiting for %@";
+"Waiting for %1$@, position %2$lld" = "Waiting for %1$@, position %2$lld";
+"%1$@, via %2$@" = "%1$@, via %2$@";
+"%@ (folder)" = "%@ (folder)";
+"%1$@ shares %2$lld folders with you." = "%1$@ shares %2$lld folders with you.";
+"Not everyone can read this folder here: it is shared all the same if you tick a server." = "Not everyone can read this folder here: it is shared all the same if you tick a server.";
+"A drop box is never shared: what is put in it is only for those who can open it." = "A drop box is never shared: what is put in it is only for those who can open it.";
+"Without access for everyone, this folder will no longer be shared with %@." = "Without access for everyone, this folder will no longer be shared with %@.";
+"The users of the servers you tick will be able to read and download what this folder contains. Each server decides who, among its users, has access. You can stop sharing at any time." = "The users of the servers you tick will be able to read and download what this folder contains. Each server decides who, among its users, has access. You can stop sharing at any time.";
+"The users of %1$@ will be able to read and download what this folder contains. %1$@ decides who, among its users, has access. You can stop sharing at any time." = "The users of %1$@ will be able to read and download what this folder contains. %1$@ decides who, among its users, has access. You can stop sharing at any time.";
+"“%@” will no longer appear for the users of this server, neither its boards, its chats nor its folders. You can show it again in Administration › Linked Servers." = "“%@” will no longer appear for the users of this server, neither its boards, its chats nor its folders. You can show it again in Administration › Linked Servers.";
 "links.rename" = "Rename…";
 "Expanded" = "Expanded";
 "Collapsed" = "Collapsed";

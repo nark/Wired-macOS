@@ -248,6 +248,7 @@ final class TransferManager: ObservableObject {
         transfer.uri = connection.URI
         transfer.connectionID = connectionID
         transfer.remotePath = file.path
+        transfer.origin = file.origin
         transfer.localPath = destination
         transfer.file = file
         transfer.isFolder = (file.type.isDirectoryLike)

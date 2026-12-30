@@ -109,6 +109,8 @@ struct FileInfoSheet: View {
         FileType(rawValue: selectedTypeRawValue) ?? .directory
     }
 
+    /// It belongs to a linked server: it is only read here.
+    private var isElsewhere: Bool { info.origin != nil }
     private var isDirectoryType: Bool { info.type.isDirectoryLike }
     private var isInsideSyncSubtree: Bool { filesViewModel.isInsideSyncTree(info.path) }
 
@@ -117,7 +119,7 @@ struct FileInfoSheet: View {
     }
 
     private var canEditType: Bool {
-        isDirectoryType && runtime.hasPrivilege("wired.account.file.set_type")
+        !isElsewhere && isDirectoryType && runtime.hasPrivilege("wired.account.file.set_type")
     }
 
     private var hasManagedPermissionChanges: Bool {
@@ -161,12 +163,12 @@ struct FileInfoSheet: View {
     }
 
     private var canEditManagedPermissions: Bool {
-        info.type.isManagedAccessType &&
+        !isElsewhere && info.type.isManagedAccessType &&
         (runtime.hasPrivilege("wired.account.file.set_permissions") || info.writable)
     }
 
     private var canSaveChanges: Bool {
-        hasRenameChange
+        (!isElsewhere && hasRenameChange)
         || (canEditLabel && hasLabelChange)
         || (canEditComment && hasCommentChange)
         || (canEditType && selectedTypeRawValue != info.type.rawValue)
@@ -175,11 +177,11 @@ struct FileInfoSheet: View {
     }
 
     private var canEditLabel: Bool {
-        runtime.hasPrivilege("wired.account.file.set_label")
+        !isElsewhere && runtime.hasPrivilege("wired.account.file.set_label")
     }
 
     private var canEditComment: Bool {
-        runtime.hasPrivilege("wired.account.file.set_comment")
+        !isElsewhere && runtime.hasPrivilege("wired.account.file.set_comment")
     }
 
     private var totalSizeString: String {
@@ -202,7 +204,7 @@ struct FileInfoSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     headerCard
-                    metadataCard
+                    if !isElsewhere { metadataCard } else if !info.comment.isEmpty { commentCard }
 
                     if info.type == .file {
                         sizeCard
@@ -230,11 +232,13 @@ struct FileInfoSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        Task { await save() }
+                if !isElsewhere {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            Task { await save() }
+                        }
+                        .disabled(!canSaveChanges || isSaving)
                     }
-                    .disabled(!canSaveChanges || isSaving)
                 }
             }
             .task {
@@ -255,10 +259,15 @@ struct FileInfoSheet: View {
                 .frame(width: 44)
 
             VStack(alignment: .leading, spacing: 3) {
-                TextField("Name", text: $newName)
-                    .font(.title3).fontWeight(.semibold)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1)
+                if let origin = info.origin {
+                    Text(info.displayName).font(.title3).fontWeight(.semibold).lineLimit(1).textSelection(.enabled)
+                    Text(String(format: String(localized: "Shared by %@"), origin)).font(.callout).foregroundStyle(.secondary)
+                } else {
+                    TextField("Name", text: $newName)
+                        .font(.title3).fontWeight(.semibold)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1)
+                }
 
                 Text(info.path)
                     .font(.caption)
@@ -374,6 +383,15 @@ struct FileInfoSheet: View {
         }
     }
 
+    private var commentCard: some View {
+        infoCard(title: "Comment", systemImage: "text.bubble") {
+            Text(info.comment)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+        }
+    }
+
     // MARK: - Size Card
 
     private var sizeCard: some View {
@@ -391,21 +409,23 @@ struct FileInfoSheet: View {
     private var folderCard: some View {
         infoCard(title: "Folder", systemImage: "folder") {
             infoRow("Contains", String(format: NSLocalizedString("%lld items", comment: ""), Int64(info.directoryCount)))
-            cardDivider
-            HStack {
-                Text("Type")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $selectedTypeRawValue) {
-                    ForEach(availableFolderTypes, id: \.rawValue) { type in
-                        Text(type.description).tag(type.rawValue)
+            if !isElsewhere {
+                cardDivider
+                HStack {
+                    Text("Type")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $selectedTypeRawValue) {
+                        ForEach(availableFolderTypes, id: \.rawValue) { type in
+                            Text(type.description).tag(type.rawValue)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .disabled(!canEditType)
                 }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .disabled(!canEditType)
+                .padding(.horizontal, 14).padding(.vertical, 8)
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
         }
     }
 
@@ -456,6 +476,16 @@ struct FileInfoSheet: View {
                 .disabled(!canEditManagedPermissions)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
+
+            // The server ends the sharing of a folder that is closed to some.
+            if info.everyoneRead, !everyoneAccess.readEnabled, !info.sharedWith.isEmpty {
+                Text(String(format: String(localized: "Without access for everyone, this folder will no longer be shared with %@."),
+                            info.sharedWith.formatted(.list(type: .and))))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.bottom, 10)
+            }
         }
     }
 
