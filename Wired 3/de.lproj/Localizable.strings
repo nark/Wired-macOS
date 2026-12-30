@@ -1519,7 +1519,7 @@
 "This board is read only here." = "Dieses Board kann hier nur gelesen werden.";
 "%1$@ (%2$@) accepted your invitation." = "%1$@ (%2$@) hat Ihre Einladung angenommen.";
 "No Linked Servers" = "Keine verbundenen Server";
-"Two linked servers can share boards with each other." = "Zwei verbundene Server können Boards miteinander teilen.";
+"Two linked servers can share boards, public chats and folders with each other." = "Zwei verbundene Server können Boards, öffentliche Chats und Ordner miteinander teilen.";
 "Pending Invitations" = "Offene Einladungen";
 "Created on %1$@, expires on %2$@" = "Erstellt am %1$@, gültig bis %2$@";
 "Unlink %@?" = "%@ trennen?";

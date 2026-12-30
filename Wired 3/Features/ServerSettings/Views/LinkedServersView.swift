@@ -52,7 +52,7 @@ struct LinkedServersView: View {
             ContentUnavailableView {
                 Label("No Linked Servers", systemImage: "link")
             } description: {
-                Text("Two linked servers can share boards with each other.")
+                Text("Two linked servers can share boards, public chats and folders with each other.")
             } actions: {
                 HStack {
                     acceptButton

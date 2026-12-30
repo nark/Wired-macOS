@@ -1522,7 +1522,7 @@
 "This board is read only here." = "This board is read only here.";
 "%1$@ (%2$@) accepted your invitation." = "%1$@ (%2$@) accepted your invitation.";
 "No Linked Servers" = "No Linked Servers";
-"Two linked servers can share boards with each other." = "Two linked servers can share boards with each other.";
+"Two linked servers can share boards, public chats and folders with each other." = "Two linked servers can share boards, public chats and folders with each other.";
 "Pending Invitations" = "Pending Invitations";
 "Created on %1$@, expires on %2$@" = "Created on %1$@, expires on %2$@";
 "Unlink %@?" = "Unlink %@?";
