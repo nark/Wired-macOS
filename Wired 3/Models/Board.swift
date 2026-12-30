@@ -22,6 +22,8 @@ final class Board: Identifiable, Equatable, Hashable {
     var writable: Bool
     /// The linked server it comes from, by name; nil for a board of this server.
     var origin: String?
+    /// The linked servers that can read this board of ours, by name.
+    var sharedWith: [String] = []
     /// That server can be reached.
     var isAvailable = true
 

@@ -118,6 +118,7 @@ struct ReplyView: View {
 
             // Footer
             HStack {
+                ReadElsewhereNotice(boardPath: thread.boardPath)
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

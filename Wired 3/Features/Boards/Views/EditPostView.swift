@@ -64,6 +64,7 @@ public struct EditPostView: View {
             Divider()
 
             HStack {
+                ReadElsewhereNotice(boardPath: thread?.boardPath ?? "")
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)

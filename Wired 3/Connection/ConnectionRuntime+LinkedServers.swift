@@ -140,9 +140,18 @@ extension ConnectionRuntime {
 
     /// A board given by the server: in the first list, or later.
     func receiveBoard(from message: P7Message) {
-        guard let path = message.string(forField: "wired.board.board"), boardsByPath[path] == nil else { return }
+        guard let path = message.string(forField: "wired.board.board") else { return }
+        let sharedWith = message.stringList(forField: "wired.federation.shared_with")?.filter { !$0.isEmpty } ?? []
+        if let board = boardsByPath[path] {
+            // Said again: what may have changed since.
+            board.readable = message.bool(forField: "wired.board.readable") ?? board.readable
+            board.writable = message.bool(forField: "wired.board.writable") ?? board.writable
+            board.sharedWith = sharedWith
+            return
+        }
         let board = Board(path: path, readable: message.bool(forField: "wired.board.readable") ?? true,
                           writable: message.bool(forField: "wired.board.writable") ?? false)
+        board.sharedWith = sharedWith
         board.origin = message.string(forField: "wired.federation.origin")
         board.isAvailable = message.bool(forField: "wired.federation.available") ?? true
         appendBoard(board)
@@ -152,6 +161,38 @@ extension ConnectionRuntime {
         if boardsLoaded {
             board.threadsLoaded = board.isLinkedRoot
             loadThreadsOfNewSharedBoards()
+        }
+    }
+
+    /// Asks for the boards again without emptying the page: what is being read or written stays. For
+    /// a change of permissions, or of the servers that read them.
+    func refreshBoards() async {
+        guard boardsLoaded else {
+            await reloadBoardsAndThreads()
+            return
+        }
+        refreshesOfBoards += 1
+        let refresh = refreshesOfBoards
+        let known = Set(boardsByPath.keys)
+        var listed: Set<String> = []
+        do {
+            let message = P7Message(withName: "wired.board.get_boards", spec: spec)
+            for try await reply in try requireAsyncConnection().sendAndWaitMany(message) where reply.name == "wired.board.board_list" {
+                guard let path = reply.string(forField: "wired.board.board") else { continue }
+                receiveBoard(from: reply)
+                listed.insert(path)
+            }
+        } catch {
+            return
+        }
+        // A later request has a later answer.
+        guard refresh == refreshesOfBoards else { return }
+        for path in known.subtracting(listed).sorted().reversed() { removeBoard(path) }
+        // The threads of a board this account may read from now on are there already.
+        for path in listed.subtracting(known).sorted() {
+            guard let board = boardsByPath[path], !board.isLinkedRoot else { continue }
+            board.threadsLoaded = false
+            await ensureThreadsLoaded(for: board)
         }
     }
 

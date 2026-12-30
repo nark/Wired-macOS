@@ -280,6 +280,32 @@ struct LinkedServersTests {
         #expect(runtime.boards.map(\.path) == ["Seeds"])
     }
 
+    // MARK: Read elsewhere
+
+    @Test
+    func aBoardSaysWhoElseReadsIt() async throws {
+        let (controller, runtime, _) = makeController()
+        let fields: [String: Any] = ["wired.board.board": "Tools", "wired.board.readable": true, "wired.board.writable": true]
+        await receive("wired.board.board_list", fields.merging(["wired.federation.shared_with": ["Garden Exchange"]]) { $1 }, controller, runtime)
+        let board = try #require(runtime.board(path: "Tools"))
+        #expect(board.sharedWith == ["Garden Exchange"] && !board.isFromLinkedServer)
+        // Said again without it: nobody else reads it any more, and what the page shows stays.
+        board.threads = [BoardThread(uuid: threadUUID, boardPath: "Tools", subject: "Glue", nick: "Ines", postDate: Date())]
+        await receive("wired.board.board_list", fields, controller, runtime)
+        #expect(board.sharedWith.isEmpty)
+        #expect(runtime.board(path: "Tools") === board && board.threads.count == 1)
+    }
+
+    @Test
+    func beyondThreeServersTheyAreCounted() {
+        #expect(ReadElsewhere.line([]) == nil && ReadElsewhere.notice([]) == nil)
+        #expect(ReadElsewhere.line(["A", "B", "C"])?.contains("A") == true)
+        #expect(ReadElsewhere.tooltip(["A", "B", "C"]).isEmpty)
+        let many = ["Alder", "Birch", "Cedar", "Date", "Elm"]
+        #expect(ReadElsewhere.line(many)?.contains("5") == true && ReadElsewhere.line(many)?.contains("Alder") == false)
+        #expect(ReadElsewhere.tooltip(many).contains("Alder"))
+    }
+
     // MARK: Events
 
     @Test

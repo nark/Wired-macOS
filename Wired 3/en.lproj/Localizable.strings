@@ -1532,6 +1532,12 @@
 "Share “%@” with linked servers" = "Share “%@” with linked servers";
 "Not everyone can read this board here: it is shared all the same if you tick a server." = "Not everyone can read this board here: it is shared all the same if you tick a server.";
 "Without access for everyone, this board will no longer be shared with %@." = "Without access for everyone, this board will no longer be shared with %@.";
+"links.rename" = "Rename…";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";
+"Also read on %@." = "Also read on %@.";
+"What you write here can also be read on %@." = "What you write here can also be read on %@.";
+"%lld other servers" = "%lld other servers";
 "Stop Sharing" = "Stop Sharing";
 "already shared with “%@”" = "already shared with “%@”";
 "The users of the servers you tick will be able to read this board and its sub-boards, including the posts already written. Each server decides who, among its users, can see them. You can stop sharing at any time." = "The users of the servers you tick will be able to read this board and its sub-boards, including the posts already written. Each server decides who, among its users, can see them. You can stop sharing at any time.";

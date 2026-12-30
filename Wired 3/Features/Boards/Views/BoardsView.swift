@@ -204,7 +204,7 @@ struct BoardsView: View {
         runtime.linkedRootPaths.contains(path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? path)
     }
 
-    /// What a linked server shares is shown open the first time: it holds no thread itself.
+    /// What a linked server shares is shown open the first time, then as the user left it.
     private func expandNewLinkedRoots() {
         guard hasLoadedBoardExpansionState else { return }
         let key = "boards.openedLinkedServers.\(runtime.id.uuidString)"
@@ -271,16 +271,15 @@ struct BoardsView: View {
         }
     }
 
-    private var visibleBoardRows: [FlattenedBoardRow] {
-        func sortedBoards(_ boards: [Board]) -> [Board] {
-            // What comes from linked servers is at the end.
-            boards.sorted { ($0.isFromLinkedServer ? 1 : 0, $0.path) < ($1.isFromLinkedServer ? 1 : 0, $1.path) }
-        }
+    /// One section for each linked server that shares something, after the boards of this one.
+    private var linkedRoots: [Board] {
+        runtime.boards.filter(\.isLinkedRoot).sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+    }
 
+    private func boardRows(of boards: [Board]) -> [FlattenedBoardRow] {
         func flatten(_ boards: [Board], depth: Int, parentPath: String?) -> [FlattenedBoardRow] {
             var rows: [FlattenedBoardRow] = []
-            let orderedBoards = sortedBoards(boards)
-            for board in orderedBoards {
+            for board in boards.sorted(by: { $0.path < $1.path }) {
                 rows.append(FlattenedBoardRow(
                     board: board,
                     depth: depth,
@@ -294,7 +293,17 @@ struct BoardsView: View {
             return rows
         }
 
-        return flatten(runtime.boards, depth: 0, parentPath: nil)
+        return flatten(boards, depth: 0, parentPath: nil)
+    }
+
+    /// A thread of a linked server opened from elsewhere is not left in a folded section.
+    private func unfold(_ board: Board) {
+        guard board.isFromLinkedServer else { return }
+        var path = board.parentPath
+        while !path.isEmpty, path != "/" {
+            expandedBoardPaths.insert(path)
+            path = (path as NSString).deletingLastPathComponent
+        }
     }
 
     private func canDropBoardAtRoot(_ sourceBoardPath: String) -> Bool {
@@ -476,7 +485,7 @@ struct BoardsView: View {
         }
         if runtime.hasPrivilege("wired.account.board.add_boards") { available.insert("boards.new_board") }
         if let board = selectedBoard {
-            if belongsHere(board), runtime.hasPrivilege("wired.account.board.set_board_info") { available.insert("boards.permissions") }
+            if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.set_board_info") { available.insert("boards.permissions") }
             if runtime.canShareWithLinkedServers(board) { available.insert(MacMenuActions.shareBoardID) }
         }
         return available
@@ -944,6 +953,7 @@ struct BoardsView: View {
                 return
             }
 
+            unfold(board)
             selectedBoardPath = board.path
             runtime.selectedBoardPath = board.path
 
@@ -976,12 +986,212 @@ struct BoardsView: View {
 
     // MARK: - Boards list
 
-    /// A board of this server, or what a linked server shares as a whole: its boards are not ours.
-    private func belongsHere(_ board: Board) -> Bool { !board.isFromLinkedServer || board.isLinkedRoot }
-
     private func hide(_ board: Board) {
         Task {
             do { try await runtime.deleteBoard(path: board.path) } catch { runtime.lastError = error }
+        }
+    }
+
+    private func boardRow(_ row: FlattenedBoardRow) -> some View {
+        let board = row.board
+
+        return HStack(spacing: 6) {
+            if boardHasChildren(board) {
+                Button {
+                    toggleBoardExpanded(board)
+                } label: {
+                    Image(systemName: isBoardExpanded(board) ? "chevron.down" : "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 12, height: 12)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, CGFloat(row.depth) * 10)
+            } else {
+                Color.clear
+                    .frame(width: 12, height: 12)
+                    .padding(.leading, CGFloat(row.depth) * 10)
+            }
+
+            BoardRowView(board: board)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .tag(board.path)
+        .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 6))
+        .modifier(BoardDrag(path: board.isFromLinkedServer ? nil : board.path))
+        .dropDestination(for: BoardDropItem.self) { items, _ in
+            guard let item = items.first else { return false }
+            switch item.kind {
+            case "board":
+                return handleBoardDrop(item.identifier, into: board)
+            case "thread":
+                return handleThreadDrop(item.identifier, into: board)
+            default:
+                return false
+            }
+        } isTargeted: { isTargeted in
+            let left = boardDropTargetPath == board.path ? nil : boardDropTargetPath
+            boardDropTargetPath = isTargeted && !board.isFromLinkedServer ? board.path : left
+        }
+        .overlay {
+            if boardDropTargetPath == board.path {
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.accentColor, lineWidth: 2)
+                    .padding(.vertical, -2)
+            }
+        }
+        .contextMenu {
+            let boardThreads = threadsForBoardListAction(board)
+            let canMarkBoardRead = boardThreads.contains { $0.unreadPostsCount > 0 }
+            let canMarkBoardUnread = boardThreads.contains { $0.unreadPostsCount == 0 }
+
+            Button {
+                runtime.markThreadsAsRead(boardThreads)
+            } label: {
+                Label {
+                    Text("Mark as read")
+                } icon: {
+                    Image(systemName: "checkmark.square")
+                }
+            }
+            .disabled(!canMarkBoardRead)
+
+            Button {
+                runtime.markThreadsAsUnread(boardThreads)
+            } label: {
+                Label {
+                    Text("Mark as unread")
+                } icon: {
+                    Image(systemName: "square")
+                }
+            }
+            .disabled(!canMarkBoardUnread)
+
+            if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.rename_boards") {
+                Divider()
+
+                Button {
+                    boardToRename = board
+                } label: {
+                    Label {
+                        Text("Rename Board")
+                    } icon: {
+                        Image(systemName: "pencil")
+                    }
+                }
+            }
+
+            if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.set_board_info") {
+                Button {
+                    boardToEditPermissions = board
+                } label: {
+                   Label {
+                       Text("Edit Permissions")
+                   } icon: {
+                       Image(systemName: "lock.fill")
+                   }
+               }
+            }
+
+            if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.move_boards") {
+                Button { boardToMove = board } label: {
+                    Label {
+                        Text("Move Board")
+                    } icon: {
+                        Image(systemName: "arrow.turn.up.right")
+                    }
+                }
+            }
+
+            if runtime.canShareWithLinkedServers(board) {
+                Button { boardToShare = board } label: {
+                    Label {
+                        Text("Share With Linked Servers…")
+                    } icon: {
+                        Image(systemName: "link")
+                    }
+                }
+            }
+
+            if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.delete_boards") {
+                Divider()
+
+                Button(role: .destructive) { boardToDelete = board } label: {
+                    Label {
+                        Text("Delete Board")
+                    } icon: {
+                        Image(systemName: "trash.fill")
+                    }
+                }
+            }
+        }
+    }
+
+    /// What a linked server shares: its name is the title, its boards are directly under it.
+    private func linkedSection(_ root: Board) -> some View {
+        let isOpen = isBoardExpanded(root)
+        return Section {
+            if isOpen {
+                ForEach(boardRows(of: root.children ?? [])) { boardRow($0) }
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Button {
+                    toggleBoardExpanded(root)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(root.displayName).textCase(.uppercase).lineLimit(1)
+                        Image(systemName: isOpen ? "chevron.down" : "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(root.displayName)
+                .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
+
+                Spacer(minLength: 8)
+
+                if !isOpen {
+                    MentionBadge(count: root.unreadMentionsCount)
+                    UnreadCountBadge(count: root.unreadPostsCount)
+                }
+                if canChange(root) {
+                    Menu { linkedSectionMenu(root) } label: { Image(systemName: "ellipsis") }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .accessibilityLabel("More")
+                }
+            }
+            .opacity(root.isAvailable ? 1 : 0.45)
+            .contentShape(Rectangle())
+            .contextMenu { linkedSectionMenu(root) }
+        }
+    }
+
+    private func canChange(_ root: Board) -> Bool {
+        ["rename_boards", "set_board_info", "delete_boards"].contains { runtime.hasPrivilege("wired.account.board.\($0)") }
+    }
+
+    @ViewBuilder
+    private func linkedSectionMenu(_ root: Board) -> some View {
+        let threads = threadsForBoardListAction(root)
+        Button("Mark as read") { runtime.markThreadsAsRead(threads) }
+            .disabled(!threads.contains { $0.unreadPostsCount > 0 })
+        if canChange(root) { Divider() }
+        if runtime.hasPrivilege("wired.account.board.rename_boards") {
+            Button("links.rename") { boardToRename = root }
+        }
+        if runtime.hasPrivilege("wired.account.board.set_board_info") {
+            Button("Edit Permissions") { boardToEditPermissions = root }
+        }
+        if runtime.hasPrivilege("wired.account.board.delete_boards") {
+            Button("links.hide") { boardToHide = root }
         }
     }
 
@@ -1082,154 +1292,7 @@ struct BoardsView: View {
                         }
 
                         Section("BOARDS") {
-                            ForEach(visibleBoardRows) { row in
-                                let board = row.board
-
-                                HStack(spacing: 6) {
-                                    if boardHasChildren(board) {
-                                        Button {
-                                            toggleBoardExpanded(board)
-                                        } label: {
-                                            Image(systemName: isBoardExpanded(board) ? "chevron.down" : "chevron.right")
-                                                .font(.caption2.weight(.semibold))
-                                                .foregroundStyle(.secondary)
-                                                .frame(width: 12, height: 12)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .padding(.leading, CGFloat(row.depth) * 10)
-                                    } else {
-                                        Color.clear
-                                            .frame(width: 12, height: 12)
-                                            .padding(.leading, CGFloat(row.depth) * 10)
-                                    }
-
-                                    BoardRowView(board: board)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .contentShape(Rectangle())
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .contentShape(Rectangle())
-                                .tag(board.path)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 6))
-                                .draggable(BoardDropItem.board(path: board.path))
-                                .dropDestination(for: BoardDropItem.self) { items, _ in
-                                    guard let item = items.first else { return false }
-                                    switch item.kind {
-                                    case "board":
-                                        return handleBoardDrop(item.identifier, into: board)
-                                    case "thread":
-                                        return handleThreadDrop(item.identifier, into: board)
-                                    default:
-                                        return false
-                                    }
-                                } isTargeted: { isTargeted in
-                                    let left = boardDropTargetPath == board.path ? nil : boardDropTargetPath
-                                    boardDropTargetPath = isTargeted && !board.isFromLinkedServer ? board.path : left
-                                }
-                                .overlay {
-                                    if boardDropTargetPath == board.path {
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .stroke(Color.accentColor, lineWidth: 2)
-                                            .padding(.vertical, -2)
-                                    }
-                                }
-                                .contextMenu {
-                                    let boardThreads = threadsForBoardListAction(board)
-                                    let canMarkBoardRead = boardThreads.contains { $0.unreadPostsCount > 0 }
-                                    let canMarkBoardUnread = boardThreads.contains { $0.unreadPostsCount == 0 }
-
-                                    Button {
-                                        runtime.markThreadsAsRead(boardThreads)
-                                    } label: {
-                                        Label {
-                                            Text("Mark as read")
-                                        } icon: {
-                                            Image(systemName: "checkmark.square")
-                                        }
-                                    }
-                                    .disabled(!canMarkBoardRead)
-
-                                    Button {
-                                        runtime.markThreadsAsUnread(boardThreads)
-                                    } label: {
-                                        Label {
-                                            Text("Mark as unread")
-                                        } icon: {
-                                            Image(systemName: "square")
-                                        }
-                                    }
-                                    .disabled(!canMarkBoardUnread)
-
-                                    if belongsHere(board), runtime.hasPrivilege("wired.account.board.rename_boards") {
-                                        Divider()
-
-                                        Button {
-                                            boardToRename = board
-                                        } label: {
-                                            Label {
-                                                Text("Rename Board")
-                                            } icon: {
-                                                Image(systemName: "pencil")
-                                            }
-                                        }
-                                    }
-
-                                    if belongsHere(board), runtime.hasPrivilege("wired.account.board.set_board_info") {
-                                        Button {
-                                            boardToEditPermissions = board
-                                        } label: {
-                                           Label {
-                                               Text("Edit Permissions")
-                                           } icon: {
-                                               Image(systemName: "lock.fill")
-                                           }
-                                       }
-                                    }
-
-                                    if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.move_boards") {
-                                        Button { boardToMove = board } label: {
-                                            Label {
-                                                Text("Move Board")
-                                            } icon: {
-                                                Image(systemName: "arrow.turn.up.right")
-                                            }
-                                        }
-                                    }
-
-                                    if runtime.canShareWithLinkedServers(board) {
-                                        Button { boardToShare = board } label: {
-                                            Label {
-                                                Text("Share With Linked Servers…")
-                                            } icon: {
-                                                Image(systemName: "link")
-                                            }
-                                        }
-                                    }
-
-                                    if board.isLinkedRoot, runtime.hasPrivilege("wired.account.board.delete_boards") {
-                                        Divider()
-
-                                        Button { boardToHide = board } label: {
-                                            Label {
-                                                Text("links.hide")
-                                            } icon: {
-                                                Image(systemName: "eye.slash")
-                                            }
-                                        }
-                                    } else if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.delete_boards") {
-                                        Divider()
-
-                                        Button(role: .destructive) { boardToDelete = board } label: {
-                                            Label {
-                                                Text("Delete Board")
-                                            } icon: {
-                                                Image(systemName: "trash.fill")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
+                            ForEach(boardRows(of: runtime.boards.filter { !$0.isFromLinkedServer })) { boardRow($0) }
                         }
                         .dropDestination(for: BoardDropItem.self) { items, _ in
                             guard runtime.hasPrivilege("wired.account.board.move_boards") else { return false }
@@ -1238,6 +1301,8 @@ struct BoardsView: View {
                         } isTargeted: { targeted in
                             isRootBoardDropTargeted = targeted
                         }
+
+                        ForEach(linkedRoots) { linkedSection($0) }
                     }
                     .scrollContentBackground(.hidden)
                     .overlay {
@@ -1508,7 +1573,7 @@ struct BoardsView: View {
             }
 
             Section("BOARDS") {
-                ForEach(visibleBoardRows) { row in
+                ForEach(boardRows(of: runtime.boards)) { row in
                     let board = row.board
                     HStack(spacing: 6) {
                         if boardHasChildren(board) {
@@ -1659,17 +1724,23 @@ struct BoardsView: View {
         }
     }
 
-    /// Where the threads come from, above those of a shared board.
+    /// Where the threads come from, or where else they are read.
     @ViewBuilder
     private var originLine: some View {
-        if !isSearchMode, selectedSmartBoard == nil, let board = selectedBoard, let origin = board.origin {
-            Text(String(format: board.isAvailable ? String(localized: "Shared by %@.") : String(localized: "%@ cannot be reached at the moment."), origin))
+        if !isSearchMode, selectedSmartBoard == nil, let board = selectedBoard, let line = originText(of: board) {
+            Text(line)
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                .help(ReadElsewhere.tooltip(board.sharedWith))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
         }
+    }
+
+    private func originText(of board: Board) -> String? {
+        guard let origin = board.origin else { return ReadElsewhere.line(board.sharedWith) }
+        return String(format: board.isAvailable ? String(localized: "Shared by %@.") : String(localized: "%@ cannot be reached at the moment."), origin)
     }
 
     private var threadsList: some View {
@@ -1759,10 +1830,6 @@ struct BoardsView: View {
                 } else if let board = selectedBoard {
                     if !board.threadsLoaded {
                         ProgressView("Loading threads…")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color.boardsTextBackground)
-                    } else if board.isLinkedRoot {
-                        ContentUnavailableView("Select a Board", systemImage: "text.bubble")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.boardsTextBackground)
                     } else if board.threads.isEmpty {
@@ -1991,5 +2058,15 @@ struct BoardsView: View {
             }
         }
         .background(Color.boardsTextBackground)
+    }
+}
+
+/// A board of a linked server stays where it is: it cannot be picked up.
+private struct BoardDrag: ViewModifier {
+    let path: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let path { content.draggable(BoardDropItem.board(path: path)) } else { content }
     }
 }

@@ -512,6 +512,8 @@ final class ConnectionRuntime: Identifiable {
     @ObservationIgnored
     var pendingLinkedRootRemaps: [(from: String, to: String)] = []
     @ObservationIgnored
+    var refreshesOfBoards = 0
+    @ObservationIgnored
     var sharedThreadsTask: Task<Void, Never>?
 
     /// What the user asked to talk about in a chat: shows the Chat window.

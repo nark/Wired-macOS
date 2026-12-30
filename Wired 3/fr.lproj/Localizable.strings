@@ -1539,6 +1539,12 @@
 "Share “%@” with linked servers" = "Partager « %@ » avec des serveurs liés";
 "Not everyone can read this board here: it is shared all the same if you tick a server." = "Ici, tout le monde ne peut pas lire ce forum : il sera partagé quand même si vous cochez un serveur.";
 "Without access for everyone, this board will no longer be shared with %@." = "Sans accès pour tout le monde, ce forum ne sera plus partagé avec %@.";
+"links.rename" = "Renommer…";
+"Expanded" = "Déplié";
+"Collapsed" = "Replié";
+"Also read on %@." = "Lu aussi sur %@.";
+"What you write here can also be read on %@." = "Ce que vous écrivez ici sera lu aussi sur %@.";
+"%lld other servers" = "%lld autres serveurs";
 "Stop Sharing" = "Ne plus partager";
 "already shared with “%@”" = "déjà partagé avec « %@ »";
 "The users of the servers you tick will be able to read this board and its sub-boards, including the posts already written. Each server decides who, among its users, can see them. You can stop sharing at any time." = "Les utilisateurs des serveurs cochés pourront lire ce forum et ses sous-forums, y compris les posts déjà écrits. Chaque serveur décide qui, chez lui, y a accès. Vous pourrez arrêter le partage à tout moment.";

@@ -2239,10 +2239,9 @@ final class ConnectionController {
                 }
             }
 
-            // Board permission edits can hide/show boards for this account.
-            Task { @MainActor in
-                await runtime.reloadBoardsAndThreads()
-            }
+            // Permissions can hide or show boards for this account. And one message speaks for every
+            // board that linked servers read, or no longer read.
+            Task { @MainActor in await runtime.refreshBoards() }
 
         // MARK: - Live thread events
 

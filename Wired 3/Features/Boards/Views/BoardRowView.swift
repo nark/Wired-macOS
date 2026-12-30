@@ -13,7 +13,7 @@ struct BoardRowView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: board.isLinkedRoot ? "link" : "newspaper")
+            Image(systemName: "newspaper")
                 .foregroundStyle(board.writable ? .primary : .secondary)
             Text(board.displayName)
             Spacer(minLength: 8)

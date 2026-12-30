@@ -125,6 +125,7 @@
 		4CBF09F52F879481004196FD /* BoardSearchResultRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09D82F879481004196FD /* BoardSearchResultRowView.swift */; };
 		4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E02F879481004196FD /* MoveThreadView.swift */; };
 		48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */; };
+		2A3026C1E75CDAE846631C3C /* ReadElsewhere.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EFF691986AD7733E44E454E /* ReadElsewhere.swift */; };
 		4CBF09F72F879481004196FD /* PostRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E42F879481004196FD /* PostRowView.swift */; };
 		4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E22F879481004196FD /* NewThreadView.swift */; };
 		4CBF09F92F879481004196FD /* EditPostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09DB2F879481004196FD /* EditPostView.swift */; };
@@ -321,6 +322,7 @@
 		4CBF09DF2F879481004196FD /* MarkdownComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownComposer.swift; sourceTree = "<group>"; };
 		4CBF09E02F879481004196FD /* MoveThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveThreadView.swift; sourceTree = "<group>"; };
 		7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBoardView.swift; sourceTree = "<group>"; };
+		9EFF691986AD7733E44E454E /* ReadElsewhere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadElsewhere.swift; sourceTree = "<group>"; };
 		4CBF09E12F879481004196FD /* NewBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBoardView.swift; sourceTree = "<group>"; };
 		4CBF09E22F879481004196FD /* NewThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewThreadView.swift; sourceTree = "<group>"; };
 		4CBF09E32F879481004196FD /* PostActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostActionButton.swift; sourceTree = "<group>"; };
@@ -686,6 +688,7 @@
 				4CBF09DF2F879481004196FD /* MarkdownComposer.swift */,
 				4CBF09E02F879481004196FD /* MoveThreadView.swift */,
 				7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */,
+				9EFF691986AD7733E44E454E /* ReadElsewhere.swift */,
 				4CBF09E12F879481004196FD /* NewBoardView.swift */,
 				4CBF09E22F879481004196FD /* NewThreadView.swift */,
 				4CBF09E32F879481004196FD /* PostActionButton.swift */,
@@ -1049,6 +1052,7 @@
 				4CBF09F52F879481004196FD /* BoardSearchResultRowView.swift in Sources */,
 				4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */,
 				48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */,
+				2A3026C1E75CDAE846631C3C /* ReadElsewhere.swift in Sources */,
 				4CBF09F72F879481004196FD /* PostRowView.swift in Sources */,
 				4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */,
 				4CBF09F92F879481004196FD /* EditPostView.swift in Sources */,
