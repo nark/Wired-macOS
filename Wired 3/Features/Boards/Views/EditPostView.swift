@@ -56,6 +56,7 @@ public struct EditPostView: View {
                 text: $text,
                 attachments: $attachments,
                 autoFocus: true,
+                refusesFiles: runtime.board(path: thread?.boardPath ?? "")?.refusesFiles,
                 onOptionEnter: save,
                 onAttachmentError: { submitError = $0 }
             )
@@ -66,18 +67,14 @@ public struct EditPostView: View {
             HStack {
                 ReadElsewhereNotice(boardPath: thread?.boardPath ?? "")
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSubmit)
+                WritingButtons(title: "Save", isSending: isSubmitting, canSend: canSubmit, send: save)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
+        .interactiveDismissDisabled(isSubmitting)
         .postFailureAlert($submitError)
     }
 
@@ -87,8 +84,7 @@ public struct EditPostView: View {
         Task {
             do {
                 try await runtime.editPost(
-                    uuid: post.uuid,
-                    subject: thread?.subject ?? "",
+                    post, in: thread,
                     text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                     attachments: attachments,
                     sendAttachmentIDs: attachmentReferencesChanged

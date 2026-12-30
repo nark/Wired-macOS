@@ -283,15 +283,16 @@ extension ConnectionRuntime {
         return last
     }
 
-    /// The linked server of who wrote what a message announces in a thread.
+    /// The linked server of who wrote what a message announces in a thread. In a board of another server,
+    /// nobody named means a user of this one.
     func writerServer(of message: P7Message, in thread: BoardThread) -> String? {
-        message.string(forField: "wired.federation.author") ?? (isFromLinkedServer(thread) ? thread.authorServer : nil)
+        message.string(forField: "wired.federation.author") ?? (message.string(forField: "wired.user.nick") == nil ? thread.authorServer : nil)
     }
 
     /// What a search found is from somebody hidden, or is in a thread of theirs.
     func isHidden(_ result: BoardSearchResult) -> Bool {
         guard hidesSomebody else { return false }
-        return isHidden(nick: result.nick, origin: board(path: result.boardPath)?.origin) || thread(uuid: result.threadUUID)?.isHidden == true
+        return isHidden(nick: result.nick, origin: result.authorServer) || thread(uuid: result.threadUUID)?.isHidden == true
     }
 
     /// Keeps who sent the reply just announced.

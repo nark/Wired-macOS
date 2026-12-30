@@ -44,10 +44,11 @@ struct BoardsView: View {
     @State private var selectedBoardPath: String?
     @State private var selectedSmartBoardID: String?
     @State private var selectedThreadUUID: String?
-    @State private var showNewThread   = false
+    /// Kept while one writes, even if the board or the thread goes: the text would go with them.
+    @State private var newThreadBoard: Board?
     @State private var showNewBoard    = false
     @State private var showNewSmartBoard = false
-    @State private var showReply       = false
+    @State private var threadToAnswer: BoardThread?
     @State private var boardToRename: Board?
     @State private var boardToMove: Board?
     @State private var boardToDelete: Board?
@@ -422,10 +423,9 @@ struct BoardsView: View {
     private func menuTarget(of result: BoardSearchResult, in thread: BoardThread) -> PersonMenuTarget {
         guard let postUUID = result.postUUID else { return .thread(thread) }
         if let post = thread.posts.first(where: { $0.uuid == postUUID }) { return .post(post) }
-        let origin = runtime.board(path: result.boardPath)?.origin
         let post = BoardPost(uuid: postUUID, threadUUID: thread.uuid, text: result.snippet, nick: result.nick, postDate: result.postDate,
-                             isOwn: origin == nil && result.nick == runtime.currentNick)
-        post.authorServer = origin
+                             isOwn: result.authorServer == nil && result.nick == runtime.currentNick)
+        post.authorServer = result.authorServer
         return .post(post)
     }
 
@@ -449,17 +449,9 @@ struct BoardsView: View {
         !runtime.isFromLinkedServer(thread) && runtime.hasPrivilege("wired.account.board.move_threads")
     }
 
-    private func canEditThread(_ thread: BoardThread) -> Bool {
-        guard !runtime.isFromLinkedServer(thread) else { return false }
-        return runtime.hasPrivilege("wired.account.board.edit_all_threads_and_posts")
-        || (runtime.hasPrivilege("wired.account.board.edit_own_threads_and_posts") && thread.isOwn)
-    }
+    private func canEditThread(_ thread: BoardThread) -> Bool { runtime.canChange(.edit, isOwn: thread.isOwn, in: thread) }
 
-    private func canDeleteThread(_ thread: BoardThread) -> Bool {
-        guard !runtime.isFromLinkedServer(thread) else { return false }
-        return runtime.hasPrivilege("wired.account.board.delete_all_threads_and_posts")
-        || (runtime.hasPrivilege("wired.account.board.delete_own_threads_and_posts") && thread.isOwn)
-    }
+    private func canDeleteThread(_ thread: BoardThread) -> Bool { runtime.canChange(.delete, isOwn: thread.isOwn, in: thread) }
 
     private func threadReadStateLabel(for thread: BoardThread) -> String {
         thread.unreadPostsCount + thread.unreadReactionCount > 0
@@ -479,20 +471,20 @@ struct BoardsView: View {
         if selectedSmartBoard != nil && !isSearchMode {
             return false
         }
-        return runtime.board(path: thread.boardPath)?.writable ?? false
+        return runtime.canAnswer(in: runtime.board(path: thread.boardPath))
     }
 
     private func openReplyForThread(_ thread: BoardThread) {
         guard canReply(to: thread) else { return }
         selectedThreadUUID = thread.uuid
-        showReply = true
+        threadToAnswer = thread
     }
 
 #if os(macOS)
     /// What the Boards menu can do now.
     private var menuActionsAvailable: Set<String> {
         var available: Set<String> = []
-        if !isSearchMode, selectedSmartBoard == nil, selectedBoard?.writable == true { available.insert("boards.new_thread") }
+        if !isSearchMode, selectedSmartBoard == nil, runtime.canOpenThread(in: selectedBoard) { available.insert("boards.new_thread") }
         if let thread = selectedThread {
             if canReply(to: thread) { available.formUnion(["boards.reply", "boards.quote"]) }
             if canEditThread(thread) { available.insert("boards.edit") }
@@ -511,8 +503,8 @@ struct BoardsView: View {
     private func performMenuAction(_ id: String) -> Bool {
         guard menuActionsAvailable.contains(id) else { return false }
         switch id {
-        case "boards.new_thread": showNewThread = true
-        case "boards.reply": showReply = true
+        case "boards.new_thread": newThreadBoard = selectedBoard
+        case "boards.reply": threadToAnswer = selectedThread
         case "boards.edit": threadToEdit = selectedThread
         case "boards.move": threadToMove = selectedThread
         case "boards.delete": threadToDelete = selectedThread
@@ -648,12 +640,12 @@ struct BoardsView: View {
     private var boardsToolbar: some ToolbarContent {
         ToolbarItemGroup {
             ToolbarAction("New Thread", systemImage: "square.and.pencil") {
-                showNewThread = true
+                newThreadBoard = selectedBoard
             }
-            .disabled(isSearchMode || selectedSmartBoard != nil || !(selectedBoard?.writable ?? false))
+            .disabled(isSearchMode || selectedSmartBoard != nil || !runtime.canOpenThread(in: selectedBoard))
 
             ToolbarAction("Reply", systemImage: "arrowshape.turn.up.left") {
-                showReply = true
+                threadToAnswer = selectedThread
             }
             .disabled(selectedThread == nil || (selectedThread.map(canReply(to:)) != true))
 
@@ -1207,7 +1199,7 @@ struct BoardsView: View {
             Button("Edit Permissions") { boardToEditPermissions = root }
         }
         if runtime.hasPrivilege("wired.account.board.delete_boards") {
-            Button("links.hide") { boardToHide = root }
+            Button("Stop Showing Here…") { boardToHide = root }
         }
     }
 
@@ -1412,14 +1404,16 @@ struct BoardsView: View {
                 .environment(runtime)
         }
         .confirmationDialog(
-            String(format: String(localized: "Hide “%@”?"), boardToHide?.displayName ?? ""),
+            "Stop showing these boards here?",
             isPresented: Binding(get: { boardToHide != nil }, set: { if !$0 { boardToHide = nil } }),
             titleVisibility: .visible,
             presenting: boardToHide
         ) { board in
-            Button("links.hide") { hide(board) }
-        } message: { _ in
-            Text("Nobody will see it here any more. Nothing is deleted: show it again in Administration › Linked Servers.")
+            Button("Stop Showing") { hide(board) }
+        } message: { board in
+            Text(String(format: String(localized: """
+                “%@” will no longer appear for the users of this server. You can show it again in Administration › Linked Servers.
+                """), board.displayName))
         }
         .sheet(item: $boardToRename) { board in
             BoardPathActionView(
@@ -1758,7 +1752,9 @@ struct BoardsView: View {
 
     private func originText(of board: Board) -> String? {
         guard let origin = board.origin else { return ReadElsewhere.line(board.sharedWith) }
-        return String(format: board.isAvailable ? String(localized: "Shared by %@.") : String(localized: "%@ cannot be reached at the moment."), origin)
+        guard board.isAvailable else { return String(format: String(localized: "%@ cannot be reached at the moment."), origin) }
+        guard board.writable else { return String(format: String(localized: "Shared by %@."), origin) }
+        return String(format: String(localized: "Shared by %1$@. What you write here is published on %1$@."), origin)
     }
 
     private var threadsList: some View {
@@ -1940,15 +1936,15 @@ struct BoardsView: View {
                 Divider()
                 HStack {
                     Button {
-                        showNewThread = true
+                        newThreadBoard = selectedBoard
                     } label: {
                         Label("New", systemImage: "square.and.pencil")
                     }
                     .buttonStyle(.plain)
-                    .disabled(isSearchMode || selectedSmartBoard != nil || !(selectedBoard?.writable ?? false))
+                    .disabled(isSearchMode || selectedSmartBoard != nil || !runtime.canOpenThread(in: selectedBoard))
 
                     Button {
-                        showReply = true
+                        threadToAnswer = selectedThread
                     } label: {
                         Label("Reply", systemImage: "arrowshape.turn.up.left")
                     }
@@ -1968,17 +1964,13 @@ struct BoardsView: View {
             }
         }
 #endif
-        .sheet(isPresented: $showNewThread) {
-            if let board = selectedBoard {
-                NewThreadView(board: board)
-                    .environment(runtime)
-            }
+        .sheet(item: $newThreadBoard) { board in
+            NewThreadView(board: board)
+                .environment(runtime)
         }
-        .sheet(isPresented: $showReply) {
-            if let thread = selectedThread {
-                ReplyView(thread: thread)
-                    .environment(runtime)
-            }
+        .sheet(item: $threadToAnswer) { thread in
+            ReplyView(thread: thread)
+                .environment(runtime)
         }
         .sheet(item: $threadToEdit) { thread in
             EditThreadView(thread: thread)
@@ -2000,7 +1992,7 @@ struct BoardsView: View {
                 guard let thread = threadToDelete else { return }
                 Task {
                     do {
-                        try await runtime.deleteThread(uuid: thread.uuid)
+                        try await runtime.deleteThread(thread)
                         await MainActor.run {
                             if selectedThreadUUID == thread.uuid {
                                 selectedThreadUUID = nil

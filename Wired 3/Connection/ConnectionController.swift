@@ -2293,7 +2293,7 @@ final class ConnectionController {
                         runtime.applyBoardThreadListState(to: thread)
                         // Servers before beta 29 do not say the text: the subject may still name somebody.
                         self.tellOfPost(in: thread, by: nick, text: [subject, message.string(forField: "wired.board.text") ?? ""].joined(separator: "\n"),
-                                        chatText: "Board post added in \(boardPath): \(subject) by \(nick)", runtime: runtime)
+                                        chatText: "Board post added in \(runtime.displayPath(boardPath)): \(subject) by \(nick)", runtime: runtime)
                     }
                     board.threads.append(thread)
                 }
@@ -2309,7 +2309,8 @@ final class ConnectionController {
                         let subject = message.string(forField: "wired.board.subject") ?? "Thread"
                         let nick = message.string(forField: "wired.user.nick") ?? ""
                         // With a post, this is the nickname of who replied, not of who started the thread.
-                        let server = message.string(forField: "wired.federation.author") ?? board.origin
+                        let server = message.string(forField: "wired.federation.author")
+                            ?? (message.uuid(forField: "wired.board.post") == nil ? board.origin : nil)
                         let isFromHidden = message.uuid(forField: "wired.board.post") != nil && runtime.isHidden(nick: nick, origin: server)
                         let postDate =
                             message.date(forField: "wired.board.latest_reply_date")

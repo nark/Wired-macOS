@@ -15,6 +15,8 @@ struct BoardSearchResult: Identifiable, Hashable {
     let postUUID: String?
     let subject: String
     let nick: String
+    /// The linked server its author is on; nil for somebody of this one.
+    let authorServer: String?
     let postDate: Date
     let editDate: Date?
     let snippet: String
@@ -40,6 +42,7 @@ struct BoardSearchResult: Identifiable, Hashable {
         self.postUUID = message.uuid(forField: "wired.board.post")
         self.subject = subject
         self.nick = nick
+        self.authorServer = message.string(forField: "wired.federation.author")
         self.postDate = postDate
         self.editDate = message.date(forField: "wired.board.edit_date")
         self.snippet = snippet

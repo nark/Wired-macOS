@@ -102,16 +102,18 @@ extension ConnectionRuntime {
         return board.map { !$0.isFromLinkedServer } ?? true
     }
 
-    /// The links a board is itself shared with.
-    func shares(ofBoard path: String) async throws -> Set<String> {
+    /// The links a board is itself shared with, and whether their users may write in it.
+    func shares(ofBoard path: String) async throws -> (links: Set<String>, writable: Bool) {
         let replies = try await linkedServerReplies("wired.federation.get_shares") { $0.addParameter(field: "wired.board.board", value: path) }
-        return Set((replies.first?.stringList(forField: "wired.federation.links") ?? []).filter { !$0.isEmpty }.map { $0.uppercased() })
+        let links = Set((replies.first?.stringList(forField: "wired.federation.links") ?? []).filter { !$0.isEmpty }.map { $0.uppercased() })
+        return (links, replies.first?.bool(forField: "wired.federation.writable") ?? false)
     }
 
-    func setShares(ofBoard path: String, with links: Set<String>) async throws {
+    func setShares(ofBoard path: String, with links: Set<String>, writable: Bool) async throws {
         _ = try await linkedServerReplies("wired.federation.set_shares") {
             $0.addParameter(field: "wired.board.board", value: path)
             $0.addParameter(field: "wired.federation.links", value: links.sorted())
+            $0.addParameter(field: "wired.federation.writable", value: writable)
         }
         await refreshLinkedServers()
     }
@@ -147,6 +149,7 @@ extension ConnectionRuntime {
             board.readable = message.bool(forField: "wired.board.readable") ?? board.readable
             board.writable = message.bool(forField: "wired.board.writable") ?? board.writable
             board.sharedWith = sharedWith
+            board.isAvailable = message.bool(forField: "wired.federation.available") ?? board.isAvailable
             return
         }
         let board = Board(path: path, readable: message.bool(forField: "wired.board.readable") ?? true,
@@ -246,7 +249,11 @@ extension ConnectionRuntime {
             // What was said during the cut was missed.
             for thread in branch.flatMap(\.threads) where thread.postsLoaded || thread.isUnreachable { thread.isStale = true }
         }
-        Task { for board in branch where !board.isLinkedRoot { await self.refreshThreads(ofSharedBoard: board) } }
+        Task {
+            // Whether one may write there may have changed too.
+            await self.refreshBoards()
+            for board in branch where !board.isLinkedRoot { await self.refreshThreads(ofSharedBoard: board) }
+        }
     }
 
     /// Brings the list of threads up to date without emptying it: what is being read stays on screen.
@@ -272,6 +279,84 @@ extension ConnectionRuntime {
         board.threadsLoaded = true
         connectionController.updateNotificationsBadge()
     }
+
+    // MARK: - Writing in what is shared
+
+    enum PostChange: String { case edit, delete }
+
+    func canOpenThread(in board: Board?) -> Bool { canWrite(in: board, "wired.account.board.add_threads") }
+
+    func canAnswer(in board: Board?) -> Bool { canWrite(in: board, "wired.account.board.add_posts") }
+
+    /// The server counts the rights of the account for its own boards; for those of another one it only says that
+    /// writing is allowed there.
+    private func canWrite(in board: Board?, _ privilege: String) -> Bool {
+        guard let board, board.writable else { return false }
+        return !board.isFromLinkedServer || hasPrivilege(privilege)
+    }
+
+    /// In a board of another server one only changes what is one's own: it is moderated there.
+    func canChange(_ change: PostChange, isOwn: Bool, in thread: BoardThread) -> Bool {
+        let mayChangeOwn = isOwn && hasPrivilege("wired.account.board.\(change.rawValue)_own_threads_and_posts")
+        if isFromLinkedServer(thread) { return mayChangeOwn && board(path: thread.boardPath)?.writable == true }
+        return mayChangeOwn || hasPrivilege("wired.account.board.\(change.rawValue)_all_threads_and_posts")
+    }
+
+    /// Sends what somebody writes, and says in words why another server did not take it.
+    /// - Parameter holdsText: Something was written, which stays in its window.
+    func sendToBoard(_ message: P7Message, _ board: Board?, holdsText: Bool = true) async throws {
+        guard let origin = board?.origin else {
+            if let response = try await send(message), response.name == "wired.error" { throw WiredError(message: response) }
+            return
+        }
+        do {
+            // Not through `send`, which only keeps the text of an error.
+            if let response = try await connectionController.socketClient.send(message, on: id), response.name == "wired.error" {
+                throw AsyncConnectionError.serverError(response)
+            }
+        } catch AsyncConnectionError.serverError(let response) {
+            throw WiredError(withTitle: origin, message: sentence(for: response, from: origin, holdsText: holdsText))
+        }
+    }
+
+    func sentence(for error: P7Message, from origin: String, holdsText: Bool) -> String {
+        switch LinkedServerError(error) {
+        case .unreachable:
+            return String(format: holdsText ? String(localized: "%@ cannot be reached. Your text is kept.")
+                : String(localized: "%@ cannot be reached at the moment."), origin)
+        case .busy: return String(localized: "Too much was sent at once. Try again in a minute.")
+        default: break
+        }
+        switch error.enumeration(forField: "wired.error").flatMap({ spec.errorsByID[Int($0)]?.name }) {
+        case "wired.error.permission_denied": return String(format: String(localized: "%@ no longer allows this."), origin)
+        case "wired.error.board_not_found", "wired.error.thread_not_found", "wired.error.post_not_found":
+            return String(format: String(localized: "This was deleted on %@, or is no longer shared."), origin)
+        default: return error.string(forField: "wired.error.string") ?? String(format: String(localized: "%@ did not accept it."), origin)
+        }
+    }
+
+    // MARK: Publishing for the first time
+
+    private static let publishedKey = "boards.publishedOn"
+
+    /// What a board of another server is called in the settings: the name of its branch may change here.
+    private func publishedName(of board: Board) -> String? {
+        guard let origin = board.origin, let serverKey else { return nil }
+        return [serverKey, origin, board.path.split(separator: "/").dropFirst().joined(separator: "/")].joined(separator: "|")
+    }
+
+    /// The server that will publish what is about to be written, when it has not been said yet for this board.
+    func serverToConfirm(for board: Board?) -> String? {
+        guard let board, let name = publishedName(of: board) else { return nil }
+        return defaults.stringArray(forKey: Self.publishedKey)?.contains(name) == true ? nil : board.origin
+    }
+
+    func confirmPublishing(in board: Board?) {
+        guard let board, let name = publishedName(of: board), serverToConfirm(for: board) != nil else { return }
+        defaults.set((defaults.stringArray(forKey: Self.publishedKey) ?? []) + [name], forKey: Self.publishedKey)
+    }
+
+    // MARK: - Reactions
 
     /// The reactions of a thread of another server changed: it says so of the thread, not of each reaction.
     func refreshReactions(of thread: BoardThread, isOnScreen: Bool) {

@@ -545,7 +545,7 @@ final class ConnectionRuntime: Identifiable {
     var showInfos: Bool = false
     var showInfosUserID: UInt32 = 0
 
-    private let defaults = UserDefaults.standard
+    let defaults = UserDefaults.standard
     private static let autoJoinPublicChatsStoragePrefix = "AutoJoinPublicChats"
 
     var substituteEmoji: Bool {
@@ -3265,9 +3265,7 @@ final class ConnectionRuntime: Identifiable {
             if !payload.attachmentIDs.isEmpty {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            try await sendToBoard(m, board)
         }
     }
 
@@ -3289,9 +3287,7 @@ final class ConnectionRuntime: Identifiable {
             if !payload.attachmentIDs.isEmpty {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            try await sendToBoard(m, self.board(path: thread.boardPath))
 
             // Optimistic append: avoids full reload when the thread is already loaded.
             if thread.postsLoaded {
@@ -3493,23 +3489,21 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    func deleteThread(uuid: String) async throws {
+    func deleteThread(_ thread: BoardThread) async throws {
         try await withBoardNetworkActivity {
             let m = P7Message(withName: "wired.board.delete_thread", spec: spec)
-            m.addParameter(field: "wired.board.thread", value: uuid)
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            m.addParameter(field: "wired.board.thread", value: thread.uuid)
+            try await sendToBoard(m, board(path: thread.boardPath), holdsText: false)
         }
     }
 
-    func deletePost(uuid: String) async throws {
+    func deletePost(_ post: BoardPost, in thread: BoardThread) async throws {
         try await withBoardNetworkActivity {
             let m = P7Message(withName: "wired.board.delete_post", spec: spec)
-            m.addParameter(field: "wired.board.post", value: uuid)
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            m.addParameter(field: "wired.board.post", value: post.uuid)
+            // Only its thread says from which server it comes.
+            if isFromLinkedServer(thread) { m.addParameter(field: "wired.board.thread", value: thread.uuid) }
+            try await sendToBoard(m, board(path: thread.boardPath), holdsText: false)
         }
     }
 
@@ -3574,7 +3568,7 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func editThread(
-        uuid: String,
+        _ thread: BoardThread,
         subject: String,
         text: String,
         attachments: [ComposerAttachmentItem] = [],
@@ -3584,19 +3578,17 @@ final class ConnectionRuntime: Identifiable {
             let payload = try await resolvedBoardMessagePayload(
                 text: text,
                 attachments: attachments,
-                uploadScope: .thread(uuid)
+                uploadScope: .thread(thread.uuid)
             )
             let m = P7Message(withName: "wired.board.edit_thread", spec: spec)
-            m.addParameter(field: "wired.board.thread", value: uuid)
+            m.addParameter(field: "wired.board.thread", value: thread.uuid)
             m.addParameter(field: "wired.board.subject", value: subject)
             m.addParameter(field: "wired.board.text", value: payload.text)
             // An empty list too: it says that the last file has been taken out.
-            if sendAttachmentIDs {
+            if sendAttachmentIDs, !isFromLinkedServer(thread) {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            try await sendToBoard(m, board(path: thread.boardPath))
         }
     }
 
@@ -3612,8 +3604,8 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func editPost(
-        uuid: String,
-        subject: String,
+        _ post: BoardPost,
+        in thread: BoardThread?,
         text: String,
         attachments: [ComposerAttachmentItem] = [],
         sendAttachmentIDs: Bool = true
@@ -3622,19 +3614,18 @@ final class ConnectionRuntime: Identifiable {
             let payload = try await resolvedBoardMessagePayload(
                 text: text,
                 attachments: attachments,
-                uploadScope: .post(uuid)
+                uploadScope: .post(post.uuid)
             )
             let m = P7Message(withName: "wired.board.edit_post", spec: spec)
-            m.addParameter(field: "wired.board.post", value: uuid)
-            m.addParameter(field: "wired.board.subject", value: subject)
+            m.addParameter(field: "wired.board.post", value: post.uuid)
+            m.addParameter(field: "wired.board.subject", value: thread?.subject ?? "")
             m.addParameter(field: "wired.board.text", value: payload.text)
             // An empty list too: it says that the last file has been taken out.
-            if sendAttachmentIDs {
+            if sendAttachmentIDs, thread.map(isFromLinkedServer) != true {
                 m.addParameter(field: "wired.attachment.ids", value: payload.attachmentIDs)
             }
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
-            }
+            if let thread, isFromLinkedServer(thread) { m.addParameter(field: "wired.board.thread", value: thread.uuid) }
+            try await sendToBoard(m, thread.flatMap { board(path: $0.boardPath) })
         }
     }
 
@@ -3715,9 +3706,7 @@ final class ConnectionRuntime: Identifiable {
             m.addParameter(field: "wired.board.post", value: post.uuid)
         }
         m.addParameter(field: "wired.board.reaction.emoji", value: emoji)
-        if let response = try await send(m), response.name == "wired.error" {
-            throw WiredError(message: response)
-        }
+        try await sendToBoard(m, thread(uuid: post.threadUUID).flatMap { board(path: $0.boardPath) }, holdsText: false)
         // Refresh so isOwn is accurate. Keep reactionsLoaded = true so applyReactionBroadcast
         // (which fires concurrently) can still update other clients' counts.
         try? await getReactions(forPost: post)

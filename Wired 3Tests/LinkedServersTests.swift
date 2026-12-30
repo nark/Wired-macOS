@@ -280,6 +280,90 @@ struct LinkedServersTests {
         #expect(runtime.boards.map(\.path) == ["Seeds"])
     }
 
+    // MARK: Writing in what is shared
+
+    private func allow(_ writable: Bool, _ controller: ConnectionController, _ runtime: ConnectionRuntime) async {
+        await receive("wired.board.board_list", shared(root + "/Tools").merging(["wired.board.writable": writable]) { $1 }, controller, runtime)
+    }
+
+    @Test
+    func oneWritesWhereItIsAllowedAndOnlyChangesOnesOwn() async throws {
+        let (controller, runtime, _, thread) = try await withBranch()
+        let board = try #require(runtime.board(path: root + "/Tools"))
+        runtime.privileges = Dictionary(uniqueKeysWithValues: ["add_threads", "add_posts", "edit_own_threads_and_posts", "edit_all_threads_and_posts",
+                                                               "delete_own_threads_and_posts", "delete_all_threads_and_posts"].map { ("wired.account.board.\($0)", true) })
+        #expect(!runtime.canOpenThread(in: board) && !runtime.canAnswer(in: board) && !runtime.canChange(.edit, isOwn: true, in: thread))
+        await allow(true, controller, runtime)
+        #expect(runtime.canOpenThread(in: board) && runtime.canAnswer(in: board) && board.refusesFiles != nil)
+        #expect(runtime.canChange(.edit, isOwn: true, in: thread) && runtime.canChange(.delete, isOwn: true, in: thread))
+        #expect(!runtime.canChange(.edit, isOwn: false, in: thread) && !runtime.canChange(.delete, isOwn: false, in: thread))
+        runtime.privileges = [:]
+        #expect(!runtime.canOpenThread(in: board) && !runtime.canAnswer(in: board))
+    }
+
+    @Test
+    func somebodyOfThisServerWhoWritesThereIsNamedWithoutAServer() async throws {
+        let (controller, runtime, told, thread) = try await withBranch()
+        let uuid = UUID().uuidString.lowercased()
+        await receive("wired.board.thread_changed", [
+            "wired.board.board": thread.boardPath, "wired.board.thread": thread.uuid, "wired.board.subject": thread.subject, "wired.board.replies": UInt32(1),
+            "wired.board.latest_reply": uuid, "wired.board.latest_reply_date": Date(), "wired.board.post": uuid, "wired.board.text": "Slower.",
+            "wired.user.nick": "Ines", "wired.board.post_date": Date(), "wired.board.own_post": false
+        ], controller, runtime)
+        #expect(thread.replyOrigins[uuid]?.nick == "Ines" && thread.replyOrigins[uuid]?.server == nil)
+        #expect(told.all.count == 2 && thread.authorServer == "The Workshop")
+    }
+
+    @Test
+    func publishingIsConfirmedOnceForEachBoard() async throws {
+        let (_, runtime, _, _) = try await withBranch()
+        let connection = AsyncConnection(withSpec: spec)
+        connection.url = Url(withString: "wired://nark@\(UUID().uuidString.lowercased()).test")
+        runtime.connection = connection
+        let tools = try #require(runtime.board(path: root + "/Tools"))
+        let lathes = Board(path: root + "/Tools/Lathes")
+        lathes.origin = "The Workshop"
+        #expect(runtime.serverToConfirm(for: runtime.board(path: "Seeds")) == nil)
+        #expect(runtime.serverToConfirm(for: tools) == "The Workshop")
+        runtime.confirmPublishing(in: tools)
+        #expect(runtime.serverToConfirm(for: tools) == nil && runtime.serverToConfirm(for: lathes) == "The Workshop")
+        // The branch renamed here: the same board.
+        let renamed = Board(path: "Neighbours/Tools")
+        renamed.origin = "The Workshop"
+        #expect(runtime.serverToConfirm(for: renamed) == nil)
+    }
+
+    @Test
+    func aRefusalIsSaidInWords() {
+        let (_, runtime, _) = makeController()
+        func said(_ code: UInt32, holdsText: Bool = true) -> String {
+            runtime.sentence(for: message("wired.error", ["wired.error": code]), from: "The Workshop", holdsText: holdsText)
+        }
+        let all = [said(33), said(33, holdsText: false), said(37), said(5)]
+        #expect(Set(all).count == 4 && [0, 1, 3].allSatisfy { all[$0].contains("The Workshop") })
+    }
+
+    @Test
+    func aThreadOpenedFromElsewhereUnfoldsItsSection() async throws {
+        let (controller, runtime, _, thread) = try await withBranch()
+        let key = "boards.expandedPaths.\(runtime.id.uuidString)", opened = "boards.openedLinkedServers.\(runtime.id.uuidString)"
+        func unfolded() -> [String] { UserDefaults.standard.stringArray(forKey: key) ?? [] }
+        UserDefaults.standard.set([String](), forKey: key)
+        UserDefaults.standard.set(["The Workshop"], forKey: opened)
+        defer { for key in [key, opened] { UserDefaults.standard.removeObject(forKey: key) } }
+        runtime.selectedTab = .boards
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 420), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: BoardsView().environment(runtime).environment(controller)
+            .environment(ErrorLogStore()).environment(ErrorToastCenter()))
+        for _ in 0..<15 { try await Task.sleep(for: .milliseconds(40)); window.layoutIfNeeded() }
+        #expect(!unfolded().contains(root), "as it was left")
+        runtime.show(WiredLink(.thread(board: thread.boardPath, thread: thread.uuid, post: nil)))
+        for _ in 0..<50 where !unfolded().contains(root) { try await Task.sleep(for: .milliseconds(40)); window.layoutIfNeeded() }
+        #expect(unfolded().contains(root) && runtime.selectedThreadUUID == thread.uuid)
+    }
+
     // MARK: Read elsewhere
 
     @Test

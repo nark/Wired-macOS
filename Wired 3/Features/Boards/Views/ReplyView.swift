@@ -26,6 +26,7 @@ struct ReplyView: View {
     @State private var attachments: [ComposerAttachmentItem] = []
     @State private var isPosting     = false
     @State private var postError: Error?
+    @State private var serverToConfirm: String?
 
     private static let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -87,7 +88,7 @@ struct ReplyView: View {
                         .font(.headline)
                         .lineLimit(1)
                     HStack(spacing: 10) {
-                        Text(thread.nick)
+                        Text(thread.author)
                             .fontWeight(.medium)
                         Label(threadCreatedDateText, systemImage: "calendar")
                         Label(lastReplyDateText, systemImage: "clock")
@@ -109,6 +110,7 @@ struct ReplyView: View {
                 text: $text,
                 attachments: $attachments,
                 autoFocus: true,
+                refusesFiles: runtime.board(path: thread.boardPath)?.refusesFiles,
                 onOptionEnter: reply,
                 onAttachmentError: { postError = $0 }
             )
@@ -120,19 +122,19 @@ struct ReplyView: View {
             HStack {
                 ReadElsewhereNotice(boardPath: thread.boardPath)
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Reply") { reply() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canPost || isPosting)
+                WritingButtons(title: "Reply", isSending: isPosting, canSend: canPost, send: reply)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
+        .interactiveDismissDisabled(isPosting)
         .postFailureAlert($postError)
+        .publishConfirmation($serverToConfirm) {
+            runtime.confirmPublishing(in: runtime.board(path: thread.boardPath))
+            reply()
+        }
         .onAppear {
             if text.isEmpty, let initialText, !initialText.isEmpty {
                 text = initialText
@@ -142,6 +144,10 @@ struct ReplyView: View {
 
     private func reply() {
         guard canPost, !isPosting else { return }
+        if let server = runtime.serverToConfirm(for: runtime.board(path: thread.boardPath)) {
+            serverToConfirm = server
+            return
+        }
         isPosting = true
         Task {
             do {

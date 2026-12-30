@@ -97,6 +97,7 @@ struct NewInvitation: Equatable, CustomStringConvertible, CustomDebugStringConve
 enum LinkedServerError: UInt32, Error, CaseIterable {
     case invitationInvalid = 28, invitationUsed, invitationExpired, invitationCancelled
     case linkNotFound, unreachable, callbackFailed, identityMismatch, serverTooOld
+    case busy = 37
 
     init?(_ message: P7Message) {
         guard message.name == "wired.error",
@@ -145,6 +146,8 @@ enum LinkedServerError: UInt32, Error, CaseIterable {
             return String(format: String(localized: "Another server answers at %1$@. Check with the administrator of %2$@ before going on."), address, name)
         case .serverTooOld:
             return String(format: String(localized: "%@ must first be updated to Wired 3.6 or later."), name)
+        case .busy:
+            return String(localized: "Too much was sent at once. Try again in a minute.")
         }
     }
 }

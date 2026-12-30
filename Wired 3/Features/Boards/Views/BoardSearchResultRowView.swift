@@ -45,7 +45,7 @@ struct BoardSearchResultRowView: View {
 
                 HStack(spacing: 8) {
                     Text(runtime.displayPath(result.boardPath))
-                    Text(thread?.author ?? result.nick)
+                    Text(LinkedAuthor.name(result.nick, from: result.authorServer))
 
                     Spacer()
 

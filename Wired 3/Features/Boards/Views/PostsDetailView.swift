@@ -27,6 +27,8 @@ struct PostsDetailView: View {
     private struct ReplyComposerContext: Identifiable {
         let id = UUID()
         let initialText: String
+        /// Kept while one writes, even if it goes from the list.
+        let thread: BoardThread
     }
 
     private struct StaleThread: Equatable {
@@ -38,24 +40,19 @@ struct PostsDetailView: View {
         runtime.thread(boardPath: boardPath, uuid: threadUUID)
     }
 
-    /// It comes from a linked server: it is read only here.
     private var isShared: Bool { thread.map(runtime.isFromLinkedServer) ?? false }
 
-    private func canEditPost(_ post: BoardPost) -> Bool {
-        guard !post.isThreadBody, !isShared else { return false }
-        return runtime.hasPrivilege("wired.account.board.edit_all_threads_and_posts")
-        || (runtime.hasPrivilege("wired.account.board.edit_own_threads_and_posts") && post.isOwn)
+    private func canEditPost(_ post: BoardPost) -> Bool { canChange(post, .edit) }
+
+    private func canDeletePost(_ post: BoardPost) -> Bool { canChange(post, .delete) }
+
+    private func canChange(_ post: BoardPost, _ change: ConnectionRuntime.PostChange) -> Bool {
+        // The thread is changed as a whole, from the list. A reply just sent has no number yet.
+        guard let thread, !post.isThreadBody, !post.uuid.hasPrefix("local-") else { return false }
+        return runtime.canChange(change, isOwn: post.isOwn, in: thread)
     }
 
-    private func canDeletePost(_ post: BoardPost) -> Bool {
-        guard !post.isThreadBody, !isShared else { return false }
-        return runtime.hasPrivilege("wired.account.board.delete_all_threads_and_posts")
-        || (runtime.hasPrivilege("wired.account.board.delete_own_threads_and_posts") && post.isOwn)
-    }
-
-    private var canReplyToThread: Bool {
-        !isShared && runtime.board(path: boardPath)?.writable ?? false
-    }
+    private var canReplyToThread: Bool { runtime.canAnswer(in: runtime.board(path: boardPath)) }
 
     private func makeQuotedReplyText(from post: BoardPost, selectedText: String?) -> String {
         let chosen = (selectedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
@@ -69,9 +66,9 @@ struct PostsDetailView: View {
     }
 
     private func openReplyFromPost(_ post: BoardPost, selectedText: String?) {
-        guard canReplyToThread else { return }
+        guard canReplyToThread, let thread else { return }
         let prefill = makeQuotedReplyText(from: post, selectedText: selectedText)
-        replyComposerContext = ReplyComposerContext(initialText: prefill)
+        replyComposerContext = ReplyComposerContext(initialText: prefill, thread: thread)
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = false) {
@@ -144,10 +141,8 @@ struct PostsDetailView: View {
                 .environment(runtime)
         }
         .sheet(item: $replyComposerContext) { context in
-            if let thread {
-                ReplyView(thread: thread, initialText: context.initialText)
-                    .environment(runtime)
-            }
+            ReplyView(thread: context.thread, initialText: context.initialText)
+                .environment(runtime)
         }
         .confirmationDialog(
             "Delete post?",
@@ -161,7 +156,7 @@ struct PostsDetailView: View {
                 guard let post = postToDelete, let thread else { return }
                 Task {
                     do {
-                        try await runtime.deletePost(uuid: post.uuid)
+                        try await runtime.deletePost(post, in: thread)
                         try await runtime.getPosts(forThread: thread)
                         await MainActor.run { postToDelete = nil }
                     } catch {
@@ -267,7 +262,7 @@ struct PostsDetailView: View {
             ForEach(sortedPosts(thread.visiblePosts)) { post in
                 postRow(post, of: thread, availableContentWidth: availableContentWidth)
             }
-            if isShared {
+            if isShared, runtime.board(path: boardPath)?.writable != true {
                 Text("This board is read only here.")
                     .foregroundStyle(.secondary)
                     .padding(20)
@@ -277,7 +272,7 @@ struct PostsDetailView: View {
     }
 
     private var canReact: Bool {
-        !isShared && runtime.hasPrivilege("wired.account.board.add_reactions")
+        runtime.hasPrivilege("wired.account.board.add_reactions") && (!isShared || runtime.board(path: boardPath)?.writable == true)
     }
 
     private func postRow(_ post: BoardPost, of thread: BoardThread, availableContentWidth: CGFloat) -> some View {
@@ -286,7 +281,7 @@ struct PostsDetailView: View {
                 post: post,
                 highlightQuery: highlightQuery,
                 availableContentWidth: availableContentWidth,
-                mentionedNick: isShared ? nil : runtime.currentNick,
+                mentionedNick: post.authorServer == nil ? runtime.currentNick : nil,
                 canReply: canReplyToThread,
                 canEdit: canEditPost(post),
                 canDelete: canDeletePost(post),

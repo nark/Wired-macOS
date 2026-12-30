@@ -134,6 +134,8 @@ struct MarkdownComposer: View {
     var minHeight: CGFloat = 180
     var autoFocus: Bool = false
     var bordered: Bool = false
+    /// Why no file can be joined here.
+    var refusesFiles: String?
     var onOptionEnter: (() -> Void)?
     var onAttachmentError: ((Error) -> Void)?
 
@@ -149,6 +151,7 @@ struct MarkdownComposer: View {
         minHeight: CGFloat = 180,
         autoFocus: Bool = false,
         bordered: Bool = false,
+        refusesFiles: String? = nil,
         onOptionEnter: (() -> Void)? = nil,
         onAttachmentError: ((Error) -> Void)? = nil
     ) {
@@ -157,6 +160,7 @@ struct MarkdownComposer: View {
         self.minHeight = minHeight
         self.autoFocus = autoFocus
         self.bordered = bordered
+        self.refusesFiles = refusesFiles
         self.onOptionEnter = onOptionEnter
         self.onAttachmentError = onAttachmentError
     }
@@ -181,7 +185,7 @@ struct MarkdownComposer: View {
                     .padding(4)
                     .allowsHitTesting(false)
             }
-            .onDrop(of: [UTType.fileURL.identifier], isTargeted: $isAttachmentDropTargeted) { providers in
+            .onDrop(of: refusesFiles == nil ? [UTType.fileURL.identifier] : [], isTargeted: $isAttachmentDropTargeted) { providers in
                 handleFileDrop(providers: providers)
             }
     }
@@ -213,7 +217,8 @@ struct MarkdownComposer: View {
             Divider().frame(height: 14).padding(.horizontal, 3)
             toolbarButton(icon: "link", help: "Link") { insertLink() }
             toolbarButton(icon: "photo", help: "Image") { insertImage() }
-            toolbarButton(icon: "paperclip", help: "Attach file") { chooseFiles() }
+            toolbarButton(icon: "paperclip", help: refusesFiles ?? "Attach file") { chooseFiles() }
+                .disabled(refusesFiles != nil)
             Divider().frame(height: 14).padding(.horizontal, 3)
             toolbarButton(icon: "text.quote", help: "Quote") { prefixLines(with: "> ") }
             toolbarButton(icon: "list.bullet", help: "List") { prefixLines(with: "- ") }

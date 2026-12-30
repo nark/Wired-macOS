@@ -17,6 +17,8 @@ struct ShareBoardView: View {
     @State private var ticked: Set<String> = []
     /// nil until the server has said them.
     @State private var saved: Set<String>?
+    @State private var isWritable = false
+    @State private var savedWritable = false
     @State private var isPrivate = false
     @State private var privateBoards: [String] = []
     @State private var isSaving = false
@@ -38,6 +40,9 @@ struct ShareBoardView: View {
             }
             .disabled(saved == nil || isSaving)
 
+            Toggle("Their users can write", isOn: $isWritable)
+                .disabled(saved == nil || isSaving || ticked.isEmpty)
+
             VStack(alignment: .leading, spacing: 8) {
                 Text(explanation)
                 if isPrivate {
@@ -57,7 +62,7 @@ struct ShareBoardView: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(ticked.isEmpty && saved?.isEmpty == false ? "Stop Sharing" : "links.share") { save() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(saved == nil || ticked == saved || isSaving)
+                    .disabled(!hasChanged || isSaving)
             }
         }
         .padding(20)
@@ -82,12 +87,29 @@ struct ShareBoardView: View {
         .disabled(above != nil && !ticked.contains(server.id))
     }
 
+    private var hasChanged: Bool {
+        saved != nil && (ticked != saved || (isWritable != savedWritable && !ticked.isEmpty))
+    }
+
     private var explanation: String {
         guard let only = servers.first, servers.count == 1 else {
+            if isWritable {
+                return String(localized: """
+                    The users of the servers you tick will be able to read this board and its sub-boards, including the posts \
+                    already written, to start threads and to reply. Each server decides who, among its users, has access. You \
+                    can stop sharing at any time.
+                    """)
+            }
             return String(localized: """
                 The users of the servers you tick will be able to read this board and its sub-boards, including the posts \
                 already written. Each server decides who, among its users, can see them. You can stop sharing at any time.
                 """)
+        }
+        if isWritable {
+            return String(format: String(localized: """
+                The users of %1$@ will be able to read this board and its sub-boards, including the posts already written, to \
+                start threads and to reply. %1$@ decides who, among its users, has access. You can stop sharing at any time.
+                """), only.name)
         }
         return String(format: String(localized: """
             The users of %1$@ will be able to read this board and its sub-boards, including the posts already written. \
@@ -110,8 +132,10 @@ struct ShareBoardView: View {
     private func load() async {
         do {
             let shares = try await runtime.shares(ofBoard: board.path)
-            ticked = shares
-            saved = shares
+            ticked = shares.links
+            saved = shares.links
+            isWritable = shares.writable
+            savedWritable = shares.writable
         } catch {
             failure = String(localized: "The server did not say with whom this board is shared. Close this window and try again.")
         }
@@ -126,7 +150,7 @@ struct ShareBoardView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await runtime.setShares(ofBoard: board.path, with: ticked)
+                try await runtime.setShares(ofBoard: board.path, with: ticked, writable: isWritable)
                 dismiss()
             } catch {
                 failure = LinkedServerError(error) == .linkNotFound ? String(localized: "This server is no longer linked.")

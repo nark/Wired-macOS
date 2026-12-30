@@ -24,6 +24,7 @@ struct NewThreadView: View {
     @State private var attachments: [ComposerAttachmentItem] = []
     @State private var isPosting       = false
     @State private var postError: Error?
+    @State private var serverToConfirm: String?
     @FocusState private var focusedField: NewThreadField?
 
     private var canPost: Bool {
@@ -63,6 +64,7 @@ struct NewThreadView: View {
                 text: $text,
                 attachments: $attachments,
                 autoFocus: false,
+                refusesFiles: board.refusesFiles,
                 onOptionEnter: post,
                 onAttachmentError: { postError = $0 }
             )
@@ -74,12 +76,7 @@ struct NewThreadView: View {
             HStack {
                 ReadElsewhereNotice(boardPath: board.path)
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Post") { post() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canPost || isPosting)
+                WritingButtons(title: "Post", isSending: isPosting, canSend: canPost, send: post)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -87,11 +84,20 @@ struct NewThreadView: View {
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
         .onAppear { focusedField = .subject }
+        .interactiveDismissDisabled(isPosting)
         .postFailureAlert($postError)
+        .publishConfirmation($serverToConfirm) {
+            runtime.confirmPublishing(in: board)
+            post()
+        }
     }
 
     private func post() {
         guard canPost, !isPosting else { return }
+        if let server = runtime.serverToConfirm(for: board) {
+            serverToConfirm = server
+            return
+        }
         isPosting = true
         Task {
             do {

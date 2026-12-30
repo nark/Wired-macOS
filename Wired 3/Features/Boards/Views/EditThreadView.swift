@@ -62,6 +62,7 @@ public struct EditThreadView: View {
             MarkdownComposer(
                 text: $text,
                 attachments: $attachments,
+                refusesFiles: runtime.board(path: thread.boardPath)?.refusesFiles,
                 onOptionEnter: save,
                 onAttachmentError: { submitError = $0 }
             )
@@ -73,18 +74,14 @@ public struct EditThreadView: View {
             HStack {
                 ReadElsewhereNotice(boardPath: thread.boardPath)
                 Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { save() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canSubmit)
+                WritingButtons(title: "Save", isSending: isSubmitting, canSend: canSubmit, send: save)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.bar)
         }
         .background { ResizableSheet(minWidth: 500, minHeight: 380, sizeKey: "sheet.composer") }
+        .interactiveDismissDisabled(isSubmitting)
         .postFailureAlert($submitError)
         .task(id: thread.postsLoaded) {
             guard !isPrefilled else { return }
@@ -105,7 +102,7 @@ public struct EditThreadView: View {
         Task {
             do {
                 try await runtime.editThread(
-                    uuid: thread.uuid,
+                    thread,
                     subject: subject.trimmingCharacters(in: .whitespacesAndNewlines),
                     text: text.trimmingCharacters(in: .whitespacesAndNewlines),
                     attachments: attachments,
