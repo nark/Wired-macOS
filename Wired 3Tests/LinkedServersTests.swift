@@ -381,6 +381,32 @@ struct LinkedServersTests {
     }
 
     @Test
+    func onlyTheBoardThatWasSharedIsMarked() async throws {
+        let (controller, runtime, _) = makeController()
+        for (path, servers) in [("Tools", ["Garden Exchange"]), ("Tools/Lathes", ["Garden Exchange"]), ("Tools/Drills", ["Garden Exchange", "Attic"]),
+                                ("Tools/Staff", []), ("News", [])] {
+            await receive("wired.board.board_list", ["wired.board.board": path, "wired.board.readable": true, "wired.board.writable": true,
+                                                     "wired.federation.shared_with": servers], controller, runtime)
+        }
+        func marked(_ path: String) throws -> Int { runtime.serversToMark(try #require(runtime.board(path: path))).count }
+        #expect(try ["Tools", "Tools/Lathes", "Tools/Drills", "Tools/Staff", "News"].map(marked) == [1, 0, 2, 0, 0])
+
+        guard let folder = ProcessInfo.processInfo.environment["WIRED_PICTURES"] else { return }
+        let lounge = Chat(id: 2, name: "Wired")
+        lounge.sharedWith = ["Garden Exchange"]
+        let rows = VStack(alignment: .leading, spacing: 8) {
+            ForEach(["Tools", "Tools/Lathes", "News"], id: \.self) { path in runtime.board(path: path).map { BoardRowView(board: $0) } }
+            Divider()
+            ChatRowView(chat: Chat(id: 1, name: "Public Chat"))
+            ChatRowView(chat: lounge)
+        }
+        let image = ImageRenderer(content: rows.padding().frame(width: 280).background(.white).environment(runtime))
+        image.scale = 2
+        try image.nsImage?.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }?
+            .write(to: URL(fileURLWithPath: folder).appendingPathComponent("marks.png"))
+    }
+
+    @Test
     func beyondThreeServersTheyAreCounted() {
         #expect(ReadElsewhere.line([]) == nil && ReadElsewhere.notice([]) == nil)
         #expect(ReadElsewhere.line(["A", "B", "C"])?.contains("A") == true)

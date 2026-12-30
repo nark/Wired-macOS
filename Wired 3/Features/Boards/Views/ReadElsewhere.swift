@@ -35,6 +35,22 @@ enum ReadElsewhere {
     }
 }
 
+/// In a list, the mark of what linked servers read too.
+struct ReadElsewhereMark: View {
+    static let symbol = "person.2.fill"
+    let servers: [String]
+
+    var body: some View {
+        if let line = ReadElsewhere.line(servers) {
+            Image(systemName: Self.symbol)
+                .imageScale(.small)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(line)
+                .help([line, ReadElsewhere.tooltip(servers)].filter { !$0.isEmpty }.joined(separator: "\n"))
+        }
+    }
+}
+
 /// At the bottom of the windows where one writes in a board.
 struct ReadElsewhereNotice: View {
     @Environment(ConnectionRuntime.self) private var runtime
@@ -49,6 +65,13 @@ struct ReadElsewhereNotice: View {
                 .lineLimit(2)
                 .help(ReadElsewhere.tooltip(servers))
         }
+    }
+}
+
+extension ConnectionRuntime {
+    /// The servers to show beside a board: a sub-board says it again only if they are not those of the board above.
+    func serversToMark(_ board: Board) -> [String] {
+        boardsByPath[board.parentPath]?.sharedWith == board.sharedWith ? [] : board.sharedWith
     }
 }
 

@@ -9,6 +9,7 @@
 import SwiftUI
 
 struct BoardRowView: View {
+    @Environment(ConnectionRuntime.self) private var runtime: ConnectionRuntime?
     let board: Board
 
     var body: some View {
@@ -17,6 +18,7 @@ struct BoardRowView: View {
                 .foregroundStyle(board.writable ? .primary : .secondary)
             Text(board.displayName)
             Spacer(minLength: 8)
+            ReadElsewhereMark(servers: runtime?.serversToMark(board) ?? board.sharedWith)
             MentionBadge(count: board.unreadMentionsCount)
             UnreadCountBadge(count: board.unreadPostsCount)
         }

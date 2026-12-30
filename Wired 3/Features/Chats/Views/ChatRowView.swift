@@ -40,6 +40,7 @@ struct ChatRowView: View {
 
             Spacer()
 
+            ReadElsewhereMark(servers: chat.sharedWith)
             MentionBadge(count: chat.unreadMentionsCount)
             UnreadCountBadge(count: chat.totalUnreadCount)
         }

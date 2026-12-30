@@ -142,7 +142,7 @@ struct LinkedFolderLine: View {
 
     var body: some View {
         if let line = files.linkedLine(for: path) {
-            Label(line.text, systemImage: files.linkedRoot(of: path) == nil ? "person.2.fill" : "link")
+            Label(line.text, systemImage: files.linkedRoot(of: path) == nil ? ReadElsewhereMark.symbol : "link")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -204,7 +204,7 @@ extension NSTableCellView {
             guard item.type != .sync else { return }
             icon?.isHidden = false
             icon?.contentTintColor = .secondaryLabelColor
-            icon?.image = NSImage(systemSymbolName: "person.2.fill", accessibilityDescription: line)
+            icon?.image = NSImage(systemSymbolName: ReadElsewhereMark.symbol, accessibilityDescription: line)
         }
         guard item.isLinkedRoot, let origin = item.origin else { return }
         icon?.isHidden = false
