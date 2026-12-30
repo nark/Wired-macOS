@@ -35,7 +35,8 @@ struct SharedItem: Identifiable, Equatable {
             kind: .thread,
             title: thread.subject,
             link: WiredLink(.thread(board: thread.boardPath, thread: thread.uuid, post: nil)),
-            author: thread.nick
+            // Somebody of another server cannot be invited to a chat of this one.
+            author: thread.authorServer == nil ? thread.nick : nil
         )
     }
 
@@ -46,7 +47,7 @@ struct SharedItem: Identifiable, Equatable {
             kind: .post,
             title: thread.subject,
             link: WiredLink(.thread(board: thread.boardPath, thread: thread.uuid, post: post.uuid)),
-            author: post.nick
+            author: post.authorServer == nil ? post.nick : nil
         )
     }
 
@@ -139,7 +140,8 @@ extension ConnectionRuntime {
     func show(_ link: WiredLink) {
         switch link.target {
         case let .thread(board, thread, post):
-            guard let boardPath = board ?? self.thread(uuid: thread)?.boardPath else { return }
+            // Where it is now: its board may have been renamed since.
+            guard let boardPath = self.thread(uuid: thread)?.boardPath ?? board else { return }
             requestedBoardPost = BoardPostRequest(boardPath: boardPath, threadUUID: thread, postUUID: post)
             selectedTab = .boards
         case let .file(path):

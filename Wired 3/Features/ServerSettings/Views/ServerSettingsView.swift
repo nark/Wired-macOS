@@ -10,6 +10,7 @@ enum ServerSettingsCategory: String, CaseIterable, Identifiable {
     case log
     case accounts
     case bans
+    case linkedServers
 
     var id: String { rawValue }
 
@@ -22,6 +23,7 @@ enum ServerSettingsCategory: String, CaseIterable, Identifiable {
         case .log: return NSLocalizedString("Log", comment: "")
         case .accounts: return NSLocalizedString("Accounts", comment: "")
         case .bans: return NSLocalizedString("Bans", comment: "")
+        case .linkedServers: return NSLocalizedString("Linked Servers", comment: "")
         }
     }
 
@@ -34,6 +36,7 @@ enum ServerSettingsCategory: String, CaseIterable, Identifiable {
         case .log: return "doc.text"
         case .accounts: return "person.2"
         case .bans: return "minus.circle.fill"
+        case .linkedServers: return "link"
         }
     }
 }
@@ -46,13 +49,19 @@ struct ServerSettingsView: View {
 
     @AppStorage("serverSettingsSelectedCategory") private var selectedCategoryRaw: String = ServerSettingsCategory.dashboard.rawValue
 
+    /// Servers can be linked from Wired 3.6 on, by those who may change the settings.
+    private var categories: [ServerSettingsCategory] {
+        ServerSettingsCategory.allCases.filter { $0 != .linkedServers || runtime?.canManageLinkedServers == true }
+    }
+
+    /// The choice is kept for every server: another one may not have that page.
     private var selectedCategory: ServerSettingsCategory? {
-        ServerSettingsCategory(rawValue: selectedCategoryRaw)
+        ServerSettingsCategory(rawValue: selectedCategoryRaw).flatMap { categories.contains($0) ? $0 : nil }
     }
 
     private var selectedCategoryBinding: Binding<ServerSettingsCategory?> {
         Binding(
-            get: { ServerSettingsCategory(rawValue: selectedCategoryRaw) },
+            get: { selectedCategory ?? .dashboard },
             set: { selectedCategoryRaw = $0?.rawValue ?? ServerSettingsCategory.dashboard.rawValue }
         )
     }
@@ -80,7 +89,7 @@ struct ServerSettingsView: View {
         #else
         if horizontalSizeClass == .compact {
             NavigationStack {
-                List(ServerSettingsCategory.allCases) { category in
+                List(categories) { category in
                     NavigationLink(value: category) {
                         Label(category.title, systemImage: category.iconName)
                     }
@@ -107,7 +116,7 @@ struct ServerSettingsView: View {
     }
 
     private var categorySidebar: some View {
-        List(ServerSettingsCategory.allCases, selection: selectedCategoryBinding) { category in
+        List(categories, selection: selectedCategoryBinding) { category in
             Label(category.title, systemImage: category.iconName)
                 .tag(category)
         }
@@ -165,6 +174,8 @@ struct ServerSettingsView: View {
             } else {
                 PlaceholderCategoryView(title: "Bans")
             }
+        case .linkedServers:
+            runtime.map { LinkedServersView(runtime: $0) }
         }
     }
 }

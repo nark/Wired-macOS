@@ -20,6 +20,10 @@ final class Board: Identifiable, Equatable, Hashable {
     var path: String
     var readable: Bool
     var writable: Bool
+    /// The linked server it comes from, by name; nil for a board of this server.
+    var origin: String?
+    /// That server can be reached.
+    var isAvailable = true
 
     // Permissions (from board_info)
     var owner: String = ""
@@ -46,6 +50,19 @@ final class Board: Identifiable, Equatable, Hashable {
         threads.reduce(0) { $0 + ($1.hasUnreadMention ? 1 : 0) } + (children ?? []).reduce(0) { $0 + $1.unreadMentionsCount }
     }
 
+    var isFromLinkedServer: Bool { origin != nil }
+    /// The board that holds all that a linked server shares.
+    var isLinkedRoot: Bool { isFromLinkedServer && !path.contains("/") }
+
+    /// Its name on screen. The server names in English what a linked server shares: in the user's
+    /// language here, unless the administrator chose another name.
+    var displayName: String {
+        guard isLinkedRoot, let origin else { return name }
+        let given = "Shared by " + origin.replacingOccurrences(of: "/", with: "-")
+        guard name == given || name.hasPrefix(given + " (") else { return name }
+        return String(format: String(localized: "Shared by %@"), origin) + name.dropFirst(given.count)
+    }
+
     var name: String { (path as NSString).lastPathComponent }
     var parentPath: String { (path as NSString).deletingLastPathComponent }
 
@@ -55,6 +72,7 @@ final class Board: Identifiable, Equatable, Hashable {
         self.writable = writable
     }
 
+    /// The permissions, for everyone: what this user may do is said elsewhere.
     func apply(_ message: P7Message) {
         if let v = message.string(forField: "wired.board.owner") { owner       = v }
         if let v = message.string(forField: "wired.board.group") { group       = v }
@@ -62,7 +80,7 @@ final class Board: Identifiable, Equatable, Hashable {
         if let v = message.bool(forField: "wired.board.owner.write") { ownerWrite  = v }
         if let v = message.bool(forField: "wired.board.group.read") { groupRead   = v }
         if let v = message.bool(forField: "wired.board.group.write") { groupWrite  = v }
-        if let v = message.bool(forField: "wired.board.everyone.read") { everyoneRead  = v; readable = v }
-        if let v = message.bool(forField: "wired.board.everyone.write") { everyoneWrite = v; writable = v }
+        if let v = message.bool(forField: "wired.board.everyone.read") { everyoneRead  = v }
+        if let v = message.bool(forField: "wired.board.everyone.write") { everyoneWrite = v }
     }
 }

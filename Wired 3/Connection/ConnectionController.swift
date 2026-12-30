@@ -1129,6 +1129,8 @@ final class ConnectionController {
               scheme == "wired3" || scheme == "wired" else {
             return nil
         }
+        // It would be taken for the address of a server.
+        guard !InvitationLink.isInvitation(url) else { return nil }
 
         // A thread or a post shared in a chat: shown on the server it was said on, or on the
         // connected server it names.
@@ -1455,6 +1457,14 @@ final class ConnectionController {
                 autoReconnectBlockedReasons[id] = .banned
             }
 
+        // The page that asked says what to do. A shared board whose server is away would tell of an
+        // error for each post on screen.
+        case "wired.error" where LinkedServerError(message) != nil:
+            break
+
+        case "wired.federation.links_changed":
+            Task { @MainActor in await runtime.refreshLinkedServers() }
+
         case "wired.error":
             if let reason = autoReconnectBlockReason(from: message) {
                 withStateLock {
@@ -1568,6 +1578,7 @@ final class ConnectionController {
             Task { @MainActor in
                 await runtime.reloadBoardsAndThreads()
             }
+            Task { @MainActor in await runtime.refreshLinkedServers() }
         case "wired.account.accounts_changed":
             await MainActor.run {
                 NotificationCenter.default.post(
@@ -2087,14 +2098,7 @@ final class ConnectionController {
         // MARK: - Board list (initial load)
 
         case "wired.board.board_list":
-            guard let path = message.string(forField: "wired.board.board") else { break }
-            let readable = message.bool(forField: "wired.board.readable") ?? true
-            let writable  = message.bool(forField: "wired.board.writable") ?? false
-            await MainActor.run {
-                guard runtime.boardsByPath[path] == nil else { return }
-                let board = Board(path: path, readable: readable, writable: writable)
-                runtime.appendBoard(board)
-            }
+            await MainActor.run { runtime.receiveBoard(from: message) }
 
         case "wired.board.board_list.done":
             await MainActor.run { runtime.boardsLoaded = true }
@@ -2118,6 +2122,7 @@ final class ConnectionController {
                     let thread = BoardThread(uuid: uuid, boardPath: boardPath,
                                             subject: subject, nick: nick,
                                             postDate: postDate, replies: replies, isOwn: isOwn)
+                    thread.authorServer = message.string(forField: "wired.federation.author")
                     thread.lastReplyDate = lastReplyDate
                     thread.lastReplyUUID = message.uuid(forField: "wired.board.latest_reply")
                     if let emojisStr = message.string(forField: "wired.board.reaction.emojis"),
@@ -2153,6 +2158,7 @@ final class ConnectionController {
                         isThreadBody: true,
                         attachments: attachments
                     )
+                    rootPost.authorServer = thread.authorServer
                     thread.beginReceiving(rootPost)
                 }
             }
@@ -2176,6 +2182,7 @@ final class ConnectionController {
                                         icon: icon,
                                         isOwn: isOwn,
                                         attachments: attachments)
+                    post.authorServer = message.string(forField: "wired.federation.author")
                     if let editDate {
                         post.editDate = editDate
                     }
@@ -2198,25 +2205,11 @@ final class ConnectionController {
         // MARK: - Live board events
 
         case "wired.board.board_added":
-            guard let path = message.string(forField: "wired.board.board") else { break }
-            let readable = message.bool(forField: "wired.board.readable") ?? true
-            let writable  = message.bool(forField: "wired.board.writable") ?? false
-            await MainActor.run {
-                guard runtime.boardsByPath[path] == nil else { return }
-                let board = Board(path: path, readable: readable, writable: writable)
-                runtime.appendBoard(board)
-            }
+            await MainActor.run { runtime.receiveBoard(from: message) }
 
         case "wired.board.board_deleted":
             guard let path = message.string(forField: "wired.board.board") else { break }
-            await MainActor.run {
-                runtime.boardsByPath.removeValue(forKey: path)
-                runtime.boards.removeAll { $0.path == path }
-                for board in runtime.boardsByPath.values {
-                    board.children?.removeAll { $0.path == path }
-                }
-                runtime.connectionController.updateNotificationsBadge()
-            }
+            await MainActor.run { runtime.removeBoard(path) }
 
         case "wired.board.board_renamed", "wired.board.board_moved":
             guard
@@ -2235,6 +2228,10 @@ final class ConnectionController {
 
         case "wired.board.board_info_changed":
             guard let path = message.string(forField: "wired.board.board") else { break }
+            if message.string(forField: "wired.federation.origin") != nil {
+                await MainActor.run { runtime.applySharedBoardsChange(message) }
+                break
+            }
             await MainActor.run {
                 if let board = runtime.boardsByPath[path] {
                     if let r = message.bool(forField: "wired.board.readable") { board.readable = r }
@@ -2265,10 +2262,19 @@ final class ConnectionController {
                                             subject: subject, nick: nick,
                                             postDate: postDate,
                                             isOwn: ownThread)
+                    thread.authorServer = message.string(forField: "wired.federation.author")
                     thread.lastReplyDate = message.date(forField: "wired.board.latest_reply_date")
                     thread.lastReplyUUID = message.uuid(forField: "wired.board.latest_reply")
                     if ownThread {
                         runtime.markOwnThreadAsRead(thread)
+                    } else if thread.authorServer != nil {
+                        runtime.applyBoardThreadListState(to: thread)
+                        // Without its text, it was written while the other server could not be reached:
+                        // counted, but not told one by one.
+                        if let text = message.string(forField: "wired.board.text"), !text.isEmpty {
+                            self.tellOfPost(in: thread, by: nick, from: thread.authorServer, text: text,
+                                            chatText: "Board post added in \(runtime.displayPath(boardPath)): \(subject) by \(thread.author)", runtime: runtime)
+                        }
                     } else {
                         runtime.applyBoardThreadListState(to: thread)
                         // Servers before beta 29 do not say the text: the subject may still name somebody.
@@ -2302,6 +2308,7 @@ final class ConnectionController {
                             replies: Int(message.uint32(forField: "wired.board.replies") ?? 0),
                             isOwn: false
                         )
+                        thread.authorServer = message.string(forField: "wired.federation.author") ?? board.origin
                         thread.apply(message)
                         runtime.applyBoardThreadListState(to: thread)
                         board.threads.append(thread)
@@ -2319,8 +2326,8 @@ final class ConnectionController {
 
                         if self.shouldAutoMarkBoardThreadAsRead(in: runtime, thread: thread) {
                             runtime.markThreadAsRead(thread)
-                        } else if latestReplyChanged && !isOwnPostEvent {
-                            self.tellOfPost(in: thread, by: nick, text: message.string(forField: "wired.board.text") ?? "",
+                        } else if latestReplyChanged && !isOwnPostEvent && (board.origin == nil || !nick.isEmpty) {
+                            self.tellOfPost(in: thread, by: nick, from: thread.authorServer, text: message.string(forField: "wired.board.text") ?? "",
                                             postUUID: message.uuid(forField: "wired.board.post"),
                                             chatText: "Board activity in \(boardPath): \(subject)", runtime: runtime)
                         }
@@ -2354,9 +2361,14 @@ final class ConnectionController {
                     runtime.markThreadAsRead(thread)
                 } else if latestReplyChanged && !isOwnPostEvent && !hasLostReplies {
                     let boardPath = message.string(forField: "wired.board.board") ?? thread.boardPath
-                    self.tellOfPost(in: thread, by: message.string(forField: "wired.user.nick") ?? thread.nick,
-                                    text: message.string(forField: "wired.board.text") ?? "", postUUID: message.uuid(forField: "wired.board.post"),
-                                    chatText: "Board activity in \(boardPath): \(thread.subject)", runtime: runtime)
+                    let isShared = runtime.isFromLinkedServer(thread)
+                    // Without the post, it came while the other server could not be reached.
+                    if !isShared || message.uuid(forField: "wired.board.post") != nil {
+                        self.tellOfPost(in: thread, by: message.string(forField: "wired.user.nick") ?? thread.nick,
+                                        from: isShared ? thread.authorServer : nil,
+                                        text: message.string(forField: "wired.board.text") ?? "", postUUID: message.uuid(forField: "wired.board.post"),
+                                        chatText: "Board activity in \(runtime.displayPath(boardPath)): \(thread.subject)", runtime: runtime)
+                    }
                 }
 
                 let isViewingThread =
@@ -2392,6 +2404,7 @@ final class ConnectionController {
                         if let existing = thread.posts.first(where: { $0.uuid == postUUID }) {
                             existing.text = text
                             existing.nick = nick
+                            existing.authorServer = message.string(forField: "wired.federation.author")
                             existing.postDate = postDate
                             existing.icon = message.data(forField: "wired.user.icon")
                             existing.isOwn = message.bool(forField: "wired.board.own_post") ?? false
@@ -2412,6 +2425,7 @@ final class ConnectionController {
                                 isOwn: message.bool(forField: "wired.board.own_post") ?? false,
                                 attachments: attachments
                             )
+                            post.authorServer = message.string(forField: "wired.federation.author")
                             post.editDate = message.date(forField: "wired.board.edit_date")
                             thread.posts.append(post)
                             thread.receive(post)
@@ -2435,6 +2449,8 @@ final class ConnectionController {
                     // Thread/post edits should refresh the currently visible post list.
                     if isViewingThread { return thread }
                     thread.isStale = true
+                } else if thread.postsLoaded, runtime.isFromLinkedServer(thread) {
+                    runtime.refreshReactions(of: thread, isOnScreen: isViewingThread)
                 }
                 return nil
             }
@@ -2792,10 +2808,12 @@ final class ConnectionController {
 
     /// Something of somebody else has come on the boards, and its thread is not on screen.
     @MainActor
-    private func tellOfPost(in thread: BoardThread, by nick: String, text: String, postUUID: String? = nil, chatText: String, runtime: ConnectionRuntime) {
+    private func tellOfPost(in thread: BoardThread, by nick: String, from server: String? = nil, text: String,
+                            postUUID: String? = nil, chatText: String, runtime: ConnectionRuntime) {
         let target = NotificationTarget(connectionID: runtime.id, boardPath: thread.boardPath, threadUUID: thread.uuid, postUUID: postUUID)
         var events: [ToldEvent] = []
-        if runtime.nickNamed(in: text.withoutQuotedLines, by: nick, among: runtime.chat(withID: 1)?.users ?? []) != nil {
+        // A name written on another server is that of somebody there.
+        if server == nil, runtime.nickNamed(in: text.withoutQuotedLines, by: nick, among: runtime.chat(withID: 1)?.users ?? []) != nil {
             runtime.markMention(in: thread)
             // The text of a new thread begins with its subject, which the notification already shows.
             let isNewThread = text.hasPrefix(thread.subject + "\n") && text.count > thread.subject.count + 1
@@ -2805,7 +2823,8 @@ final class ConnectionController {
                                     chatText: String(format: String(localized: "%1$@ mentioned you on the boards, in “%2$@”."), nick, thread.subject),
                                     target: target, showsInFront: true))
         }
-        events.append(ToldEvent(tag: .boardPostAdded, subtitle: nick, body: "\(thread.subject) (\(thread.boardPath))", chatText: chatText, target: target))
+        events.append(ToldEvent(tag: .boardPostAdded, subtitle: LinkedAuthor.name(nick, from: server),
+                                body: "\(thread.subject) (\(runtime.displayPath(thread.boardPath)))", chatText: chatText, target: target))
         triggerEvents(events, runtime: runtime)
     }
 

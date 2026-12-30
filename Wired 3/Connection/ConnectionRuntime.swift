@@ -493,6 +493,27 @@ final class ConnectionRuntime: Identifiable {
     var selectedThreadUUID: String?
     /// A post asked for from outside the boards, by a notification.
     var requestedBoardPost: BoardPostRequest?
+
+    // Linked servers
+    /// nil until the server has said them.
+    var linkedServers: [LinkedServer]?
+    var pendingInvitations: [PendingInvitation] = []
+    @ObservationIgnored
+    var linkedServersRequest = 0
+    /// The invitation to show in Administration › Linked Servers, empty for the user to paste one.
+    /// A secret: kept here only.
+    var invitationToAccept: String?
+    /// The paths of the boards that hold what linked servers share, seen since Wired opened.
+    @ObservationIgnored
+    var linkedRootPaths: Set<String> = []
+    /// The last path of those that went, by server: one that is renamed comes back at once.
+    @ObservationIgnored
+    var departedRoots: [String: String] = [:]
+    @ObservationIgnored
+    var pendingLinkedRootRemaps: [(from: String, to: String)] = []
+    @ObservationIgnored
+    var sharedThreadsTask: Task<Void, Never>?
+
     /// What the user asked to talk about in a chat: shows the Chat window.
     var chatAboutItem: SharedItem?
     /// The thread selected in the forums and the file selected in the files: what the Chat
@@ -646,6 +667,9 @@ final class ConnectionRuntime: Identifiable {
         for chat in chats where chat.joined && chat.id != 1 { chatsToJoinAgain.insert(chat.id) }
         resetChats()
         resetBoards()
+        linkedServers = nil
+        pendingInvitations = []
+        invitationToAccept = nil
         offlineUsers = []
         // The server reuses user IDs: after a reconnection they may designate someone else.
         for conversation in messageConversations { conversation.participantUserID = nil }
@@ -3115,10 +3139,16 @@ final class ConnectionRuntime: Identifiable {
     func getPosts(forThread thread: BoardThread) async throws {
         try await withBoardNetworkActivity {
             thread.isStale = false
+            thread.isUnreachable = false
             let m = P7Message(withName: "wired.board.get_thread", spec: spec)
             m.addParameter(field: "wired.board.thread", value: thread.uuid)
-            if let response = try await send(m), response.name == "wired.error" {
-                throw WiredError(message: response)
+            do {
+                if let response = try await send(m), response.name == "wired.error" {
+                    throw WiredError(message: response)
+                }
+            } catch {
+                if LinkedServerError(error) == .unreachable { thread.isUnreachable = true }
+                throw error
             }
         }
     }
@@ -3486,7 +3516,9 @@ final class ConnectionRuntime: Identifiable {
         guard boardsByPath[newPath] == nil else {
             throw WiredError(withTitle: "Board", message: NSLocalizedString("A board with this path already exists.", comment: ""))
         }
-        for step in Self.boardRenames(from: path, to: newPath, among: boardsByPath.keys) {
+        // What a linked server shares is renamed whole: its boards belong to it.
+        let concerned = boardsByPath[path]?.isLinkedRoot == true ? [path] : Array(boardsByPath.keys)
+        for step in Self.boardRenames(from: path, to: newPath, among: concerned) {
             if isRename {
                 try await renameBoard(path: step.from, newPath: step.to)
             } else {
@@ -3748,7 +3780,7 @@ final class ConnectionRuntime: Identifiable {
         }
     }
 
-    private func requireAsyncConnection() throws -> AsyncConnection {
+    func requireAsyncConnection() throws -> AsyncConnection {
         guard let connection = connection as? AsyncConnection else {
             throw AsyncConnectionError.notConnected
         }
@@ -3871,7 +3903,7 @@ extension ConnectionRuntime {
         return socket.peerKnows(fieldNamed: fieldName)
     }
 
-    private func serverSupports(_ messageName: String) -> Bool {
+    func serverSupports(_ messageName: String) -> Bool {
         guard spec.messagesByName[messageName] != nil, let socket = connection?.socket else { return false }
         return socket.peerKnows(messageNamed: messageName)
     }

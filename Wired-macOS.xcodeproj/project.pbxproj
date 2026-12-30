@@ -23,6 +23,7 @@
 		0E931206418D1407B9F11F99 /* ChatAboutSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */; };
 		2FB12DCF49AFA494F25C009F /* SharedItemCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */; };
 		EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9F653040F234173086DDB4 /* SharedItems.swift */; };
+		93DA7DC2A102C201959DD537 /* ConnectionRuntime+LinkedServers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */; };
 		4CD0A0012FB0000100213277 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0022FB0000100213277 /* LICENSE */; };
 		4CD0A0052FB0000100213277 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0062FB0000100213277 /* NOTICE */; };
 		4CD0A0032FB0000100213277 /* THIRD_PARTY_LICENSES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */; };
@@ -92,6 +93,7 @@
 		4C62A8542F747E9600FB42E3 /* AccountsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C62A8532F747E9600FB42E3 /* AccountsSettingsView.swift */; };
 		4CDA5B032FB0000100213277 /* ServerDashboardSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B042FB0000100213277 /* ServerDashboardSummary.swift */; };
 		4CDA5B052FB0000100213277 /* ServerEventText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B062FB0000100213277 /* ServerEventText.swift */; };
+		189A01005AA135E83CA29DC6 /* LinkedServersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB04258531275622BC747189 /* LinkedServersView.swift */; };
 		4CDA5B072FB0000100213277 /* AccountChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B082FB0000100213277 /* AccountChanges.swift */; };
 		4CDA5B092FB0000100213277 /* AccountDetailPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B0A2FB0000100213277 /* AccountDetailPanes.swift */; };
 		4CDA5B012FB0000100213277 /* ServerDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CDA5B022FB0000100213277 /* ServerDashboardView.swift */; };
@@ -111,6 +113,7 @@
 		4C95F1642F56CB5F005CD1BA /* Board.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C95F1612F56CB5F005CD1BA /* Board.swift */; };
 		4C95F1652F56CB5F005CD1BA /* BoardPost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C95F1622F56CB5F005CD1BA /* BoardPost.swift */; };
 		4C95F1662F56CB5F005CD1BA /* BoardThread.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C95F1632F56CB5F005CD1BA /* BoardThread.swift */; };
+		2FBF568087B800DFEC3993D6 /* LinkedServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E3DECD7E48CF3BD121C00F5 /* LinkedServer.swift */; };
 		4CA1B0012F70000100213277 /* BoardDragPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CA1B0112F70000100213277 /* BoardDragPayload.swift */; };
 		4CAB00022F900002AB213277 /* ChangePasswordView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CAB00012F900001AB213277 /* ChangePasswordView.swift */; };
 		4CBF09EF2F879481004196FD /* NewBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E12F879481004196FD /* NewBoardView.swift */; };
@@ -121,6 +124,7 @@
 		4CBF09F42F879481004196FD /* EmojiLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09DD2F879481004196FD /* EmojiLibrary.swift */; };
 		4CBF09F52F879481004196FD /* BoardSearchResultRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09D82F879481004196FD /* BoardSearchResultRowView.swift */; };
 		4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E02F879481004196FD /* MoveThreadView.swift */; };
+		48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */; };
 		4CBF09F72F879481004196FD /* PostRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E42F879481004196FD /* PostRowView.swift */; };
 		4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09E22F879481004196FD /* NewThreadView.swift */; };
 		4CBF09F92F879481004196FD /* EditPostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBF09DB2F879481004196FD /* EditPostView.swift */; };
@@ -210,6 +214,7 @@
 		F6A68B555A39B4AA7E77D7A7 /* ChatAboutSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAboutSheet.swift; sourceTree = "<group>"; };
 		3D787B6D49A82D8D4A5D8F5A /* SharedItemCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItemCard.swift; sourceTree = "<group>"; };
 		5D9F653040F234173086DDB4 /* SharedItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedItems.swift; sourceTree = "<group>"; };
+		566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+LinkedServers.swift"; sourceTree = "<group>"; };
 		4CD0A0022FB0000100213277 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		4CD0A0062FB0000100213277 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE; sourceTree = "<group>"; };
 		4CD0A0042FB0000100213277 /* THIRD_PARTY_LICENSES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_LICENSES.txt; sourceTree = "<group>"; };
@@ -279,6 +284,7 @@
 		4C62A8732F7A9EB800FB42E3 /* wiredsyncd */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = wiredsyncd; sourceTree = "<group>"; };
 		4CDA5B042FB0000100213277 /* ServerDashboardSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDashboardSummary.swift; sourceTree = "<group>"; };
 		4CDA5B062FB0000100213277 /* ServerEventText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerEventText.swift; sourceTree = "<group>"; };
+		FB04258531275622BC747189 /* LinkedServersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedServersView.swift; sourceTree = "<group>"; };
 		4CDA5B082FB0000100213277 /* AccountChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountChanges.swift; sourceTree = "<group>"; };
 		4CDA5B0A2FB0000100213277 /* AccountDetailPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountDetailPanes.swift; sourceTree = "<group>"; };
 		4CDA5B022FB0000100213277 /* ServerDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDashboardView.swift; sourceTree = "<group>"; };
@@ -298,6 +304,7 @@
 		4C95F1612F56CB5F005CD1BA /* Board.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Board.swift; sourceTree = "<group>"; };
 		4C95F1622F56CB5F005CD1BA /* BoardPost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardPost.swift; sourceTree = "<group>"; };
 		4C95F1632F56CB5F005CD1BA /* BoardThread.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardThread.swift; sourceTree = "<group>"; };
+		9E3DECD7E48CF3BD121C00F5 /* LinkedServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedServer.swift; sourceTree = "<group>"; };
 		4CA1B0112F70000100213277 /* BoardDragPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardDragPayload.swift; sourceTree = "<group>"; };
 		4CAB00012F900001AB213277 /* ChangePasswordView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangePasswordView.swift; sourceTree = "<group>"; };
 		4CB1F6E426068DDD00017676 /* SocketSwift.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = SocketSwift.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -313,6 +320,7 @@
 		4CBF09DE2F879481004196FD /* EmojiPickerPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiPickerPopover.swift; sourceTree = "<group>"; };
 		4CBF09DF2F879481004196FD /* MarkdownComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownComposer.swift; sourceTree = "<group>"; };
 		4CBF09E02F879481004196FD /* MoveThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveThreadView.swift; sourceTree = "<group>"; };
+		7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareBoardView.swift; sourceTree = "<group>"; };
 		4CBF09E12F879481004196FD /* NewBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewBoardView.swift; sourceTree = "<group>"; };
 		4CBF09E22F879481004196FD /* NewThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewThreadView.swift; sourceTree = "<group>"; };
 		4CBF09E32F879481004196FD /* PostActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PostActionButton.swift; sourceTree = "<group>"; };
@@ -457,6 +465,7 @@
 				AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */,
 				E26E4D0000000000000000A5 /* Mentioning.swift */,
 				5D9F653040F234173086DDB4 /* SharedItems.swift */,
+				566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */,
 				4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */,
 			);
 			path = Connection;
@@ -556,6 +565,7 @@
 				4C95F1612F56CB5F005CD1BA /* Board.swift */,
 				4C95F1622F56CB5F005CD1BA /* BoardPost.swift */,
 				4C95F1632F56CB5F005CD1BA /* BoardThread.swift */,
+				9E3DECD7E48CF3BD121C00F5 /* LinkedServer.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -644,6 +654,7 @@
 				4CDA5B0A2FB0000100213277 /* AccountDetailPanes.swift */,
 				4CDA5B082FB0000100213277 /* AccountChanges.swift */,
 				4CDA5B062FB0000100213277 /* ServerEventText.swift */,
+				FB04258531275622BC747189 /* LinkedServersView.swift */,
 				4C7E10012F21000100213277 /* ServerSettingsView.swift */,
 			);
 			path = ServerSettings/Views;
@@ -674,6 +685,7 @@
 				4CBF09DE2F879481004196FD /* EmojiPickerPopover.swift */,
 				4CBF09DF2F879481004196FD /* MarkdownComposer.swift */,
 				4CBF09E02F879481004196FD /* MoveThreadView.swift */,
+				7BF667DA6DBFD5C109240084 /* ShareBoardView.swift */,
 				4CBF09E12F879481004196FD /* NewBoardView.swift */,
 				4CBF09E22F879481004196FD /* NewThreadView.swift */,
 				4CBF09E32F879481004196FD /* PostActionButton.swift */,
@@ -1021,10 +1033,12 @@
 				4CDA5B092FB0000100213277 /* AccountDetailPanes.swift in Sources */,
 				4CDA5B072FB0000100213277 /* AccountChanges.swift in Sources */,
 				4CDA5B052FB0000100213277 /* ServerEventText.swift in Sources */,
+				189A01005AA135E83CA29DC6 /* LinkedServersView.swift in Sources */,
 				4C7E10042F21000100213277 /* ServerSettingsView.swift in Sources */,
 				4C95F1642F56CB5F005CD1BA /* Board.swift in Sources */,
 				4C95F1652F56CB5F005CD1BA /* BoardPost.swift in Sources */,
 				4C95F1662F56CB5F005CD1BA /* BoardThread.swift in Sources */,
+				2FBF568087B800DFEC3993D6 /* LinkedServer.swift in Sources */,
 				4C0C2E002EF5649C00213277 /* ConnectionRowView.swift in Sources */,
 				4CBF09EF2F879481004196FD /* NewBoardView.swift in Sources */,
 				4CBF09F02F879481004196FD /* ReactionChipView.swift in Sources */,
@@ -1034,6 +1048,7 @@
 				4CBF09F42F879481004196FD /* EmojiLibrary.swift in Sources */,
 				4CBF09F52F879481004196FD /* BoardSearchResultRowView.swift in Sources */,
 				4CBF09F62F879481004196FD /* MoveThreadView.swift in Sources */,
+				48EAA03C16881C34B64FDF1D /* ShareBoardView.swift in Sources */,
 				4CBF09F72F879481004196FD /* PostRowView.swift in Sources */,
 				4CBF09F82F879481004196FD /* NewThreadView.swift in Sources */,
 				4CBF09F92F879481004196FD /* EditPostView.swift in Sources */,
@@ -1129,6 +1144,7 @@
 				ADF76E2204004F22BC588226 /* AttachmentStore.swift in Sources */,
 				E26E4D0000000000000000A6 /* Mentioning.swift in Sources */,
 				EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */,
+				93DA7DC2A102C201959DD537 /* ConnectionRuntime+LinkedServers.swift in Sources */,
 				4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */,
 				AB1000033000000100213277 /* ChatAttachmentViews.swift in Sources */,
 				4C0C2E1E2EFD7C6300213277 /* ChatSayMessageView.swift in Sources */,

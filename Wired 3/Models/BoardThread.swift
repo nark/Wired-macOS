@@ -58,6 +58,8 @@ final class BoardThread: Identifiable, Equatable, Hashable {
     var boardPath: String
     var subject: String
     var nick: String
+    /// The linked server its author is on; nil for somebody of this one.
+    var authorServer: String?
     var postDate: Date
     var editDate: Date?
     var lastReplyDate: Date?
@@ -79,6 +81,8 @@ final class BoardThread: Identifiable, Equatable, Hashable {
     private(set) var loadCount = 0
     /// Something changed while nobody was looking: the posts are asked for again when it shows.
     var isStale = false
+    /// The server it comes from did not answer when it was last asked for.
+    var isUnreachable = false
 
     /// Emoji list of the thread-body's reactions — populated lazily after first open.
     var topReactionEmojis: [String] = []
@@ -98,6 +102,8 @@ final class BoardThread: Identifiable, Equatable, Hashable {
         self.replies       = replies
         self.isOwn         = isOwn
     }
+
+    var author: String { LinkedAuthor.name(nick, from: authorServer) }
 
     var body: BoardPost? { posts.first { $0.isThreadBody } }
 

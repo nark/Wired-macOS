@@ -234,6 +234,18 @@ struct MacMenuActions {
         }
     }
 
+    /// Not in the catalogue of actions yet: an item without a shortcut.
+    static let shareBoardID = "boards.share_with_linked_servers"
+
+    /// Whether the board on screen can be shared with linked servers; nil when no server is linked:
+    /// there is no item then.
+    var canShareBoard: Bool? {
+        guard let runtime = connectedRuntime, runtime.canShareWithLinkedServers(nil) else { return nil }
+        return runtime.selectedTab == .boards && runtime.sectionMenuActions[.boards]?.contains(Self.shareBoardID) == true
+    }
+
+    func shareBoard() { request(Self.shareBoardID, in: .boards) }
+
     /// Shows the section if needed, then asks its page, in the window in front.
     private func request(_ id: String, in section: MainTab) {
         guard let runtime else { return }
@@ -296,7 +308,8 @@ private struct SectionMenuActions: ViewModifier {
 
     private func scope(of id: String) -> String {
         // chats.new_public is global but carried out by the chats page.
-        id == "chats.new_public" ? "chats" : ActionCatalog.bundled.action(id)?.scope ?? ""
+        if id == MacMenuActions.shareBoardID { return "boards" }
+        return id == "chats.new_public" ? "chats" : ActionCatalog.bundled.action(id)?.scope ?? ""
     }
 }
 

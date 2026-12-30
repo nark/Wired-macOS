@@ -202,7 +202,14 @@ private struct MainAppCommands: Commands {
 
         CommandMenu(title("chats")) { CatalogMenuItems(menu: "chats", actions: actions, states: states) }
         CommandMenu(title("messages")) { CatalogMenuItems(menu: "messages", actions: actions, states: states) }
-        CommandMenu(title("boards")) { CatalogMenuItems(menu: "boards", actions: actions, states: states) }
+        let canShare = actions.canShareBoard
+        CommandMenu(title("boards")) {
+            CatalogMenuItems(menu: "boards", actions: actions, states: states)
+            if let canShare {
+                Divider()
+                Button("Share With Linked Servers…") { actions.shareBoard() }.disabled(!canShare)
+            }
+        }
         CommandMenu(title("files")) { CatalogMenuItems(menu: "files", actions: actions, states: states) }
 
         // Aide
@@ -959,6 +966,18 @@ private struct AppRootView: View {
                 openWiredURL(url)
                 return .handled
             })
+            .onReceive(NotificationCenter.default.publisher(for: .wiredInvitationAccepted)) { note in
+                guard let server = note.object as? LinkedServer, let connectionID = note.userInfo?["connectionID"] as? UUID else { return }
+                errorToastCenter.present(
+                    ErrorToastPayload(
+                        kind: .info,
+                        title: String(localized: "Linked Servers"),
+                        message: String(format: String(localized: "%1$@ (%2$@) accepted your invitation."), server.name, server.address),
+                        source: "Linked Servers",
+                        serverName: connectionController.runtime(for: connectionID).map { connectionController.runtimeDisplayName($0) }
+                    )
+                )
+            }
             .onReceive(NotificationCenter.default.publisher(for: .wiredConnectionVersionMismatch)) { note in
                 guard
                     let info = note.userInfo?["info"] as? ProtocolVersionInfo,
@@ -985,6 +1004,10 @@ private struct AppRootView: View {
     }
 
     private func openWiredURL(_ url: URL) {
+        if InvitationLink.isInvitation(url) {
+            InvitationOpener.open(url, with: connectionController)
+            return
+        }
         guard IncomingLink.userAccepts(url) else { return }
         guard let action = connectionController.handleIncomingURL(url) else { return }
         guard let remotePath = action.remotePath else { return }

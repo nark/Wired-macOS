@@ -37,6 +37,8 @@ final class BoardPost: Identifiable {
     var threadUUID: String
     var text: String
     var nick: String
+    /// The linked server its author is on; nil for somebody of this one.
+    var authorServer: String?
     var postDate: Date
     var editDate: Date?
     var icon: Data?
@@ -69,10 +71,13 @@ final class BoardPost: Identifiable {
         self.attachments = attachments
     }
 
+    var author: String { LinkedAuthor.name(nick, from: authorServer) }
+
     /// Takes what the server says of this post now, but for its reactions.
     func update(from other: BoardPost) {
         text = other.text
         nick = other.nick
+        authorServer = other.authorServer
         postDate = other.postDate
         editDate = other.editDate
         icon = other.icon
