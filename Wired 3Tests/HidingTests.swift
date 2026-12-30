@@ -567,6 +567,11 @@ struct HidingTests {
             return ConnectionRuntime.reportError(from: AsyncConnectionError.serverError(error))
         }
         #expect(answer(12) == .notReceived && answer(2) == .notReceived && answer(5) == .tooMany)
+        let place = makePlace(), report = "Report: spam\n\nAbout: Paul\nWhere: boards"
+        #expect(place.runtime.offlineText(report, isEncrypted: false) != report, "only those who receive reports")
+        place.runtime.privileges = ["wired.account.user.ban_users": true]
+        #expect(place.runtime.offlineText(report, isEncrypted: false) == report)
+        #expect(place.runtime.offlineText("hello", isEncrypted: false) != "hello")
         #expect(ConnectionRuntime.copiedText(about: subject, reason: nil, comment: "see") == "Rude\n\n> one\n> two\n\nsee")
     }
 }

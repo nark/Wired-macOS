@@ -52,6 +52,8 @@ enum ReportReason: UInt32, CaseIterable, Identifiable {
 enum ReportError: Error, Equatable {
     /// This server does not know reports, or nobody there can receive one.
     case notReceived
+    /// Nobody but the one who reports.
+    case onlyReceiver
     case tooMany
     case other(String)
 }
@@ -138,6 +140,7 @@ extension ConnectionRuntime {
     // MARK: Sending
 
     var canSendReports: Bool { serverSupports("wired.report.send") }
+    var receivesReports: Bool { hasPrivilege("wired.account.user.ban_users") }
 
     func reportMessage(about subject: ReportSubject, reason: ReportReason, comment: String) -> P7Message {
         let message = P7Message(withName: "wired.report.send", spec: spec)
@@ -173,7 +176,8 @@ extension ConnectionRuntime {
             let response = try await connectionController.socketClient.send(reportMessage(about: subject, reason: reason, comment: comment), on: id)
             if let response, response.name == "wired.error" { throw AsyncConnectionError.serverError(response) }
         } catch {
-            throw Self.reportError(from: error)
+            let error = Self.reportError(from: error)
+            throw error == .notReceived && receivesReports ? .onlyReceiver : error
         }
     }
 

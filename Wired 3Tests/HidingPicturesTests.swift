@@ -80,8 +80,39 @@ struct HidingPicturesTests {
         try await draw("report-nobody-to-receive\(suffix)", dark: dark, ReportView(subject: subject, reason: .harassment, comment: "Since this morning.", error: .notReceived).environment(runtime))
         let elsewhere = ReportSubject(nick: "Paul", origin: "The Workshop", threadUUID: "x", quote: "Which drill for oak?\nNot yours, surely.")
         try await draw("report-elsewhere\(suffix)", dark: dark, ReportView(subject: elsewhere, reason: .spam).environment(runtime))
+        try await draw("report-only-you\(suffix)", dark: dark, ReportView(subject: subject, reason: .spam, error: .onlyReceiver).environment(runtime))
         let long = ReportSubject(nick: "Rude", quote: Array(repeating: "All of this is one very long message that nobody asked for.", count: 14).joined(separator: "\n"))
         try await draw("report-long\(suffix)", dark: dark, ReportView(subject: long, reason: .spam).environment(runtime))
+    }
+
+    /// What was shared in a chat, before and after its author is hidden, and an answer to it.
+    @Test(arguments: [false, true])
+    func theCardAndTheAnswer(dark: Bool) async throws {
+        let suffix = dark ? "-dark" : "", runtime = makeRuntime()
+        let board = Board(path: "Shared by The Workshop/Tools")
+        board.origin = "The Workshop"
+        board.writable = true
+        board.threadsLoaded = true
+        let thread = BoardThread(uuid: "11111111-1111-1111-1111-111111111111", boardPath: board.path, subject: "Which drill for oak?", nick: "Paul", postDate: Date())
+        thread.authorServer = "The Workshop"
+        thread.postsLoaded = true
+        let post = BoardPost(uuid: "body", threadUUID: thread.uuid, text: "I keep burning the bits.", nick: "Paul", postDate: Date(), isThreadBody: true)
+        post.authorServer = "The Workshop"
+        thread.posts = [post]
+        board.threads = [thread]
+        runtime.boardsByPath = [board.path: board]
+        runtime.boards = [board]
+        runtime.boardsLoaded = true
+        let transfers = TransferManager(spec: spec, connectionController: runtime.connectionController)
+        let card = SharedItemCard(title: thread.subject, link: WiredLink(.thread(board: board.path, thread: thread.uuid, post: nil)))
+            .padding(16).environment(runtime).environmentObject(transfers)
+        try await draw("card\(suffix)", dark: dark, card)
+        try await draw("reply-elsewhere\(suffix)", size: CGSize(width: 560, height: 420), dark: dark,
+                       ReplyView(thread: thread, initialText: "Slower, and with a sharp bit.").environment(runtime))
+        runtime.hide(nick: "Paul", origin: "The Workshop")
+        defer { runtime.show(nick: "Paul", origin: "The Workshop") }
+        #expect(thread.isHidden)
+        try await draw("card-hidden\(suffix)", size: CGSize(width: 372, height: 130), dark: dark, card)
     }
 
     @Test(arguments: [false, true])

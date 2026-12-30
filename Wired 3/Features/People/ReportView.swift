@@ -29,6 +29,7 @@ struct ReportView: View {
     /// A server that does not know reports has nothing to be filled in for.
     private var canSend: Bool { runtime.canSendReports }
     private var isNotReceived: Bool { !canSend || error == .notReceived }
+    private var isOver: Bool { isNotReceived || error == .onlyReceiver }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -92,6 +93,7 @@ struct ReportView: View {
     private var explanation: String {
         if isNotReceived { return String(localized: "This server does not receive reports. Contact the person who looks after it.") }
         switch error {
+        case .onlyReceiver: return String(localized: "You are the only one who receives the reports of this server.")
         case .tooMany: return String(localized: "Too many reports were sent. Try again in ten minutes.")
         case .other(let text): return text
         case .notReceived, nil: return String(localized: "The report goes to those who look after this server, with your nickname and this text.")
@@ -105,7 +107,7 @@ struct ReportView: View {
             }
             Spacer()
             if isSending { ProgressView().controlSize(.small) }
-            if isNotReceived {
+            if isOver {
                 Button("Done") { finish() }
                     .keyboardShortcut(.defaultAction)
             } else {

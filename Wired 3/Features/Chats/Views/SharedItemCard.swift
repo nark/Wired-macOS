@@ -36,8 +36,18 @@ struct SharedItemCard: View {
     @State private var thread: BoardThread?
     @State private var post: BoardPost?
 
-    /// Its title is what somebody said in the chat, but what a hidden person wrote is not shown.
-    private var content: Content { thread?.isHidden == true || post?.isHidden == true ? .hidden : loaded }
+    private var content: Content { isHidden ? .hidden : loaded }
+
+    /// Known before it is loaded when the thread is in the list.
+    private var isHidden: Bool {
+        guard runtime.hidesSomebody, case let .thread(_, threadUUID, postUUID) = link.target else { return false }
+        let thread = thread ?? runtime.thread(uuid: threadUUID)
+        let post = post ?? postUUID.flatMap { uuid in thread?.posts.first { $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame } }
+        return thread?.isHidden == true || post?.isHidden == true
+    }
+
+    /// Whose title it is, is not known yet.
+    private var loadingTitle: String { runtime.hidesSomebody && !isFile ? fallbackName : title ?? fallbackName }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -64,8 +74,10 @@ struct SharedItemCard: View {
             if !isPreview && !isUnavailable {
                 Button(openTitle) { open() }
             }
-            Button("Copy Link") {
-                runtime.copyLink(of: SharedItem(kind: .thread, title: title ?? "", link: link))
+            if content != .hidden {
+                Button("Copy Link") {
+                    runtime.copyLink(of: SharedItem(kind: .thread, title: title ?? "", link: link))
+                }
             }
             if let person { PersonMenuItems(person, hasItemsBefore: true) }
         }
@@ -104,7 +116,7 @@ struct SharedItemCard: View {
         switch content {
         case .loading:
             VStack(alignment: .leading, spacing: 3) {
-                Text(title ?? fallbackName).font(.headline).lineLimit(2)
+                Text(loadingTitle).font(.headline).lineLimit(2)
                 ProgressView().controlSize(.small)
             }
         case let .thread(board, subject, author, date, excerpt, _, isPost):
@@ -142,10 +154,10 @@ struct SharedItemCard: View {
                     .foregroundStyle(.secondary)
             }
         case .hidden:
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title ?? fallbackName).font(.headline).lineLimit(2)
-                Text("Hidden").font(.callout).foregroundStyle(.secondary)
-            }
+            Text("You have hidden the person who wrote this.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 34)
         case .gone:
             VStack(alignment: .leading, spacing: 3) {
                 Text(isFile ? "This file no longer exists" : "This post no longer exists").font(.headline)

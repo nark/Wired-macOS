@@ -3871,6 +3871,14 @@ extension ConnectionRuntime {
         _ = try? await send(msg)
     }
 
+    /// A report is written by the server itself: it holds nothing that somebody would have encrypted. Everything else
+    /// that comes in clear says so.
+    func offlineText(_ text: String, isEncrypted: Bool) -> String {
+        if isEncrypted { return decryptOfflineMessage(text) }
+        let isReport = canSendReports && receivesReports && text.hasPrefix("Report: ") && text.contains("\nAbout: ")
+        return isReport ? text : NSLocalizedString("⚠️ Not encrypted:", comment: "") + " " + text
+    }
+
     /// Adds an offline message to its conversation. A message received twice is only added once.
     ///
     /// - Returns: Whether the message is new, whether it is saved on this Mac, and whether it is from somebody hidden.
@@ -3897,7 +3905,7 @@ extension ConnectionRuntime {
                 senderNick: displayNick,
                 senderUserID: nil,
                 senderIcon: nil,
-                text: isEncrypted ? decryptOfflineMessage(text) : NSLocalizedString("⚠️ Not encrypted:", comment: "") + " " + text,
+                text: offlineText(text, isEncrypted: isEncrypted),
                 date: date,
                 isFromCurrentUser: false,
                 attachments: []
