@@ -3062,6 +3062,27 @@ final class ConnectionRuntime: Identifiable {
         return message
     }
 
+    /// Changes the nickname here because the settings of the application changed. A server may keep
+    /// the one of the account: the user is told, or they would believe they go by the new one.
+    func changeNick(to nick: String) async {
+        // The field of the settings, being emptied before a new one is typed.
+        guard !nick.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard let message = setNickMessage(nick), connection != nil else { return }
+        do {
+            _ = try await connectionController.socketClient.send(message, on: id)
+        } catch where isRefused(error) {
+            lastError = WiredError(
+                withTitle: NSLocalizedString("Nickname Not Changed", comment: "Error title"),
+                message: String(
+                    format: NSLocalizedString("%@ does not let this account change its nickname. The others still see the former one.", comment: "Name of a server"),
+                    serverInfo?.serverName ?? NSLocalizedString("This server", comment: "In place of the name of a server")
+                )
+            )
+        } catch {
+            reportUnlessDisconnected(normalizedRequestError(error))
+        }
+    }
+
     func setStatusMessage(_ status: String) -> P7Message? {
         let message = P7Message(withName: "wired.user.set_status", spec: spec)
         message.addParameter(field: "wired.user.status", value: status)

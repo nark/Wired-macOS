@@ -1657,3 +1657,6 @@
 "Linked Server" = "Serveur lié";
 "%@ file" = "%@ fichier";
 "%@ files" = "%@ fichiers";
+"Nickname Not Changed" = "Pseudo inchangé";
+"%@ does not let this account change its nickname. The others still see the former one." = "%@ ne permet pas à ce compte de changer de pseudo. Les autres voient toujours l’ancien.";
+"This server" = "Ce serveur";

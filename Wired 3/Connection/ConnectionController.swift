@@ -924,9 +924,7 @@ final class ConnectionController {
         guard let runtime = runtime(for: connectionID), runtime.status == .connected else { return }
 
         Task {
-            if !effectiveNick.isEmpty, let nickMessage = runtime.setNickMessage(effectiveNick) {
-                _ = try? await runtime.send(nickMessage)
-            }
+            if !effectiveNick.isEmpty { await runtime.changeNick(to: effectiveNick) }
 
             if let statusMessage = runtime.setStatusMessage(effectiveStatus) {
                 _ = try? await runtime.send(statusMessage)
@@ -941,11 +939,7 @@ final class ConnectionController {
             for r in runtimeStores {
                 let hasCustomIdentity = withStateLock { configurationsByID[r.id]?.usesCustomIdentity ?? false }
                 if hasCustomIdentity { continue }
-                if let message = r.setNickMessage(nick) {
-                    Task {
-                        try? await r.send(message)
-                    }
-                }
+                Task { await r.changeNick(to: nick) }
             }
         }
     }

@@ -1650,3 +1650,6 @@
 "Linked Server" = "Linked Server";
 "%@ file" = "%@ file";
 "%@ files" = "%@ files";
+"Nickname Not Changed" = "Nickname Not Changed";
+"%@ does not let this account change its nickname. The others still see the former one." = "%@ does not let this account change its nickname. The others still see the former one.";
+"This server" = "This server";
