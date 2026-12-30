@@ -170,7 +170,7 @@ struct ChatSayMessageView: View {
                         textBubble(text, isFromYou: isFromYou, linkColor: linkColor, bubbleFillColor: bubbleFillColor,
                                    bubbleTextColor: bubbleTextColor, showsTail: false)
                     case let .shared(title, link):
-                        SharedItemCard(title: title, link: link)
+                        SharedItemCard(title: title, link: link, person: .chatMessage(message))
                             .chatReactionGesture(for: message)
                     }
                 }
@@ -603,6 +603,8 @@ struct ChatRemoteImageBubbleView: View {
     /// When set and reactions are enabled, the bubble's context menu
     /// surfaces an "Add Reaction…" entry that opens the picker.
     var chatEvent: ChatEvent?
+    /// What the menu speaks of outside of the chats.
+    var person: PersonMenuTarget?
 
     @StateObject private var loader: ChatRemoteImageLoader
     @AppStorage(WebPictures.alwaysShowKey) private var alwaysShows = false
@@ -618,6 +620,7 @@ struct ChatRemoteImageBubbleView: View {
         onSelect: (() -> Void)? = nil,
         onOpenQuickLook: (() -> Void)? = nil,
         chatEvent: ChatEvent? = nil,
+        person: PersonMenuTarget? = nil,
         loader: ChatRemoteImageLoader? = nil
     ) {
         self.url = url
@@ -629,6 +632,7 @@ struct ChatRemoteImageBubbleView: View {
         self.onSelect = onSelect
         self.onOpenQuickLook = onOpenQuickLook
         self.chatEvent = chatEvent
+        self.person = person
         _loader = StateObject(wrappedValue: loader ?? ChatRemoteImageLoader(url: url))
     }
 
@@ -786,6 +790,7 @@ struct ChatRemoteImageBubbleView: View {
             Label("Download Image", systemImage: "square.and.arrow.down")
         }
 #endif
+        if let person = person ?? chatEvent.map(PersonMenuTarget.chatMessage) { PersonMenuItems(person, hasItemsBefore: true) }
     }
 
 #if os(macOS)

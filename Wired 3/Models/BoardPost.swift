@@ -45,6 +45,8 @@ final class BoardPost: Identifiable {
     var isOwn: Bool
     var isUnread: Bool = false
     var isThreadBody: Bool = false
+    /// From somebody the user hides: kept, but neither shown nor counted.
+    var isHidden = false
     var attachments: [ChatAttachmentDescriptor]
     var reactions: [BoardReactionSummary] = []
     var reactionsLoaded: Bool = false

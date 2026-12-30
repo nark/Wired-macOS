@@ -38,18 +38,20 @@ final class Board: Identifiable, Equatable, Hashable {
     var everyoneWrite: Bool = false
 
     var threads: [BoardThread] = []
+    /// Without those of people the user hides.
+    var visibleThreads: [BoardThread] { threads.filter { !$0.isHidden } }
     var threadsLoaded: Bool = false
     var children: [Board]?  // nil = leaf, [] = loaded empty, [...] = sub-boards
 
     var unreadPostsCount: Int {
-        let threadsUnread = threads.reduce(0) { $0 + $1.unreadPostsCount + $1.unreadReactionCount }
+        let threadsUnread = threads.reduce(0) { $0 + ($1.isHidden ? 0 : $1.unreadPostsCount + $1.unreadReactionCount) }
         let childrenUnread = (children ?? []).reduce(0) { $0 + $1.unreadPostsCount }
         return threadsUnread + childrenUnread
     }
 
     /// Threads with something new that names the user.
     var unreadMentionsCount: Int {
-        threads.reduce(0) { $0 + ($1.hasUnreadMention ? 1 : 0) } + (children ?? []).reduce(0) { $0 + $1.unreadMentionsCount }
+        threads.reduce(0) { $0 + ($1.hasUnreadMention && !$1.isHidden ? 1 : 0) } + (children ?? []).reduce(0) { $0 + $1.unreadMentionsCount }
     }
 
     var isFromLinkedServer: Bool { origin != nil }

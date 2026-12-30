@@ -868,6 +868,7 @@ struct Wired3App: App {
 
         Window("Settings", id: "settings") {
             SettingsView()
+                .environment(controller)
                 .environmentObject(updater)
         }
         .defaultSize(width: 980, height: 640)

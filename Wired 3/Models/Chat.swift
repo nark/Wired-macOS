@@ -26,21 +26,64 @@ final class Chat: Identifiable {
     /// Always false in the current in-memory model.
     var hasMoreHistory: Bool = false
 
+    /// Some of the messages are from people the user hides.
+    var hasHiddenMessages = false
+    /// What is shown of the messages.
+    var visibleMessages: [ChatEvent] { hasHiddenMessages ? messages.filter { !$0.isHidden } : messages }
+
     var unreadMessagesCount: Int = 0
     var unreadReactionCount: Int = 0
     /// Among the unread messages, those that name the user.
     var unreadMentionsCount: Int = 0
+    /// What the counts are made of, with what is hidden: it counts once it is shown again.
+    @ObservationIgnored private var unread: [ChatEvent] = []
+    @ObservationIgnored private var unreadReactionNicks: [String] = []
+    private var unseenMentions: [ChatEvent] = []
     /// Messages that name the user and have not been on screen yet, the oldest first.
-    private(set) var mentionsToSee: [UUID] = []
+    var mentionsToSee: [UUID] { unseenMentions.filter { !$0.isHidden }.map(\.id) }
     /// Asked for by a notification.
     var messageToShow: UUID?
 
     func addMentionToSee(_ message: ChatEvent) {
-        mentionsToSee = (mentionsToSee + [message.id]).suffix(99)
+        unseenMentions = (unseenMentions + [message]).suffix(99)
     }
 
     func hasSeenMention(_ id: UUID) {
-        if mentionsToSee.contains(id) { mentionsToSee.removeAll { $0 == id } }
+        if unseenMentions.contains(where: { $0.id == id }) { unseenMentions.removeAll { $0.id == id } }
+    }
+
+    func addUnread(_ message: ChatEvent) {
+        unread.append(message)
+        guard !message.isHidden else { return }
+        unreadMessagesCount += 1
+        if message.mentionedNick != nil { unreadMentionsCount += 1 }
+    }
+
+    func addUnreadReaction(by nick: String, isHidden: Bool) {
+        unreadReactionNicks.append(nick)
+        if !isHidden { unreadReactionCount += 1 }
+    }
+
+    func removeUnreadReaction(by nick: String, isHidden: Bool) {
+        if let index = unreadReactionNicks.lastIndex(of: nick) { unreadReactionNicks.remove(at: index) }
+        if !isHidden, unreadReactionCount > 0 { unreadReactionCount -= 1 }
+    }
+
+    /// What was shown is read. What was not is still to be.
+    func markRead(isHidden: (String) -> Bool) {
+        unread.removeAll { !$0.isHidden }
+        unreadReactionNicks.removeAll { !isHidden($0) }
+        unreadMessagesCount = 0
+        unreadReactionCount = 0
+        unreadMentionsCount = 0
+    }
+
+    /// Counts again after somebody was hidden or shown.
+    func countUnread(isHidden: (String) -> Bool) {
+        let visible = unread.filter { !$0.isHidden }
+        unreadMessagesCount = visible.count
+        unreadMentionsCount = visible.reduce(0) { $0 + ($1.mentionedNick == nil ? 0 : 1) }
+        unreadReactionCount = unreadReactionNicks.reduce(0) { $0 + (isHidden($1) ? 0 : 1) }
     }
 
     var totalUnreadCount: Int {
@@ -151,23 +194,23 @@ extension Chat {
             }
         }
 
-        return messages.contains { $0.matchesSearch(query) }
+        return visibleMessages.contains { $0.matchesSearch(query) }
     }
 
     func filteredMessages(matching rawQuery: String) -> [ChatEvent] {
         let query = rawQuery.trimmedChatSearchQuery
-        guard !query.isEmpty else { return messages }
+        guard !query.isEmpty else { return visibleMessages }
 
-        return messages.filter { $0.matchesSearch(query) }
+        return visibleMessages.filter { $0.matchesSearch(query) }
     }
 
     func previewText(matching rawQuery: String) -> String? {
         let query = rawQuery.trimmedChatSearchQuery
         guard !query.isEmpty else {
-            return messages.last?.searchPreviewText ?? topic?.topic
+            return visibleMessages.last?.searchPreviewText ?? topic?.topic
         }
 
-        if let matchingMessage = messages.last(where: { $0.matchesSearch(query) }) {
+        if let matchingMessage = visibleMessages.last(where: { $0.matchesSearch(query) }) {
             return matchingMessage.searchPreviewText
         }
 

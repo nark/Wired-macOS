@@ -104,7 +104,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             let serverName = name(of: runtime)
             var seen = Set<UInt32>()
             let users = (runtime.chats + runtime.private_chats).flatMap(\.users)
-            for user in users where user.id != runtime.userID && seen.insert(user.id).inserted {
+            for user in users where user.id != runtime.userID && !runtime.isHidden(user) && seen.insert(user.id).inserted {
                 let status = user.status ?? ""
                 guard let score = QuickSearchMatcher.score(title: user.nick, others: [status, user.login], query) else { continue }
                 results.append(QuickSearchResult(
@@ -144,6 +144,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
                     let text = event.text.withSharedItemsByTitle
                     guard let score = QuickSearchMatcher.score(title: text, others: [event.user.nick], query) else { continue }
                     liveLines.insert(Self.lineSignature(historyKey, chat.id, event.date, event.text))
+                    guard !event.isHidden else { continue }
                     let line = QuickSearchResult.ChatLine(
                         connectionID: runtime.id, historyKey: historyKey, chatID: chat.id, chatName: chat.name,
                         liveMessageID: event.id, nick: event.user.nick, text: text, date: event.date)
@@ -153,6 +154,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         }
 
         for stored in history(matching: query) {
+            guard !Self.isHidden(stored) else { continue }
             guard !liveLines.contains(Self.lineSignature(stored.connectionKey, stored.chatID, stored.date, stored.text)) else { continue }
             let text = stored.text.withSharedItemsByTitle
             guard let score = QuickSearchMatcher.score(title: text, others: [stored.senderNick], query) else { continue }
@@ -183,6 +185,16 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         "\(key ?? "")|\(chatID)|\(Int(date.timeIntervalSince1970))|\(text)"
     }
 
+    private static func isHidden(_ stored: StoredChatMessage) -> Bool {
+        !stored.isFromCurrentUser && HiddenPeopleStore.shared.hides(nick: stored.senderNick, onConnection: stored.connectionKey)
+    }
+
+    private static func isHidden(_ conversation: StoredPrivateConversation) -> Bool {
+        conversation.participantNick.map {
+            HiddenPeopleStore.shared.hides(nick: $0, login: conversation.participantLogin, onConnection: conversation.connectionKey)
+        } ?? false
+    }
+
     private func history(matching query: QuickSearchQuery) -> [StoredChatMessage] {
         guard let context = container?.mainContext, let first = query.tokens.max(by: { $0.count < $1.count }) else { return [] }
         var descriptor = FetchDescriptor<StoredChatMessage>(
@@ -207,9 +219,9 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
     func context(of line: QuickSearchResult.ChatLine, around count: Int = 3) -> [QuickSearchResult.ChatLine] {
         if let connectionID = line.connectionID, let liveID = line.liveMessageID,
            let chat = controller.runtime(for: connectionID)?.chat(withID: line.chatID),
-           let index = chat.messages.lastIndex(where: { $0.id == liveID }) {
-            let lower = max(index - count * 3, 0), upper = min(index + count * 3, chat.messages.count - 1)
-            let said = chat.messages[lower...upper].filter { $0.type == .say || $0.type == .me }
+           case let messages = chat.visibleMessages, let index = messages.lastIndex(where: { $0.id == liveID }) {
+            let lower = max(index - count * 3, 0), upper = min(index + count * 3, messages.count - 1)
+            let said = messages[lower...upper].filter { $0.type == .say || $0.type == .me }
             guard let found = said.firstIndex(where: { $0.id == liveID }) else { return [line] }
             let shown = said[max(found - count, said.startIndex)...min(found + count, said.endIndex - 1)]
             return shown.map { event in
@@ -226,7 +238,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
             },
             sortBy: [SortDescriptor(\StoredChatMessage.date)]
         )
-        let around = ((try? context.fetch(descriptor)) ?? []).filter { $0.type == 0 || $0.type == 1 }
+        let around = ((try? context.fetch(descriptor)) ?? []).filter { ($0.type == 0 || $0.type == 1) && !Self.isHidden($0) }
         guard let index = around.firstIndex(where: { $0.eventID == line.storedID }) else { return [line] }
         let lower = max(index - count, 0), upper = min(index + count, around.count - 1)
         return around[lower...upper].map { stored in
@@ -253,7 +265,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         var results: [QuickSearchResult] = []
         let conversations = (try? context.fetch(FetchDescriptor<StoredPrivateConversation>())) ?? []
         for conversation in conversations {
-            guard let bookmark = favorites[conversation.connectionKey],
+            guard let bookmark = favorites[conversation.connectionKey], !Self.isHidden(conversation),
                   let score = QuickSearchMatcher.score(title: conversation.title, others: [conversation.participantNick ?? ""], query)
             else { continue }
             let last = conversation.messages.max { $0.date < $1.date }
@@ -274,7 +286,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         )
         descriptor.fetchLimit = Self.historyLimit
         for message in (try? context.fetch(descriptor)) ?? [] {
-            guard let conversation = message.conversation, let bookmark = favorites[conversation.connectionKey] else { continue }
+            guard let conversation = message.conversation, let bookmark = favorites[conversation.connectionKey], !Self.isHidden(conversation) else { continue }
             let text = message.text.withSharedItemsByTitle
             guard let score = QuickSearchMatcher.score(title: text, others: [message.senderNick], query) else { continue }
             results.append(QuickSearchResult(
@@ -292,7 +304,7 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         var results: [QuickSearchResult] = []
         for runtime in connected {
             let serverName = name(of: runtime)
-            for conversation in runtime.messageConversations {
+            for conversation in runtime.messageConversations where !conversation.isHidden {
                 if let score = QuickSearchMatcher.score(title: conversation.title, others: [conversation.participantNick ?? ""], query) {
                     let last = conversation.messages.last
                     results.append(QuickSearchResult(
@@ -350,7 +362,8 @@ final class QuickSearchLiveProvider: QuickSearchProvider {
         var results: [QuickSearchResult] = []
         for try await response in try connection.sendAndWaitMany(message) {
             try Task.checkCancellation()
-            guard response.name == "wired.board.search_list", let found = BoardSearchResult(response) else { continue }
+            guard response.name == "wired.board.search_list", let found = BoardSearchResult(response),
+                  controller.runtime(for: server.id)?.isHidden(found) != true else { continue }
             let score = QuickSearchMatcher.score(title: found.subject, others: [found.snippet, found.nick], query) ?? 300
             results.append(QuickSearchResult(
                 section: .boards, serverID: server.id, serverName: server.name, title: found.subject,

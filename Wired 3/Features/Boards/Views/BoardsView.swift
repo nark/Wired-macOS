@@ -368,7 +368,7 @@ struct BoardsView: View {
         let replyFilter = smartBoard.replyContains.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let nickFilter = smartBoard.nickContains.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
 
-        let threads = boardsForSmartBoard(smartBoard).flatMap { $0.threads }
+        let threads = boardsForSmartBoard(smartBoard).flatMap(\.visibleThreads)
 
         return threads.filter { thread in
             if smartBoard.unreadOnly && thread.unreadPostsCount + thread.unreadReactionCount <= 0 {
@@ -381,14 +381,14 @@ struct BoardsView: View {
 
             if !nickFilter.isEmpty {
                 let threadNickMatch = thread.author.lowercased().contains(nickFilter)
-                let postNickMatch = thread.posts.contains { $0.author.lowercased().contains(nickFilter) }
+                let postNickMatch = thread.visiblePosts.contains { $0.author.lowercased().contains(nickFilter) }
                 if !threadNickMatch && !postNickMatch {
                     return false
                 }
             }
 
             if !replyFilter.isEmpty {
-                let replyMatch = thread.posts.contains { $0.text.lowercased().contains(replyFilter) }
+                let replyMatch = thread.visiblePosts.contains { $0.text.lowercased().contains(replyFilter) }
                 if !replyMatch {
                     return false
                 }
@@ -403,19 +403,35 @@ struct BoardsView: View {
             return sortedThreads(filteredThreads(for: smartBoard))
         }
         if let board = selectedBoard {
-            return sortedThreads(board.threads)
+            return sortedThreads(board.visibleThreads)
         }
         return []
     }
 
     private var selectedThread: BoardThread? {
         guard let selectedThreadUUID else { return nil }
-        return visibleThreads.first(where: { $0.uuid == selectedThreadUUID }) ?? runtime.thread(uuid: selectedThreadUUID)
+        let thread = visibleThreads.first(where: { $0.uuid == selectedThreadUUID }) ?? runtime.thread(uuid: selectedThreadUUID)
+        return thread?.isHidden == true ? nil : thread
     }
 
     private var selectedBoardSearchResult: BoardSearchResult? {
         guard let selectedBoardSearchResultID else { return nil }
         return runtime.boardSearchResults.first(where: { $0.id == selectedBoardSearchResultID })
+    }
+
+    private func menuTarget(of result: BoardSearchResult, in thread: BoardThread) -> PersonMenuTarget {
+        guard let postUUID = result.postUUID else { return .thread(thread) }
+        if let post = thread.posts.first(where: { $0.uuid == postUUID }) { return .post(post) }
+        let origin = runtime.board(path: result.boardPath)?.origin
+        let post = BoardPost(uuid: postUUID, threadUUID: thread.uuid, text: result.snippet, nick: result.nick, postDate: result.postDate,
+                             isOwn: origin == nil && result.nick == runtime.currentNick)
+        post.authorServer = origin
+        return .post(post)
+    }
+
+    private var visibleSearchResults: [BoardSearchResult] {
+        guard runtime.hidesSomebody else { return runtime.boardSearchResults }
+        return runtime.boardSearchResults.filter { !runtime.isHidden($0) }
     }
 
     private func thread(for searchResult: BoardSearchResult) -> BoardThread? {
@@ -426,7 +442,7 @@ struct BoardsView: View {
     private func threadsForBoardListAction(_ board: Board) -> [BoardThread] {
         allBoardsFlat()
             .filter { $0.path == board.path || $0.path.hasPrefix(board.path + "/") }
-            .flatMap(\.threads)
+            .flatMap(\.visibleThreads)
     }
 
     private func canMoveThread(_ thread: BoardThread) -> Bool {
@@ -623,7 +639,7 @@ struct BoardsView: View {
     }
 
     private func sortedThreads(for board: Board) -> [BoardThread] {
-        sortedThreads(board.threads)
+        sortedThreads(board.visibleThreads)
     }
 
 #if os(macOS)
@@ -1638,16 +1654,16 @@ struct BoardsView: View {
 
     @ViewBuilder
     private var boardSearchResultsContent: some View {
-        if runtime.isSearchingBoards && runtime.boardSearchResults.isEmpty {
+        if runtime.isSearchingBoards && visibleSearchResults.isEmpty {
             ProgressView("Searching boards…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.boardsTextBackground)
-        } else if runtime.boardSearchResults.isEmpty {
+        } else if visibleSearchResults.isEmpty {
             ContentUnavailableView("No Search Results", systemImage: "magnifyingglass")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.boardsTextBackground)
         } else {
-            List(runtime.boardSearchResults, selection: $selectedBoardSearchResultID) { result in
+            List(visibleSearchResults, selection: $selectedBoardSearchResultID) { result in
                 BoardSearchResultRowView(result: result)
                     .tag(result.id)
                     .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 10))
@@ -1710,6 +1726,8 @@ struct BoardsView: View {
                             Image(systemName: "sidebar.leading")
                         }
                     }
+                    // A result may be a reply of somebody else in the thread.
+                    PersonMenuItems(menuTarget(of: result, in: thread), hasItemsBefore: true)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -1781,6 +1799,7 @@ struct BoardsView: View {
                                         Image(systemName: "checkmark")
                                     }
                                 }
+                                PersonMenuItems(.thread(thread), hasItemsBefore: true)
 
                                 Divider()
                                 if canEditThread(thread) {
@@ -1832,7 +1851,7 @@ struct BoardsView: View {
                         ProgressView("Loading threads…")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.boardsTextBackground)
-                    } else if board.threads.isEmpty {
+                    } else if visibleThreads.isEmpty {
                         ContentUnavailableView("No Threads", systemImage: "text.bubble")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.boardsTextBackground)
@@ -1862,6 +1881,7 @@ struct BoardsView: View {
                                         Image(systemName: "checkmark")
                                     }
                                 }
+                                PersonMenuItems(.thread(thread), hasItemsBefore: true)
                                 Divider()
                                 if canEditThread(thread) {
                                     Button { threadToEdit = thread } label: {

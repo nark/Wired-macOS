@@ -259,6 +259,8 @@ struct ChatAttachmentImageBubbleView: View {
     /// context menu shows an "Add Reaction…" entry that opens the emoji
     /// picker anchored on this bubble.
     var chatEvent: ChatEvent?
+    /// What the menu speaks of outside of the chats.
+    var person: PersonMenuTarget?
 
     @State private var phase: Phase = .idle
     @State private var showReactionPicker = false
@@ -336,6 +338,7 @@ struct ChatAttachmentImageBubbleView: View {
                     Label("Download Image", systemImage: "square.and.arrow.down")
                 }
 #endif
+                if let person = person ?? chatEvent.map(PersonMenuTarget.chatMessage) { PersonMenuItems(person, hasItemsBefore: true) }
             }
             .popover(
                 isPresented: $showReactionPicker,
@@ -474,6 +477,8 @@ struct ChatAttachmentFileBubbleView: View {
     /// When set and reactions are enabled, a context-menu entry on the
     /// bubble opens the emoji picker anchored on it.
     var chatEvent: ChatEvent?
+    /// What the menu speaks of outside of the chats.
+    var person: PersonMenuTarget?
 
     @State private var isSaving = false
     @State private var showReactionPicker = false
@@ -553,6 +558,7 @@ struct ChatAttachmentFileBubbleView: View {
                     Label("Add Reaction…", systemImage: "face.smiling")
                 }
             }
+            if let person = person ?? chatEvent.map(PersonMenuTarget.chatMessage) { PersonMenuItems(person, hasItemsBefore: canAddReaction) }
         }
         .popover(
             isPresented: $showReactionPicker,

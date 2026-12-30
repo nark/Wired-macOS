@@ -162,6 +162,7 @@ struct TabsView: View {
 #if os(macOS)
                 .windowSelections(selections, runtime: runtime, isFrontWindow: isFrontWindow, frontToken: frontToken)
 #endif
+                .reportSheet(for: runtime)
                 .errorAlert(
                     error: $runtime.lastError,
                     source: "Connection",
@@ -309,6 +310,7 @@ struct TabsView: View {
                         }
                     }
                 }
+                .reportSheet(for: runtime)
                 .errorAlert(
                     error: $runtime.lastError,
                     source: "Connection",

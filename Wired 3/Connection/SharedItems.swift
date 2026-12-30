@@ -96,7 +96,7 @@ extension ConnectionRuntime {
     /// The people of the public chat, but the user.
     var otherOnlineUsers: [User] {
         (chat(withID: 1)?.users ?? [])
-            .filter { $0.id != userID }
+            .filter { $0.id != userID && !isHidden($0) }
             .sorted { $0.nick.localizedCaseInsensitiveCompare($1.nick) == .orderedAscending }
     }
 

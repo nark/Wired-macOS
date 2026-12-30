@@ -233,8 +233,8 @@ struct PostsDetailView: View {
                 }
                 // Whoever reads further up stays there when somebody else replies. At the end, the
                 // list follows by itself.
-                .onChange(of: thread.posts.count) { old, new in
-                    guard thread.postsLoaded, new > old, sortedPosts(thread.posts).last?.isOwn == true else { return }
+                .onChange(of: thread.visiblePosts.count) { old, new in
+                    guard thread.postsLoaded, new > old, sortedPosts(thread.visiblePosts).last?.isOwn == true else { return }
 #if os(macOS)
                     listEnd.follow()
 #else
@@ -259,12 +259,12 @@ struct PostsDetailView: View {
         } else if !thread.postsLoaded {
             ProgressView("Loading posts…")
                 .padding(40)
-        } else if thread.posts.isEmpty {
+        } else if thread.visiblePosts.isEmpty {
             ContentUnavailableView("No Posts", systemImage: "text.alignleft")
                 .padding(40)
                 .frame(maxWidth: .infinity)
         } else {
-            ForEach(sortedPosts(thread.posts)) { post in
+            ForEach(sortedPosts(thread.visiblePosts)) { post in
                 postRow(post, of: thread, availableContentWidth: availableContentWidth)
             }
             if isShared {

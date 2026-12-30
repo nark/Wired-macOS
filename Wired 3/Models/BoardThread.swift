@@ -73,7 +73,14 @@ final class BoardThread: Identifiable, Equatable, Hashable {
     /// Among what came since the thread was last read, something names the user.
     var hasUnreadMention = false
 
+    /// Started by somebody the user hides: kept, but neither shown nor counted.
+    var isHidden = false
+    /// Who sent the replies that came during this session, and what was the last one before each.
+    @ObservationIgnored var replyOrigins: [String: (nick: String, server: String?, before: String?)] = [:]
+    @ObservationIgnored private var unreadReactionNicks: [String] = []
+
     var posts: [BoardPost] = []
+    var visiblePosts: [BoardPost] { posts.filter { !$0.isHidden } }
     var postsLoaded: Bool = false
     /// The posts being received. Those on screen stay until all have arrived.
     @ObservationIgnored private var incoming: [BoardPost]?
@@ -106,6 +113,26 @@ final class BoardThread: Identifiable, Equatable, Hashable {
     var author: String { LinkedAuthor.name(nick, from: authorServer) }
 
     var body: BoardPost? { posts.first { $0.isThreadBody } }
+
+    func addUnreadReaction(by nick: String, isHidden: Bool) {
+        unreadReactionNicks.append(nick)
+        if !isHidden { unreadReactionCount += 1 }
+    }
+
+    func removeUnreadReaction(by nick: String, isHidden: Bool) {
+        if let index = unreadReactionNicks.lastIndex(of: nick) { unreadReactionNicks.remove(at: index) }
+        if !isHidden, unreadReactionCount > 0 { unreadReactionCount -= 1 }
+    }
+
+    func markReactionsRead(isHidden: (String) -> Bool) {
+        unreadReactionNicks.removeAll { !isHidden($0) }
+        unreadReactionCount = 0
+    }
+
+    func countUnreadReactions(isHidden: (String) -> Bool) {
+        let count = unreadReactionNicks.reduce(0) { $0 + (isHidden($1) ? 0 : 1) }
+        if unreadReactionCount != count { unreadReactionCount = count }
+    }
 
     func beginReceiving(_ body: BoardPost) { incoming = [body] }
 

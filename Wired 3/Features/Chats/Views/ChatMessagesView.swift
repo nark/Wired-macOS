@@ -58,21 +58,21 @@ struct ChatMessagesView: View {
         !normalizedSearchText.isEmpty
     }
 
-    /// Windowed slice of chat.messages: always the last `displayedMessageCount` messages.
+    /// Windowed slice of the messages shown: always the last `displayedMessageCount` messages.
     private var windowedMessages: [ChatEvent] {
-        let all = chat.messages
+        let all = chat.visibleMessages
         guard displayedMessageCount < all.count else { return all }
         return Array(all.suffix(displayedMessageCount))
     }
 
     /// True when older messages exist in memory but aren't currently displayed.
     private var hasOlderInMemoryMessages: Bool {
-        !isSearching && displayedMessageCount < chat.messages.count
+        !isSearching && displayedMessageCount < chat.visibleMessages.count
     }
 
     /// True when older messages exist (in memory or on disk) but aren't currently displayed.
     private var hasOlderMessages: Bool {
-        !isSearching && (displayedMessageCount < chat.messages.count || chat.hasMoreHistory)
+        !isSearching && (displayedMessageCount < chat.visibleMessages.count || chat.hasMoreHistory)
     }
 
     /// When searching: scan all in-memory messages + archived messages. Otherwise: use the windowed slice.
@@ -335,10 +335,12 @@ struct ChatMessagesView: View {
                 openSelectedImageQuickLook()
             }
 #endif
-            .onChange(of: chat.messages.last?.id) {
+            .onChange(of: chat.visibleMessages.last?.id) { previous, _ in
+                // The one before is no longer there: its author was hidden, nothing new has come.
+                if let previous, !chat.visibleMessages.contains(where: { $0.id == previous }) { return }
                 // When not searching: the last message is always in the windowed suffix.
                 // When searching: check directly — avoids building an O(n) Set on every call.
-                guard let lastMessage = chat.messages.last else { return }
+                guard let lastMessage = chat.visibleMessages.last else { return }
                 let isVisible = !isSearching || lastMessage.matchesSearch(normalizedSearchText)
                 if isVisible {
                     let lastID = lastMessage.id
@@ -463,6 +465,7 @@ struct ChatMessagesView: View {
                 }
             )
             .environment(runtime)
+            .contextMenu { MessageMenuItems(target: .chatMessage(message), text: message.text) }
             .scaleEffect(message.id == animatedNewMessageID ? (revealNewMessage ? 1 : 0.94) : 1)
             .opacity(message.id == animatedNewMessageID ? (revealNewMessage ? 1 : 0) : 1)
         } else if message.type == .me {
@@ -478,6 +481,7 @@ struct ChatMessagesView: View {
                 }
             )
                 .environment(runtime)
+                .contextMenu { MessageMenuItems(target: .chatMessage(message), text: message.text) }
                 .scaleEffect(message.id == animatedNewMessageID ? (revealNewMessage ? 1 : 0.94) : 1)
                 .opacity(message.id == animatedNewMessageID ? (revealNewMessage ? 1 : 0) : 1)
         } else if message.type == .join || message.type == .leave || message.type == .event {
@@ -541,7 +545,7 @@ struct ChatMessagesView: View {
         let oldestDate = chat.messages.first?.date ?? Date()
         let (archived, hasMore) = runtime.loadArchivedChatMessages(for: chat, before: oldestDate)
         if !archived.isEmpty {
-            archiveBoundaryMessageID = chat.messages.first?.id ?? archived.last!.id
+            archiveBoundaryMessageID = chat.visibleMessages.first?.id ?? archived.last!.id
             chat.messages.insert(contentsOf: archived, at: 0)
             displayedMessageCount += archived.count
         }
@@ -572,8 +576,8 @@ struct ChatMessagesView: View {
     /// Brings a message of this chat to the middle of the list, and stays there.
     @MainActor
     private func show(_ id: UUID, with proxy: ScrollViewProxy) {
-        guard let index = chat.messages.lastIndex(where: { $0.id == id }) else { return chat.hasSeenMention(id) }
-        displayedMessageCount = max(displayedMessageCount, chat.messages.count - index + 20)
+        guard let index = chat.visibleMessages.lastIndex(where: { $0.id == id }) else { return chat.hasSeenMention(id) }
+        displayedMessageCount = max(displayedMessageCount, chat.visibleMessages.count - index + 20)
         Task { @MainActor in
             // The list may only have just appeared, and goes to its end by itself.
             try? await Task.sleep(for: .milliseconds(150))
@@ -597,16 +601,16 @@ struct ChatMessagesView: View {
         // restore the scroll position after the new (older) messages are prepended.
         let anchorID = displayItems.first(where: { $0.chatMessage != nil })?.id
 
-        if displayedMessageCount < chat.messages.count {
+        if displayedMessageCount < chat.visibleMessages.count {
             // Still have in-memory messages to show
-            displayedMessageCount = min(displayedMessageCount + 100, chat.messages.count)
+            displayedMessageCount = min(displayedMessageCount + 100, chat.visibleMessages.count)
         } else if chat.hasMoreHistory {
             // Load from archive
             let oldestDate = chat.messages.first?.date ?? Date()
             let (archived, hasMore) = runtime.loadArchivedChatMessages(for: chat, before: oldestDate)
             if !archived.isEmpty {
                 // Mark the boundary between archived and live messages
-                archiveBoundaryMessageID = chat.messages.first?.id
+                archiveBoundaryMessageID = chat.visibleMessages.first?.id
                 chat.messages.insert(contentsOf: archived, at: 0)
                 displayedMessageCount += archived.count
             }

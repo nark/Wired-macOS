@@ -897,6 +897,35 @@
 "This server searches everywhere and gives 1,000 results at most: some of this folder may be missing." = "Ce serveur cherche partout et donne 1 000 résultats au plus : il peut en manquer dans ce dossier.";
 "Incomplete: 1,000 results at most" = "Incomplet : 1 000 résultats au plus";
 
+/* ── Hide and report ── */
+"Hide “%@”" = "Masquer « %@ »";
+"Show “%@” Again" = "Afficher de nouveau « %@ »";
+"Report…" = "Signaler…";
+"Report “%@”" = "Signaler « %@ »";
+"Hidden" = "Masqué";
+"Hidden People" = "Personnes masquées";
+"Nobody is hidden." = "Personne n’est masqué.";
+"Show Again" = "Afficher de nouveau";
+"Wired hides this nickname on this server. Nobody is told." = "Wired masque ce pseudo sur ce serveur. Personne n’en est averti.";
+"Wired hides these nicknames, whoever has them. Nobody is told." = "Wired masque ces pseudos, quelle que soit la personne qui les porte. Personne n’en est averti.";
+"Reason" = "Motif";
+"Choose…" = "Choisir…";
+"Spam" = "Spam";
+"Harassment" = "Harcèlement";
+"Hate or Violence" = "Haine ou violence";
+"Sexual Content" = "Contenu sexuel";
+"Illegal Content" = "Contenu illégal";
+"Comment (optional)" = "Commentaire (facultatif)";
+"Also hide this person" = "Masquer aussi cette personne";
+"Send Report" = "Envoyer le signalement";
+"Done" = "Terminé";
+"The report goes to those who look after this server, with your nickname and this text." = "Le signalement va aux responsables de ce serveur, avec votre pseudo et ce texte.";
+"This server does not receive reports. Contact the person who looks after it." = "Ce serveur ne reçoit pas les signalements. Contactez la personne qui s’en occupe.";
+"Too many reports were sent. Try again in ten minutes." = "Trop de signalements ont été envoyés. Réessayez dans dix minutes.";
+"The report was not sent: the connection is lost." = "Le signalement n’a pas été envoyé : la connexion est perdue.";
+"The report was not sent." = "Le signalement n’a pas été envoyé.";
+"This text is no longer on the server." = "Ce texte n’est plus sur le serveur.";
+
 /* Administration: dashboard */
 "Dashboard" = "Tableau de bord";
 "%lld bans end within 24 hours" = "%lld bannissements prennent fin dans les 24 heures";

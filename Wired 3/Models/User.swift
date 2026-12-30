@@ -198,6 +198,11 @@ final class User: Identifiable {
     var idleTime: Date?
     var activeTransfer: UserActiveTransfer?
 
+    /// Name of the linked server they are of, for the writer of a post read here.
+    var origin: String?
+    /// The nickname they were hidden by, once they have taken another.
+    var hiddenNick: String?
+
     init(id: UInt32, nick: String, status: String? = nil, icon: Data, idle: Bool) {
         self.id = id
         self.nick = nick

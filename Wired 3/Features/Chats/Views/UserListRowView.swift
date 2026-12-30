@@ -9,8 +9,20 @@
 import SwiftUI
 import Foundation
 
+/// Beside somebody the user hides. A nickname alone tells who that is: somebody else may take it.
+struct HiddenMark: View {
+    var body: some View {
+        Image(systemName: "eye.slash")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Hidden")
+            .help("Wired hides this nickname on this server. Nobody is told.")
+    }
+}
+
 struct UserListRowView: View {
     var user: User
+    var isHidden = false
 
     private var hasStatus: Bool {
         guard let status = user.status?.trimmingCharacters(in: .whitespacesAndNewlines) else {
@@ -35,6 +47,7 @@ struct UserListRowView: View {
     var body: some View {
         HStack {
             Image(data: user.icon)?.resizable().frame(width: 32, height: 32)
+                .opacity(isHidden ? 0.5 : 1)
 
             VStack(alignment: .leading) {
                 Text(user.nick)
@@ -47,9 +60,12 @@ struct UserListRowView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(isHidden ? 0.5 : 1)
+
+            if isHidden { HiddenMark() }
         }
         .contentShape(Rectangle())
-        .opacity(user.idle ? 0.6 : 1.0)
+        .opacity(user.idle || isHidden ? 0.6 : 1.0)
         .listRowSeparator(.hidden)
 #if os(macOS)
         .draggable(

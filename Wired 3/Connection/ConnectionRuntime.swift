@@ -282,6 +282,8 @@ final class MessageConversation: Identifiable {
     var unreadMessagesCount: Int = 0
     /// Asked for by Search Everywhere: the conversation brings it into view.
     var messageToShow: UUID?
+    /// With somebody the user hides: kept, but neither shown nor counted.
+    var isHidden = false
     @ObservationIgnored private var searchCache: SearchCacheEntry?
 
     var lastMessageDate: Date? {
@@ -466,6 +468,12 @@ final class ConnectionRuntime: Identifiable {
     var private_chats: [Chat] = []
 
     var pendingChatInvitation: ChatInvitation?
+    /// From somebody hidden, for when they are shown again.
+    @ObservationIgnored var heldChatInvitation: ChatInvitation?
+    /// Those the user does not want to see on this server.
+    var hiddenPeople = HiddenPeople()
+    /// The nicknames hidden people have now, for what only tells a nickname.
+    @ObservationIgnored var hiddenNewNicks: Set<String> = []
     var pendingTopicSheet: Bool = false
     var pendingBroadcastConversation: Bool = false
     var selectedMessageConversationID: UUID?
@@ -487,6 +495,8 @@ final class ConnectionRuntime: Identifiable {
     private(set) var boardReadIDs: Set<String> = []
     /// The threads where something not read yet names the user.
     private var mentionedThreads: Set<String> = []
+    /// Who named them there, when it is known: a mention goes with its author.
+    private var mentionAuthors: [String: [String]] = [:]
     var allBoardThreadsLoaded: Bool = false
     var boardsLoaded: Bool = false
     var selectedBoardPath: String?
@@ -559,7 +569,7 @@ final class ConnectionRuntime: Identifiable {
     }
 
     var totalUnreadPrivateMessages: Int {
-        messageConversations.reduce(0) { $0 + $1.unreadMessagesCount }
+        messageConversations.reduce(0) { $0 + ($1.isHidden ? 0 : $1.unreadMessagesCount) }
     }
 
     var currentNick: String? {
@@ -589,6 +599,7 @@ final class ConnectionRuntime: Identifiable {
     func attach(modelContext: ModelContext) {
         guard self.modelContext == nil else { return }
         self.modelContext = modelContext
+        loadHiddenPeople()
         loadPersistedMessagesIfNeeded()
     }
 
@@ -603,6 +614,7 @@ final class ConnectionRuntime: Identifiable {
         serverInfo = nil
         status = .connecting
         resetAutoReconnectState()
+        loadHiddenPeople()
         loadPersistedBoardReadIDs()
         loadPersistedMessagesIfNeeded()
     }
@@ -655,6 +667,9 @@ final class ConnectionRuntime: Identifiable {
         protocolVersionInfo = nil
         status = .disconnected
         pendingChatInvitation = nil
+        heldChatInvitation = nil
+        hiddenPeople.forgetEverybodyPresent()
+        hiddenNewNicks = []
 
         if let error {
             lastError = error
@@ -775,6 +790,7 @@ final class ConnectionRuntime: Identifiable {
 
     func applyIncomingChatTyping(chatID: UInt32, userID: UInt32, isTyping: Bool) {
         guard let chat = chat(withID: chatID), userID != self.userID else { return }
+        if hidesSomebody, let user = chat.users.first(where: { $0.id == userID }), isHidden(user) { return }
 
         if isTyping {
             chat.setTyping(userID: userID, expiresAt: Date().addingTimeInterval(incomingTypingTimeout))
@@ -945,6 +961,7 @@ final class ConnectionRuntime: Identifiable {
 
             allBoardThreadsLoaded = loadedAllBoards
         }
+        await lookUpLastReplies()
     }
 
     private func persistedBoardReadIDsKey() -> String? {
@@ -952,20 +969,48 @@ final class ConnectionRuntime: Identifiable {
         return "BoardReadIDs|\(key)"
     }
 
-    func markMention(in thread: BoardThread) {
+    func markMention(in thread: BoardThread, by nick: String? = nil) {
+        // One whose author is not known stays for everybody.
+        if let nick, mentionAuthors[thread.uuid] != nil || !mentionedThreads.contains(thread.uuid) {
+            mentionAuthors[thread.uuid, default: []].append(nick)
+        } else {
+            mentionAuthors[thread.uuid] = nil
+        }
         mentionedThreads.insert(thread.uuid)
-        thread.hasUnreadMention = true
+        thread.hasUnreadMention = hasVisibleMention(in: thread)
+        persistMentionedThreads()
+    }
+
+    private func hasVisibleMention(in thread: BoardThread) -> Bool {
+        guard mentionedThreads.contains(thread.uuid) else { return false }
+        return !hidesSomebody || mentionAuthors[thread.uuid]?.allSatisfy { isHidden(nick: $0) } != true
+    }
+
+    /// The thread is read: what names the user there too, but for what is hidden.
+    private func forgetMentions(in thread: BoardThread) {
+        guard mentionedThreads.contains(thread.uuid) else { return }
+        let hidden = hidesSomebody ? mentionAuthors[thread.uuid]?.filter { isHidden(nick: $0) } ?? [] : []
+        if hidden.isEmpty {
+            mentionedThreads.remove(thread.uuid)
+            mentionAuthors[thread.uuid] = nil
+        } else {
+            mentionAuthors[thread.uuid] = hidden
+        }
         persistMentionedThreads()
     }
 
     private func persistMentionedThreads() {
         guard let key = persistenceKey() else { return }
         defaults.set(Array(mentionedThreads), forKey: "BoardMentions|\(key)")
+        defaults.set(mentionAuthors, forKey: "BoardMentionAuthors|\(key)")
     }
 
     private func loadPersistedBoardReadIDs() {
         guard let key = persistedBoardReadIDsKey() else { return }
-        if let key = persistenceKey() { mentionedThreads = Set(defaults.stringArray(forKey: "BoardMentions|\(key)") ?? []) }
+        if let key = persistenceKey() {
+            mentionedThreads = Set(defaults.stringArray(forKey: "BoardMentions|\(key)") ?? [])
+            mentionAuthors = (defaults.dictionary(forKey: "BoardMentionAuthors|\(key)") as? [String: [String]] ?? [:]).filter { mentionedThreads.contains($0.key) }
+        }
         guard let data = defaults.data(forKey: key) else {
             boardReadIDs = []
             return
@@ -997,12 +1042,14 @@ final class ConnectionRuntime: Identifiable {
     }
 
     private func isThreadUnread(_ thread: BoardThread) -> Bool {
-        !boardReadIDs.contains(unreadMarker(for: thread))
+        guard !boardReadIDs.contains(unreadMarker(for: thread)) else { return false }
+        guard hidesSomebody else { return true }
+        return !boardReadIDs.contains(lastVisibleReply(of: thread) ?? thread.uuid)
     }
 
     private func isPostUnread(_ post: BoardPost, in thread: BoardThread) -> Bool {
         if post.isThreadBody {
-            guard thread.lastReplyUUID == nil else { return false }
+            guard lastVisibleReply(of: thread) == nil else { return false }
             return !boardReadIDs.contains(thread.uuid)
         }
 
@@ -1010,17 +1057,15 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func refreshThreadUnreadState(for thread: BoardThread, updateBadge: Bool = true) {
+        markIfHidden(thread)
         thread.isUnreadThread = isThreadUnread(thread)
-        if !thread.isUnreadThread, mentionedThreads.contains(thread.uuid) {
-            mentionedThreads.remove(thread.uuid)
-            persistMentionedThreads()
-        }
+        if !thread.isUnreadThread { forgetMentions(in: thread) }
         // The threads are made anew each time the boards are fetched, after a reconnection for example.
-        thread.hasUnreadMention = mentionedThreads.contains(thread.uuid)
+        thread.hasUnreadMention = hasVisibleMention(in: thread)
 
         var unreadCount = 0
         for post in thread.posts {
-            let unread = isPostUnread(post, in: thread)
+            let unread = !post.isHidden && isPostUnread(post, in: thread)
             post.isUnread = unread
             if unread {
                 unreadCount += 1
@@ -1044,14 +1089,16 @@ final class ConnectionRuntime: Identifiable {
     }
 
     private func markThreadAsRead(_ thread: BoardThread, persist: Bool, updateBadge: Bool) {
+        // What is hidden was not read: it is still to be when it is shown again.
+        guard !thread.isHidden else { return }
         boardReadIDs.insert(thread.uuid)
-        if let latestReplyUUID = thread.lastReplyUUID {
+        if let latestReplyUUID = lastVisibleReply(of: thread) {
             boardReadIDs.insert(latestReplyUUID)
         }
-        for post in thread.posts where !post.isThreadBody {
+        for post in thread.posts where !post.isThreadBody && !post.isHidden {
             boardReadIDs.insert(post.uuid)
         }
-        thread.unreadReactionCount = 0
+        thread.markReactionsRead { isHidden(nick: $0) }
         if persist {
             persistBoardReadIDs()
         }
@@ -1068,11 +1115,8 @@ final class ConnectionRuntime: Identifiable {
     }
 
     private func markThreadAsUnread(_ thread: BoardThread, persist: Bool, updateBadge: Bool) {
-        if let latestReplyUUID = thread.lastReplyUUID {
-            boardReadIDs.remove(latestReplyUUID)
-        } else {
-            boardReadIDs.remove(thread.uuid)
-        }
+        if let latestReplyUUID = thread.lastReplyUUID { boardReadIDs.remove(latestReplyUUID) }
+        boardReadIDs.remove(lastVisibleReply(of: thread) ?? thread.uuid)
         if persist {
             persistBoardReadIDs()
         }
@@ -1112,14 +1156,6 @@ final class ConnectionRuntime: Identifiable {
     }
 
     func applyBoardThreadListState(to thread: BoardThread) {
-        refreshThreadUnreadState(for: thread)
-    }
-
-    func applyRemoteThreadActivity(to thread: BoardThread, latestReplyChanged: Bool) {
-        if latestReplyChanged {
-            boardReadIDs.remove(thread.uuid)
-            persistBoardReadIDs()
-        }
         refreshThreadUnreadState(for: thread)
     }
 
@@ -1276,6 +1312,7 @@ final class ConnectionRuntime: Identifiable {
             participantUserID: userID,
             participantLogin: login
         )
+        markIfHidden(conversation)
         messageConversations.append(conversation)
         sortMessageConversations()
         persistMessages()
@@ -1435,6 +1472,7 @@ final class ConnectionRuntime: Identifiable {
                 if wasSelected { selectedMessageConversationID = conversation.id }
             }
             conversation.participantLogin = login
+            markIfHidden(conversation)
             sortMessageConversations()
             connectionController.updateNotificationsBadge()
             persistMessages()
@@ -1446,9 +1484,10 @@ final class ConnectionRuntime: Identifiable {
         let nick = sender?.nick ?? "User #\(userID)"
         let icon = sender?.icon
         let conversation = ensureDirectConversation(
-            nick: nick,
+            nick: sender.map { conversationNick(of: $0) } ?? nick,
             userID: userID
         )
+        markIfHidden(conversation)
         learnAccount(of: userID, for: conversation)
         appendIncomingMessage(
             text,
@@ -1486,7 +1525,7 @@ final class ConnectionRuntime: Identifiable {
         messageConversations.remove(at: index)
 
         if selectedMessageConversationID == conversationID {
-            selectedMessageConversationID = messageConversations.first?.id
+            selectedMessageConversationID = messageConversations.first { !$0.isHidden }?.id
         }
 
         connectionController.updateNotificationsBadge()
@@ -1618,7 +1657,7 @@ final class ConnectionRuntime: Identifiable {
     /// Read at once only if the conversation is open in a window the user is looking at: the server
     /// may not be the one on screen.
     private func isBeingRead(_ conversation: MessageConversation) -> Bool {
-        selectedTab == .messages && selectedMessageConversationID == conversation.id
+        !conversation.isHidden && selectedTab == .messages && selectedMessageConversationID == conversation.id
             && connectionController.isBeingLookedAt(id)
     }
 
@@ -1705,6 +1744,7 @@ final class ConnectionRuntime: Identifiable {
             }
 
             messageConversations = restoredPrivateConversations + restoredBroadcastConversations
+            for conversation in messageConversations { markIfHidden(conversation) }
             sortMessageConversations()
 
             let selectionDescriptor = FetchDescriptor<StoredMessageSelection>(
@@ -1713,8 +1753,8 @@ final class ConnectionRuntime: Identifiable {
             let selection = try modelContext.fetch(selectionDescriptor).first
             selectedMessageConversationID = selection?.selectedConversationID
 
-            if selectedMessageConversationID == nil {
-                selectedMessageConversationID = messageConversations.first?.id
+            if selectedMessageConversationID == nil || messageConversation(withID: selectedMessageConversationID)?.isHidden == true {
+                selectedMessageConversationID = messageConversations.first { !$0.isHidden }?.id
             }
         } catch {
             print("[Messages] load failed:", error)
@@ -2041,6 +2081,7 @@ final class ConnectionRuntime: Identifiable {
                     date: stored.date
                 )
                 event.isFromCurrentUser = stored.isFromCurrentUser
+                markIfHidden(event)
                 return event
             }
             return (events, hasMore)
@@ -2062,7 +2103,8 @@ final class ConnectionRuntime: Identifiable {
             )
             let results = try modelContext.fetch(descriptor)
             let matched = results.filter {
-                $0.senderNick.localizedStandardContains(query) || $0.text.localizedStandardContains(query)
+                ($0.senderNick.localizedStandardContains(query) || $0.text.localizedStandardContains(query))
+                    && ($0.isFromCurrentUser || !hidesSomebody || !hiddenPeople.hides(nick: $0.senderNick))
             }
             return matched.prefix(limit).map { stored in
                 let user = User(
@@ -3598,9 +3640,7 @@ final class ConnectionRuntime: Identifiable {
     // MARK: - Unreads
 
     public func resetUnreads(_ chat: Chat) {
-        chat.unreadMessagesCount = 0
-        chat.unreadReactionCount = 0
-        chat.unreadMentionsCount = 0
+        chat.markRead { isHidden(nick: $0) }
         connectionController.updateNotificationsBadge()
     }
 
@@ -3710,12 +3750,12 @@ final class ConnectionRuntime: Identifiable {
         if added, !isOwnReaction, let t = thread(uuid: threadUUID) {
             // Only increment when the thread is not the one currently being viewed.
             if threadUUID != selectedThreadUUID {
-                t.unreadReactionCount += 1
+                t.addUnreadReaction(by: reactorNick ?? "", isHidden: isHidden(nick: reactorNick ?? ""))
                 connectionController.updateNotificationsBadge()
             }
         }
-        if !added, !isOwnReaction, let t = thread(uuid: threadUUID), t.unreadReactionCount > 0 {
-            t.unreadReactionCount -= 1
+        if !added, !isOwnReaction, let t = thread(uuid: threadUUID) {
+            t.removeUnreadReaction(by: reactorNick ?? "", isHidden: isHidden(nick: reactorNick ?? ""))
             connectionController.updateNotificationsBadge()
         }
 
@@ -3843,7 +3883,7 @@ extension ConnectionRuntime {
 
     /// Adds an offline message to its conversation. A message received twice is only added once.
     ///
-    /// - Returns: Whether the message is new, and whether it is saved on this Mac.
+    /// - Returns: Whether the message is new, whether it is saved on this Mac, and whether it is from somebody hidden.
     @discardableResult
     func receiveOfflineMessage(
         id: UUID? = nil,
@@ -3852,13 +3892,14 @@ extension ConnectionRuntime {
         text: String,
         date: Date,
         isEncrypted: Bool
-    ) -> (isNew: Bool, isSaved: Bool) {
+    ) -> (isNew: Bool, isSaved: Bool, isHidden: Bool) {
         if let id, messageConversations.contains(where: { $0.messages.contains { $0.id == id } }) {
-            return (false, persistMessages())
+            return (false, persistMessages(), false)
         }
 
         let displayNick = senderNick ?? senderLogin
         let conversation = ensureDirectConversation(nick: displayNick, userID: nil, login: senderLogin)
+        markIfHidden(conversation)
 
         conversation.messages.append(
             MessageEvent(
@@ -3875,7 +3916,7 @@ extension ConnectionRuntime {
         if !isBeingRead(conversation) { conversation.unreadMessagesCount += 1 }
         sortMessageConversations()
         connectionController.updateNotificationsBadge()
-        return (true, persistMessages())
+        return (true, persistMessages(), conversation.isHidden)
     }
 
     private func decryptOfflineMessage(_ text: String) -> String {

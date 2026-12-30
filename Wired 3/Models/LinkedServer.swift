@@ -181,6 +181,8 @@ extension ServerAddress {
 /// Who wrote something, when it comes from a linked server: « Paul · The Workshop ».
 enum LinkedAuthor {
     static func name(_ nick: String, from server: String?) -> String {
-        server.map { "\(nick) · \($0)" } ?? nick
+        guard let server else { return nick }
+        // Only a reply by somebody hidden is known of the thread.
+        return nick.isEmpty ? server : "\(nick) · \(server)"
     }
 }

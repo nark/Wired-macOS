@@ -110,12 +110,13 @@ extension ConnectionRuntime {
 
         let isOwnReaction = nick == nil || nick == currentNick
 
+        let isHidden = isHidden(nick: nick ?? "") || event?.isHidden == true
         if added, !isOwnReaction, countAsUnread {
-            chat.unreadReactionCount += 1
+            chat.addUnreadReaction(by: nick ?? "", isHidden: isHidden)
             connectionController.updateNotificationsBadge()
         }
-        if !added, !isOwnReaction, chat.unreadReactionCount > 0 {
-            chat.unreadReactionCount -= 1
+        if !added, !isOwnReaction {
+            chat.removeUnreadReaction(by: nick ?? "", isHidden: isHidden)
             connectionController.updateNotificationsBadge()
         }
 

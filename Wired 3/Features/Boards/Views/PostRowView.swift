@@ -416,6 +416,7 @@ struct PostRowView: View {
             if canDelete {
                 Button("Delete Post", role: .destructive) { onDelete() }
             }
+            PersonMenuItems(.post(post), hasItemsBefore: canEdit || canDelete)
         }
     }
 

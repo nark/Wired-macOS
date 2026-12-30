@@ -147,6 +147,7 @@ struct MessageConversationMessagesView: View {
                         case .message(let message, let showNickname, let showAvatar, let isGroupedWithNext):
                             MessageBubbleRow(
                                 message: message,
+                                person: .message(message, conversation),
                                 currentUserID: runtime.userID,
                                 showNickname: showNickname,
                                 showAvatar: showAvatar,
@@ -373,6 +374,7 @@ private struct MessageBubbleRow: View {
     @AppStorage("TimestampEveryMessage") private var timestampEveryMessage: Bool = false
 
     let message: MessageEvent
+    let person: PersonMenuTarget
     let currentUserID: UInt32
     let showNickname: Bool
     let showAvatar: Bool
@@ -461,6 +463,8 @@ private struct MessageBubbleRow: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
         .padding(.horizontal, 10)
+        .contentShape(Rectangle())
+        .contextMenu { MessageMenuItems(target: person, text: message.text) }
     }
 
     @ViewBuilder
@@ -480,7 +484,7 @@ private struct MessageBubbleRow: View {
                             .containerRelativeFrame(.horizontal, count: 4, span: 3, spacing: 0,
                                                     alignment: isFromYou ? .trailing : .leading)
                     case let .shared(title, link):
-                        SharedItemCard(title: title, link: link)
+                        SharedItemCard(title: title, link: link, person: person)
                     }
                 }
             } else if shouldShowTextBubble {
@@ -510,7 +514,8 @@ private struct MessageBubbleRow: View {
                     },
                     onOpenQuickLook: {
                         onOpenQuickLook?(source)
-                    }
+                    },
+                    person: person
                 )
             }
 
@@ -526,7 +531,8 @@ private struct MessageBubbleRow: View {
                     },
                     onOpenQuickLook: {
                         onOpenQuickLook?(source)
-                    }
+                    },
+                    person: person
                 )
             }
 
@@ -534,7 +540,8 @@ private struct MessageBubbleRow: View {
                 ChatAttachmentFileBubbleView(
                     attachment: attachment,
                     isFromYou: isFromYou,
-                    showsTail: index == fileAttachments.count - 1 && !isGroupedWithNext
+                    showsTail: index == fileAttachments.count - 1 && !isGroupedWithNext,
+                    person: person
                 )
             }
         }

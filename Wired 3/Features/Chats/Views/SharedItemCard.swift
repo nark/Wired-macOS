@@ -20,6 +20,8 @@ struct SharedItemCard: View {
     let link: WiredLink
     /// In the Chat window, before it is sent: nothing to open yet.
     var isPreview = false
+    /// Who shared it, for the menu.
+    var person: PersonMenuTarget?
 
     private enum Content: Equatable {
         case loading
@@ -27,9 +29,15 @@ struct SharedItemCard: View {
         case file(name: String, path: String, detail: String, isFolder: Bool)
         case notAllowed
         case gone
+        case hidden
     }
 
-    @State private var content: Content = .loading
+    @State private var loaded: Content = .loading
+    @State private var thread: BoardThread?
+    @State private var post: BoardPost?
+
+    /// Its title is what somebody said in the chat, but what a hidden person wrote is not shown.
+    private var content: Content { thread?.isHidden == true || post?.isHidden == true ? .hidden : loaded }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -59,12 +67,13 @@ struct SharedItemCard: View {
             Button("Copy Link") {
                 runtime.copyLink(of: SharedItem(kind: .thread, title: title ?? "", link: link))
             }
+            if let person { PersonMenuItems(person, hasItemsBefore: true) }
         }
         .task(id: link) { await load() }
         .accessibilityElement(children: .combine)
     }
 
-    private var isUnavailable: Bool { content == .notAllowed || content == .gone }
+    private var isUnavailable: Bool { [.notAllowed, .gone, .hidden].contains(content) }
 
     // MARK: - Parts
 
@@ -75,6 +84,8 @@ struct SharedItemCard: View {
             Image(systemName: "lock").foregroundStyle(.secondary)
         case .gone:
             Image(systemName: "trash").foregroundStyle(.secondary)
+        case .hidden:
+            Image(systemName: "eye.slash").foregroundStyle(.secondary)
         case .file(_, _, _, let isFolder):
             Image(systemName: isFolder ? "folder" : "doc")
                 .foregroundStyle(Color.accentColor)
@@ -129,6 +140,11 @@ struct SharedItemCard: View {
                 Text(isFile ? "You are not allowed to see this file." : "You are not allowed to read this board.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+            }
+        case .hidden:
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title ?? fallbackName).font(.headline).lineLimit(2)
+                Text("Hidden").font(.callout).foregroundStyle(.secondary)
             }
         case .gone:
             VStack(alignment: .leading, spacing: 3) {
@@ -223,7 +239,7 @@ struct SharedItemCard: View {
     private func load() async {
         switch link.target {
         case let .thread(board, threadUUID, postUUID):
-            content = await loadThread(board: board, threadUUID: threadUUID, postUUID: postUUID)
+            loaded = await loadThread(board: board, threadUUID: threadUUID, postUUID: postUUID)
         case let .file(path):
             do {
                 let file = try await runtime.sharedFileInfo(path: path)
@@ -231,10 +247,10 @@ struct SharedItemCard: View {
                 let detail = isFolder
                     ? (file.directoryCount == 1 ? String(localized: "1 item") : String(format: String(localized: "%d items"), file.directoryCount))
                     : ByteCountFormatter.string(fromByteCount: Int64(file.dataSize), countStyle: .file)
-                content = .file(name: file.name.isEmpty ? (path as NSString).lastPathComponent : file.name,
+                loaded = .file(name: file.name.isEmpty ? (path as NSString).lastPathComponent : file.name,
                                 path: path, detail: detail, isFolder: isFolder)
             } catch {
-                content = Self.isDenied(error) ? .notAllowed : .gone
+                loaded = Self.isDenied(error) ? .notAllowed : .gone
             }
         }
     }
@@ -251,6 +267,7 @@ struct SharedItemCard: View {
             found = runtime.thread(boardPath: known.path, uuid: threadUUID) ?? runtime.thread(uuid: threadUUID)
         }
         guard let thread = found else { return .gone }
+        self.thread = thread
 
         if !thread.postsLoaded {
             do {
@@ -272,6 +289,7 @@ struct SharedItemCard: View {
         let post = postUUID.flatMap { uuid in thread.posts.first { $0.uuid.caseInsensitiveCompare(uuid) == .orderedSame } }
         if postUUID != nil, post == nil, thread.postsLoaded { return .gone }
         let shown = post ?? thread.body
+        self.post = shown
         return .thread(
             board: thread.boardPath,
             subject: thread.subject,

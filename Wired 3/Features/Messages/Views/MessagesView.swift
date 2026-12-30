@@ -22,7 +22,7 @@ struct MessagesView: View {
         var seen = Set<UInt32>()
         return (runtime.chats + runtime.private_chats)
             .flatMap(\.users)
-            .filter { $0.id != runtime.userID && seen.insert($0.id).inserted }
+            .filter { $0.id != runtime.userID && !runtime.isHidden($0) && seen.insert($0.id).inserted }
             .sorted { $0.nick.localizedCaseInsensitiveCompare($1.nick) == .orderedAscending }
     }
 
@@ -67,11 +67,11 @@ struct MessagesView: View {
     }
 
     private var filteredConversations: [MessageConversation] {
-        runtime.messageConversations.filter { $0.matchesSearch(normalizedSearchText) }
+        runtime.messageConversations.filter { !$0.isHidden && $0.matchesSearch(normalizedSearchText) }
     }
 
     private var selectedConversation: MessageConversation? {
-        guard let conversation = runtime.messageConversation(withID: scope.conversationID) else {
+        guard let conversation = runtime.messageConversation(withID: scope.conversationID), !conversation.isHidden else {
             return nil
         }
 
@@ -123,6 +123,7 @@ struct MessagesView: View {
                                     .environment(runtime)
                                     .tag(conversation.id)
                                     .contextMenu {
+                                        PersonMenuItems(.conversation(conversation), hasItemsAfter: true)
                                         Button("Delete") {
                                             conversationIDPendingDeletion = conversation.id
                                         }
@@ -210,7 +211,7 @@ struct MessagesView: View {
         .onAppear {
             _ = runtime.ensureBroadcastConversation()
             if scope.conversationID == nil {
-                scope.conversationID = runtime.messageConversations.first?.id
+                scope.conversationID = runtime.messageConversations.first { !$0.isHidden }?.id
             }
             if let selectedConversation {
                 runtime.resetUnreads(selectedConversation)

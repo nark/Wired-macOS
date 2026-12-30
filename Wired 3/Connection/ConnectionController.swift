@@ -736,6 +736,14 @@ final class ConnectionController {
         }
     }
 
+    /// What the user calls a server, from its key in `HiddenPeopleStore`.
+    @MainActor
+    func name(ofServer key: String) -> String {
+        let bookmarks = modelContext.flatMap { try? $0.fetch(FetchDescriptor<Bookmark>(sortBy: [SortDescriptor(\.name)])) } ?? []
+        let name = bookmarks.first { HiddenPeopleStore.key(forAddress: $0.hostname) == key }?.name ?? ""
+        return name.isEmpty ? key : name
+    }
+
     func connectBookmark(withID id: UUID) {
         guard let modelContext else { return }
 
@@ -1644,23 +1652,14 @@ final class ConnectionController {
             if let chatID = message.uint32(forField: "wired.chat.id"),
                let inviterUserID = message.uint32(forField: "wired.user.id") {
                 await MainActor.run {
-                    if runtime.chat(withID: chatID) == nil {
-                        runtime.appendPrivateChat(
-                            Chat(id: chatID, name: "Private Chat", isPrivate: true)
-                        )
-                    }
-
                     let inviterNick =
                         runtime.chats
                         .flatMap(\.users)
                         .first(where: { $0.id == inviterUserID })?
                         .nick
 
-                    runtime.pendingChatInvitation = ChatInvitation(
-                        chatID: chatID,
-                        inviterUserID: inviterUserID,
-                        inviterNick: inviterNick
-                    )
+                    let invitation = ChatInvitation(chatID: chatID, inviterUserID: inviterUserID, inviterNick: inviterNick)
+                    guard runtime.receive(invitation) else { return }
                     let inviter = inviterNick ?? "User"
                     self.triggerEvent(
                         .chatInvitationReceived,
@@ -1698,6 +1697,7 @@ final class ConnectionController {
                     if let user = await parseUser(from: message) {
                         await MainActor.run {
                             _ = self.upsertUser(user, in: chat)
+                            runtime.follow(user)
                             runtime.refreshPrivateChatName(chat)
                         }
                     }
@@ -1740,9 +1740,10 @@ final class ConnectionController {
                         await MainActor.run {
                             runtime.clearIncomingChatTyping(chatID: chatID, userID: user.id)
                             let wasInserted = self.upsertUser(user, in: chat)
+                            runtime.follow(user)
                             if wasInserted {
                                 // chat.messages.append(ChatEvent(chat: chat, user: user, type: .join, text: ""))
-                                if user.id != runtime.userID {
+                                if user.id != runtime.userID, !runtime.isHidden(user) {
                                     self.triggerEvent(
                                         .userJoined,
                                         runtime: runtime,
@@ -1767,8 +1768,10 @@ final class ConnectionController {
                         if let user = chat.users.first(where: { $0.id == userID }) {
                             let nick = user.nick
                             // chat.messages.append(ChatEvent(chat: chat, user: user, type: .leave, text: ""))
+                            let isHidden = runtime.isHidden(user)
                             chat.users.removeAll { $0.id == user.id }
-                            if userID != runtime.userID {
+                            runtime.forgetIfGone(userID: userID)
+                            if userID != runtime.userID, !isHidden {
                                 self.triggerEvent(
                                     .userLeft,
                                     runtime: runtime,
@@ -1802,10 +1805,9 @@ final class ConnectionController {
                 await MainActor.run {
                     runtime.declinedChatInvitations[chatID, default: []].insert(userID)
                     if let user = chat.users.first(where: { $0.id == userID }) {
-                        appendChatMessage(
-                            ChatEvent(chat: chat, user: user, type: .leave, text: ""),
-                            to: chat
-                        )
+                        let event = ChatEvent(chat: chat, user: user, type: .leave, text: "")
+                        runtime.markIfHidden(event)
+                        appendChatMessage(event, to: chat)
                     }
                 }
             }
@@ -1823,6 +1825,7 @@ final class ConnectionController {
                         targetChats = runtime.chats + runtime.private_chats
                     }
 
+                    var hiddenChanged = false
                     for chat in targetChats {
                         guard let user = chat.users.first(where: { $0.id == userID }) else { continue }
                         let previousNick = user.nick
@@ -1832,7 +1835,13 @@ final class ConnectionController {
                         // nothing. Writing a value, even the same one, redraws every view that
                         // reads it, so only what differs is written.
                         let nick = message.string(forField: "wired.user.nick") ?? user.nick
-                        if user.nick != nick { user.nick = nick }
+                        if user.nick != nick {
+                            let wasHidden = runtime.isHidden(user)
+                            runtime.rememberHiddenNick(of: user)
+                            user.nick = nick
+                            runtime.follow(user)
+                            hiddenChanged = hiddenChanged || wasHidden || runtime.isHidden(user)
+                        }
                         if user.status != incomingStatus { user.status = incomingStatus }
                         if let icon = message.data(forField: "wired.user.icon"), user.icon != icon { user.icon = icon }
                         if let idle = message.bool(forField: "wired.user.idle"), user.idle != idle { user.idle = idle }
@@ -1844,7 +1853,7 @@ final class ConnectionController {
                         if user.activeTransfer != activeTransfer { user.activeTransfer = activeTransfer }
                         if nick != previousNick { runtime.refreshPrivateChatName(chat) }
 
-                        guard user.id != runtime.userID else { continue }
+                        guard user.id != runtime.userID, !runtime.isHidden(user) else { continue }
 
                         if let incomingNick, incomingNick != previousNick {
                             self.triggerEvent(
@@ -1876,6 +1885,7 @@ final class ConnectionController {
                             )
                         }
                     }
+                    if hiddenChanged { runtime.refreshHidden() }
                 }
             }
         case "wired.chat.say":
@@ -1891,6 +1901,7 @@ final class ConnectionController {
                                     let event = ChatEvent(chat: chat, user: user, type: .say, text: say, attachments: attachments)
                                     event.serverMessageID = serverMessageID
                                     if userID != runtime.userID { event.mentionedNick = runtime.nickNamed(in: say, by: user.nick, among: chat.users) }
+                                    runtime.markIfHidden(event)
                                     appendChatMessage(
                                         event,
                                         to: chat,
@@ -1927,6 +1938,7 @@ final class ConnectionController {
                                     let event = ChatEvent(chat: chat, user: user, type: .me, text: say, attachments: attachments)
                                     event.serverMessageID = serverMessageID
                                     if userID != runtime.userID { event.mentionedNick = runtime.nickNamed(in: say, by: user.nick, among: chat.users) }
+                                    runtime.markIfHidden(event)
                                     appendChatMessage(
                                         event,
                                         to: chat,
@@ -1978,7 +1990,7 @@ final class ConnectionController {
                         )
                     )
 
-                    if added, let reactorNick = nick, reactorNick != runtime.currentNick {
+                    if added, let reactorNick = nick, reactorNick != runtime.currentNick, event?.isHidden != true, !runtime.isHidden(nick: reactorNick) {
                         let subject = event?.reactionNotificationSubject ?? "a chat message"
                         self.triggerEvent(
                             .chatReactionReceived,
@@ -1997,15 +2009,18 @@ final class ConnectionController {
                 await MainActor.run {
                     guard senderUserID != runtime.userID else { return }
                     runtime.receivePrivateMessage(from: senderUserID, text: body, attachments: attachments)
-                    let sender = runtime.messageConversations.first(where: {
+                    let conversation = runtime.messageConversations.first(where: {
                         $0.kind == .direct && $0.participantUserID == senderUserID
-                    })?.title ?? "User"
+                    })
+                    guard conversation?.isHidden != true else { return }
+                    let sender = conversation?.title ?? "User"
                     self.triggerEvent(
                         .messageReceived,
                         runtime: runtime,
                         subtitle: sender,
                         body: body.withSharedItemsByTitle,
-                        chatText: "Private message from \(sender): \(body.withSharedItemsByTitle)"
+                        chatText: "Private message from \(sender): \(body.withSharedItemsByTitle)",
+                        quoting: User(id: senderUserID, nick: sender, icon: Data(), idle: false)
                     )
                 }
             }
@@ -2052,7 +2067,7 @@ final class ConnectionController {
                         id: messageID.flatMap(UUID.init(uuidString:)),
                         fromLogin: senderLogin, senderNick: senderNick, text: body, date: date, isEncrypted: isEncrypted
                     )
-                    guard result.isNew else { return result.isSaved }
+                    guard result.isNew, !result.isHidden else { return result.isSaved }
                     self.triggerEvent(
                         .messageReceived,
                         runtime: runtime,
@@ -2293,6 +2308,9 @@ final class ConnectionController {
                         // Thread may not be loaded yet on this connection; materialize it so unread badges stay correct.
                         let subject = message.string(forField: "wired.board.subject") ?? "Thread"
                         let nick = message.string(forField: "wired.user.nick") ?? ""
+                        // With a post, this is the nickname of who replied, not of who started the thread.
+                        let server = message.string(forField: "wired.federation.author") ?? board.origin
+                        let isFromHidden = message.uuid(forField: "wired.board.post") != nil && runtime.isHidden(nick: nick, origin: server)
                         let postDate =
                             message.date(forField: "wired.board.latest_reply_date")
                             ?? message.date(forField: "wired.board.post_date")
@@ -2302,13 +2320,14 @@ final class ConnectionController {
                             uuid: uuid,
                             boardPath: boardPath,
                             subject: subject,
-                            nick: nick,
+                            nick: isFromHidden ? "" : nick,
                             postDate: postDate,
                             replies: Int(message.uint32(forField: "wired.board.replies") ?? 0),
                             isOwn: false
                         )
-                        thread.authorServer = message.string(forField: "wired.federation.author") ?? board.origin
+                        thread.authorServer = server
                         thread.apply(message)
+                        runtime.noteOrigin(of: message, in: thread, after: nil)
                         runtime.applyBoardThreadListState(to: thread)
                         board.threads.append(thread)
                         let isOwnPostEvent = message.bool(forField: "wired.board.own_post") ?? false
@@ -2320,7 +2339,7 @@ final class ConnectionController {
                                 postUUID: message.uuid(forField: "wired.board.post")
                             )
                         } else if latestReplyChanged {
-                            runtime.applyRemoteThreadActivity(to: thread, latestReplyChanged: true)
+                            runtime.refreshThreadUnreadState(for: thread)
                         }
 
                         if self.shouldAutoMarkBoardThreadAsRead(in: runtime, thread: thread) {
@@ -2341,6 +2360,7 @@ final class ConnectionController {
                 // The server names no last reply when the only one has been deleted.
                 if thread.replies == 0 { thread.lastReplyUUID = nil; thread.lastReplyDate = nil }
                 let hasLostReplies = thread.replies < previousReplies
+                runtime.noteOrigin(of: message, in: thread, after: previousLatestReplyUUID)
                 let latestReplyChanged = thread.lastReplyUUID != previousLatestReplyUUID
                 let threadEdited = thread.editDate != previousEditDate
 
@@ -2353,7 +2373,7 @@ final class ConnectionController {
                         postUUID: message.uuid(forField: "wired.board.post")
                     )
                 } else {
-                    runtime.applyRemoteThreadActivity(to: thread, latestReplyChanged: latestReplyChanged && !hasLostReplies)
+                    runtime.refreshThreadUnreadState(for: thread)
                 }
 
                 if shouldAutoRead {
@@ -2364,7 +2384,7 @@ final class ConnectionController {
                     // Without the post, it came while the other server could not be reached.
                     if !isShared || message.uuid(forField: "wired.board.post") != nil {
                         self.tellOfPost(in: thread, by: message.string(forField: "wired.user.nick") ?? thread.nick,
-                                        from: isShared ? thread.authorServer : nil,
+                                        from: runtime.writerServer(of: message, in: thread),
                                         text: message.string(forField: "wired.board.text") ?? "", postUUID: message.uuid(forField: "wired.board.post"),
                                         chatText: "Board activity in \(runtime.displayPath(boardPath)): \(thread.subject)", runtime: runtime)
                     }
@@ -2404,6 +2424,7 @@ final class ConnectionController {
                             existing.text = text
                             existing.nick = nick
                             existing.authorServer = message.string(forField: "wired.federation.author")
+                            runtime.markIfHidden(existing)
                             existing.postDate = postDate
                             existing.icon = message.data(forField: "wired.user.icon")
                             existing.isOwn = message.bool(forField: "wired.board.own_post") ?? false
@@ -2426,6 +2447,7 @@ final class ConnectionController {
                             )
                             post.authorServer = message.string(forField: "wired.federation.author")
                             post.editDate = message.date(forField: "wired.board.edit_date")
+                            runtime.markIfHidden(post)
                             thread.posts.append(post)
                             thread.receive(post)
                         }
@@ -2501,7 +2523,8 @@ final class ConnectionController {
                 )
 
                 // Fire event notification only for incoming reactions (not our own).
-                if added, let reactorNick = nick, reactorNick != runtime.currentNick {
+                if added, let reactorNick = nick, reactorNick != runtime.currentNick, !runtime.isHidden(nick: reactorNick),
+                   runtime.thread(uuid: threadUUID)?.isHidden != true {
                     let subject = runtime.thread(uuid: threadUUID)?.subject ?? "a thread"
                     self.triggerEvent(
                         .boardReactionReceived,
@@ -2587,7 +2610,9 @@ final class ConnectionController {
 
                     if let login = message.string(forField: "wired.user.login") {
                         await MainActor.run {
+                            guard user.login != login else { return }
                             user.login = login
+                            if runtime.hidesSomebody { runtime.refreshHidden() }
                         }
                     }
 
@@ -2727,9 +2752,11 @@ final class ConnectionController {
         chat: Chat? = nil,
         subtitle: String? = nil,
         body: String? = nil,
-        chatText: String? = nil
+        chatText: String? = nil,
+        quoting: User? = nil
     ) {
-        triggerEvents([ToldEvent(tag: tag, subtitle: subtitle ?? runtimeDisplayName(runtime), body: body ?? tag.title, chatText: chatText)], runtime: runtime, chat: chat)
+        triggerEvents([ToldEvent(tag: tag, subtitle: subtitle ?? runtimeDisplayName(runtime), body: body ?? tag.title, chatText: chatText)],
+                      runtime: runtime, chat: chat, quoting: quoting)
     }
 
     /// One way of telling something: the same message may be a mention, hold a coloured word, and be a message.
@@ -2762,7 +2789,7 @@ final class ConnectionController {
     }
 
     @MainActor
-    private func triggerEvents(_ events: [ToldEvent], runtime: ConnectionRuntime?, chat: Chat? = nil) {
+    private func triggerEvents(_ events: [ToldEvent], runtime: ConnectionRuntime?, chat: Chat? = nil, quoting: User? = nil) {
         let telling = Telling(events) { WiredEventsStore.configuration(for: $0) }
         if let tells { return tells(telling) }
         if let sound = telling.sound { playConfiguredSound(name: sound, volume: WiredEventsStore.loadVolume()) }
@@ -2772,7 +2799,7 @@ final class ConnectionController {
         // The sound chosen for the event takes the place of that of the notification.
         if let event = telling.notification { sendNotification(event, isSilent: telling.sound != nil) }
         // An alert for each event (`showAlert`) was never written; the stored value is kept.
-        if let runtime { for line in telling.lines { postEventInChat(text: line, chat: chat, runtime: runtime) } }
+        if let runtime { for line in telling.lines { postEventInChat(text: line, chat: chat, runtime: runtime, quoting: quoting) } }
     }
 
     /// A message of somebody else has come in a chat.
@@ -2781,11 +2808,11 @@ final class ConnectionController {
         // On screen in the window in front: the user sees it.
         let isAway = shouldIncrementUnreadForChatMessage(in: runtime, chatID: chat.id)
         if isAway {
-            chat.unreadMessagesCount += 1
-            if event.mentionedNick != nil { chat.unreadMentionsCount += 1 }
+            chat.addUnread(event)
             updateNotificationsBadge()
         }
         if event.mentionedNick != nil { chat.addMentionToSee(event) }
+        guard !event.isHidden else { return }
 
         let target = NotificationTarget(connectionID: runtime.id, chatID: chat.id, messageID: event.id)
         let nick = event.user.nick
@@ -2802,7 +2829,7 @@ final class ConnectionController {
             events.append(ToldEvent(tag: .highlightedChatReceived, subtitle: nick, body: shown, target: target))
         }
         events.append(ToldEvent(tag: .chatReceived, subtitle: nick, body: shown, chatText: chatText, target: target))
-        triggerEvents(events, runtime: runtime)
+        triggerEvents(events, runtime: runtime, quoting: event.user)
     }
 
     /// Something of somebody else has come on the boards, and its thread is not on screen.
@@ -2811,9 +2838,10 @@ final class ConnectionController {
                             postUUID: String? = nil, chatText: String, runtime: ConnectionRuntime) {
         let target = NotificationTarget(connectionID: runtime.id, boardPath: thread.boardPath, threadUUID: thread.uuid, postUUID: postUUID)
         var events: [ToldEvent] = []
+        let isHidden = thread.isHidden || runtime.isHidden(nick: nick, origin: server)
         // A name written on another server is that of somebody there.
         if server == nil, runtime.nickNamed(in: text.withoutQuotedLines, by: nick, among: runtime.chat(withID: 1)?.users ?? []) != nil {
-            runtime.markMention(in: thread)
+            runtime.markMention(in: thread, by: nick)
             // The text of a new thread begins with its subject, which the notification already shows.
             let isNewThread = text.hasPrefix(thread.subject + "\n") && text.count > thread.subject.count + 1
             let body = isNewThread ? String(text.dropFirst(thread.subject.count + 1)) : text
@@ -2822,19 +2850,21 @@ final class ConnectionController {
                                     chatText: String(format: String(localized: "%1$@ mentioned you on the boards, in “%2$@”."), nick, thread.subject),
                                     target: target, showsInFront: true))
         }
+        guard !isHidden else { return }
         events.append(ToldEvent(tag: .boardPostAdded, subtitle: LinkedAuthor.name(nick, from: server),
                                 body: "\(thread.subject) (\(runtime.displayPath(thread.boardPath)))", chatText: chatText, target: target))
-        triggerEvents(events, runtime: runtime)
+        let writer = User(id: 0, nick: nick, icon: Data(), idle: false)
+        writer.origin = server
+        triggerEvents(events, runtime: runtime, quoting: writer)
     }
 
     @MainActor
-    private func postEventInChat(text: String, chat: Chat?, runtime: ConnectionRuntime) {
+    private func postEventInChat(text: String, chat: Chat?, runtime: ConnectionRuntime, quoting: User? = nil) {
         guard let chat = chat ?? runtime.chat(withID: 1) else { return }
         let user = User(id: 0, nick: "Events", icon: Data(), idle: false)
-        appendChatMessage(
-            ChatEvent(chat: chat, user: user, type: .event, text: text),
-            to: chat
-        )
+        let event = ChatEvent(chat: chat, user: user, type: .event, text: text)
+        event.quotedUser = quoting
+        appendChatMessage(event, to: chat)
     }
 
     @MainActor
@@ -2858,6 +2888,7 @@ final class ConnectionController {
         runtime.clearIncomingChatTyping(chatID: chatID, userID: targetUserID)
         let currentNick = runtime.currentNick
         let removedUser = removeUser(withID: targetUserID, from: chat)
+        runtime.forgetIfGone(userID: targetUserID)
         let displayName: String
         let eventUser: User
 

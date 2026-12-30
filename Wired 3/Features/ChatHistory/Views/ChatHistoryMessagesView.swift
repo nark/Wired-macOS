@@ -21,22 +21,30 @@ struct ChatHistoryMessagesView: View {
     @State private var displayedMessageCount: Int = 100
     @State private var isLoadingMore = false
 
+    /// Without those of the people hidden on that server.
+    private var shownMessages: [StoredChatMessage] {
+        let store = HiddenPeopleStore.shared
+        guard !store.servers.isEmpty else { return allMessages }
+        return allMessages.filter { $0.isFromCurrentUser || !store.hides(nick: $0.senderNick, onConnection: connectionKey) }
+    }
+
     private var windowedMessages: [StoredChatMessage] {
-        guard displayedMessageCount < allMessages.count else { return allMessages }
-        return Array(allMessages.suffix(displayedMessageCount))
+        let all = shownMessages
+        guard displayedMessageCount < all.count else { return all }
+        return Array(all.suffix(displayedMessageCount))
     }
 
     private var filteredMessages: [StoredChatMessage] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return windowedMessages }
-        return allMessages.filter {
+        return shownMessages.filter {
             $0.senderNick.localizedStandardContains(query)
             || $0.text.localizedStandardContains(query)
         }
     }
 
     private var hasOlderMessages: Bool {
-        searchText.isEmpty && displayedMessageCount < allMessages.count
+        searchText.isEmpty && displayedMessageCount < shownMessages.count
     }
 
     private var displayItems: [HistoryDisplayItem] {
@@ -189,7 +197,7 @@ struct ChatHistoryMessagesView: View {
         guard hasOlderMessages, !isLoadingMore else { return }
         isLoadingMore = true
         let anchorID = displayItems.first(where: { $0.storedMessage != nil })?.id
-        displayedMessageCount = min(displayedMessageCount + 100, allMessages.count)
+        displayedMessageCount = min(displayedMessageCount + 100, shownMessages.count)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(50))
             isLoadingMore = false

@@ -408,6 +408,8 @@ struct ChatSettingsView: View {
     @AppStorageCodable(key: "ChatHighlightRules", defaultValue: [])
     var highlightRules: [ChatHighlightRule]
 
+    private var hiddenCount: Int { HiddenPeopleStore.shared.servers.values.reduce(0) { $0 + $1.people.count } }
+
     var body: some View {
         Form {
             Section("Messages") {
@@ -474,6 +476,22 @@ struct ChatSettingsView: View {
                     }
                 }
             }
+
+            #if os(macOS)
+            Section("Hidden People") {
+                NavigationLink {
+                    HiddenPeopleSettingsView()
+                } label: {
+                    LabeledContent("Hidden People") {
+                        if hiddenCount > 0 {
+                            Text("\(hiddenCount)")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            }
+            #endif
         }
         .formStyle(.grouped)
         .navigationTitle("Chat")

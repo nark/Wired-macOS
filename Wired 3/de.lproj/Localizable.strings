@@ -886,6 +886,35 @@
 "This server searches everywhere and gives 1,000 results at most: some of this folder may be missing." = "Dieser Server sucht überall und liefert höchstens 1.000 Ergebnisse: Aus diesem Ordner können welche fehlen.";
 "Incomplete: 1,000 results at most" = "Unvollständig: höchstens 1.000 Ergebnisse";
 
+/* ── Hide and report ── */
+"Hide “%@”" = "„%@“ ausblenden";
+"Show “%@” Again" = "„%@“ wieder anzeigen";
+"Report…" = "Melden…";
+"Report “%@”" = "„%@“ melden";
+"Hidden" = "Ausgeblendet";
+"Hidden People" = "Ausgeblendete Personen";
+"Nobody is hidden." = "Niemand ist ausgeblendet.";
+"Show Again" = "Wieder anzeigen";
+"Wired hides this nickname on this server. Nobody is told." = "Wired blendet diesen Spitznamen auf diesem Server aus. Niemand erfährt davon.";
+"Wired hides these nicknames, whoever has them. Nobody is told." = "Wired blendet diese Spitznamen aus, egal wer sie trägt. Niemand erfährt davon.";
+"Reason" = "Grund";
+"Choose…" = "Auswählen…";
+"Spam" = "Spam";
+"Harassment" = "Belästigung";
+"Hate or Violence" = "Hass oder Gewalt";
+"Sexual Content" = "Sexueller Inhalt";
+"Illegal Content" = "Illegaler Inhalt";
+"Comment (optional)" = "Kommentar (optional)";
+"Also hide this person" = "Diese Person auch ausblenden";
+"Send Report" = "Meldung senden";
+"Done" = "Fertig";
+"The report goes to those who look after this server, with your nickname and this text." = "Die Meldung geht mit Ihrem Spitznamen und diesem Text an die Verantwortlichen dieses Servers.";
+"This server does not receive reports. Contact the person who looks after it." = "Dieser Server nimmt keine Meldungen entgegen. Wenden Sie sich an die Person, die ihn betreut.";
+"Too many reports were sent. Try again in ten minutes." = "Es wurden zu viele Meldungen gesendet. Versuchen Sie es in zehn Minuten erneut.";
+"The report was not sent: the connection is lost." = "Die Meldung wurde nicht gesendet: Die Verbindung ist getrennt.";
+"The report was not sent." = "Die Meldung wurde nicht gesendet.";
+"This text is no longer on the server." = "Dieser Text ist nicht mehr auf dem Server.";
+
 /* Administration: dashboard */
 "Dashboard" = "Übersicht";
 "%lld bans end within 24 hours" = "%lld Sperren enden innerhalb von 24 Stunden";

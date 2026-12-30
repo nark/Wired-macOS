@@ -139,13 +139,13 @@ struct ChatUsersList: View {
         guard let id = selection.first,
               let user = chat.users.first(where: { $0.id == id }) else { return }
         guard runtime.hasPrivilege("wired.account.message.send_messages"),
-              user.id != runtime.userID else { return }
+              user.id != runtime.userID, !runtime.isHidden(user) else { return }
         _ = runtime.openPrivateMessageConversation(with: user)
     }
 
     private func openOfflinePrivateMessage(login: String) {
         guard runtime.hasPrivilege("wired.account.message.send_offline_messages") else { return }
-        guard let offlineUser = runtime.offlineUsers.first(where: { $0.login == login }) else { return }
+        guard let offlineUser = runtime.offlineUsers.first(where: { $0.login == login }), !runtime.isHidden(offlineUser) else { return }
         _ = runtime.openOfflineMessageConversation(with: offlineUser)
     }
 
@@ -241,7 +241,7 @@ struct ChatUsersList: View {
 
             List(selection: $selectedOnlineID) {
                 ForEach(chat.users) { user in
-                    UserListRowView(user: user)
+                    UserListRowView(user: user, isHidden: runtime.isHidden(user))
                         .environment(runtime)
                         .tag(user.id)
                 }
@@ -264,7 +264,7 @@ struct ChatUsersList: View {
                 .disabled({
                     guard let user else { return true }
                     return !runtime.hasPrivilege("wired.account.message.send_messages")
-                        || user.id == runtime.userID
+                        || user.id == runtime.userID || runtime.isHidden(user)
                 }())
 
                 Button("Invite to Private Chat") {
@@ -284,8 +284,10 @@ struct ChatUsersList: View {
                 .disabled({
                     guard let user else { return true }
                     return !runtime.hasPrivilege("wired.account.chat.create_chats")
-                        || user.id == runtime.userID
+                        || user.id == runtime.userID || runtime.isHidden(user)
                 }())
+
+                if let user { PersonMenuItems(.user(user), hasItemsBefore: true) }
 
                 if user != nil {
                     Divider()
@@ -329,19 +331,27 @@ struct ChatUsersList: View {
 
             List(selection: $selectedOfflineLogin) {
                 ForEach(offlineUsers) { offlineUser in
-                    Text(offlineUser.nick)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack {
+                        Text(offlineUser.nick)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .opacity(runtime.isHidden(offlineUser) ? 0.5 : 1)
+                        if runtime.isHidden(offlineUser) { HiddenMark() }
+                    }
                         .tag(offlineUser.login)
                 }
             }
             .contextMenu(forSelectionType: String.self) { selection in
+                let user = selection.first.flatMap { login in runtime.offlineUsers.first { $0.login == login } }
+
                 Button("Send Private Message") {
                     guard let login = selection.first else { return }
                     openOfflinePrivateMessage(login: login)
                 }
                 .disabled(!runtime.hasPrivilege("wired.account.message.send_offline_messages")
-                          || selection.first == nil)
+                          || user.map { runtime.isHidden($0) } ?? true)
+
+                if let user { PersonMenuItems(.offlineUser(user), hasItemsBefore: true) }
             } primaryAction: { selection in
                 guard let login = selection.first else { return }
                 openOfflinePrivateMessage(login: login)

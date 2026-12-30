@@ -40,7 +40,7 @@ extension ConnectionRuntime {
     /// On the boards: those who write in the thread, the last first, then those who are connected.
     func nicksToCompleteOnBoards() -> [String] {
         let nick = currentNick
-        let writers = selectedThreadUUID.flatMap { thread(uuid: $0) }.map { $0.posts.reversed().filter { !$0.isOwn }.map(\.nick) } ?? []
+        let writers = selectedThreadUUID.flatMap { thread(uuid: $0) }.map { $0.visiblePosts.reversed().filter { !$0.isOwn }.map(\.nick) } ?? []
         let present = chat(withID: 1).map { nicksToComplete(in: $0) } ?? []
         var seen = Set<String>()
         return (writers + present).filter { $0 != nick && !$0.isEmpty && seen.insert($0).inserted }

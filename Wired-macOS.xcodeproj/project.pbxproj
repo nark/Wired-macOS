@@ -47,6 +47,11 @@
 		4C0C2E002EF5649C00213277 /* ConnectionRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */; };
 		4C0C2E072EF5C84000213277 /* ConnectionRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */; };
 		ADF76E2204004F22BC588226 /* AttachmentStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */; };
+		E26E4D0000000000000000B2 /* HidingPeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000B1 /* HidingPeople.swift */; };
+		E26E4D0000000000000000B4 /* Reporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000B3 /* Reporting.swift */; };
+		E26E4D0000000000000000B6 /* PersonMenuItems.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000B5 /* PersonMenuItems.swift */; };
+		E26E4D0000000000000000B8 /* ReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000B7 /* ReportView.swift */; };
+		E26E4D0000000000000000BA /* HiddenPeopleSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000B9 /* HiddenPeopleSettingsView.swift */; };
 		E26E4D0000000000000000A6 /* Mentioning.swift in Sources */ = {isa = PBXBuildFile; fileRef = E26E4D0000000000000000A5 /* Mentioning.swift */; };
 		4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */; };
 		4C0C2E092EF7F68F00213277 /* ChatsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C2E082EF7F68F00213277 /* ChatsView.swift */; };
@@ -236,6 +241,11 @@
 		4C0C2DFF2EF5649C00213277 /* ConnectionRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRowView.swift; sourceTree = "<group>"; };
 		4C0C2E062EF5C83E00213277 /* ConnectionRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionRuntime.swift; sourceTree = "<group>"; };
 		AE55497F0B1A4244900F6F22 /* AttachmentStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachmentStore.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000B1 /* HidingPeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HidingPeople.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000B3 /* Reporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reporting.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000B5 /* PersonMenuItems.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersonMenuItems.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000B7 /* ReportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReportView.swift; sourceTree = "<group>"; };
+		E26E4D0000000000000000B9 /* HiddenPeopleSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenPeopleSettingsView.swift; sourceTree = "<group>"; };
 		E26E4D0000000000000000A5 /* Mentioning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mentioning.swift; sourceTree = "<group>"; };
 		4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionRuntime+ChatReactions.swift"; sourceTree = "<group>"; };
 		4C0C2E082EF7F68F00213277 /* ChatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatsView.swift; sourceTree = "<group>"; };
@@ -468,6 +478,8 @@
 				E26E4D0000000000000000A5 /* Mentioning.swift */,
 				5D9F653040F234173086DDB4 /* SharedItems.swift */,
 				566E3E865F25DB021AD8BA34 /* ConnectionRuntime+LinkedServers.swift */,
+				E26E4D0000000000000000B1 /* HidingPeople.swift */,
+				E26E4D0000000000000000B3 /* Reporting.swift */,
 				4CCR03432F900002000C0001 /* ConnectionRuntime+ChatReactions.swift */,
 			);
 			path = Connection;
@@ -704,6 +716,16 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		E26E4D0000000000000000BB /* People */ = {
+			isa = PBXGroup;
+			children = (
+				E26E4D0000000000000000B5 /* PersonMenuItems.swift */,
+				E26E4D0000000000000000B7 /* ReportView.swift */,
+				E26E4D0000000000000000B9 /* HiddenPeopleSettingsView.swift */,
+			);
+			path = People;
+			sourceTree = "<group>";
+		};
 		4CBF09EE2F879481004196FD /* Boards */ = {
 			isa = PBXGroup;
 			children = (
@@ -764,6 +786,7 @@
 				CC100001FA00000100213277 /* ChatHistory/Views */,
 				4C8D12212F30000200213277 /* Messages/Views */,
 				4CBF09EE2F879481004196FD /* Boards */,
+				E26E4D0000000000000000BB /* People */,
 				4C0C2E522F110DB600213277 /* Files */,
 				4C0C2E652F17AC0E00213277 /* Transfers */,
 				4C0C2E4E2F0EDB5900213277 /* ServerInfo/Views */,
@@ -1149,6 +1172,11 @@
 				E26E4D0000000000000000A6 /* Mentioning.swift in Sources */,
 				EF06036B13BAD11E6FFA3A1E /* SharedItems.swift in Sources */,
 				93DA7DC2A102C201959DD537 /* ConnectionRuntime+LinkedServers.swift in Sources */,
+				E26E4D0000000000000000B2 /* HidingPeople.swift in Sources */,
+				E26E4D0000000000000000B4 /* Reporting.swift in Sources */,
+				E26E4D0000000000000000B6 /* PersonMenuItems.swift in Sources */,
+				E26E4D0000000000000000B8 /* ReportView.swift in Sources */,
+				E26E4D0000000000000000BA /* HiddenPeopleSettingsView.swift in Sources */,
 				4CCR03422F900002000C0001 /* ConnectionRuntime+ChatReactions.swift in Sources */,
 				AB1000033000000100213277 /* ChatAttachmentViews.swift in Sources */,
 				4C0C2E1E2EFD7C6300213277 /* ChatSayMessageView.swift in Sources */,

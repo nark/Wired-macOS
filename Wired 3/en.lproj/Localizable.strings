@@ -890,6 +890,35 @@
 "This server searches everywhere and gives 1,000 results at most: some of this folder may be missing." = "This server searches everywhere and gives 1,000 results at most: some of this folder may be missing.";
 "Incomplete: 1,000 results at most" = "Incomplete: 1,000 results at most";
 
+/* ── Hide and report ── */
+"Hide “%@”" = "Hide “%@”";
+"Show “%@” Again" = "Show “%@” Again";
+"Report…" = "Report…";
+"Report “%@”" = "Report “%@”";
+"Hidden" = "Hidden";
+"Hidden People" = "Hidden People";
+"Nobody is hidden." = "Nobody is hidden.";
+"Show Again" = "Show Again";
+"Wired hides this nickname on this server. Nobody is told." = "Wired hides this nickname on this server. Nobody is told.";
+"Wired hides these nicknames, whoever has them. Nobody is told." = "Wired hides these nicknames, whoever has them. Nobody is told.";
+"Reason" = "Reason";
+"Choose…" = "Choose…";
+"Spam" = "Spam";
+"Harassment" = "Harassment";
+"Hate or Violence" = "Hate or Violence";
+"Sexual Content" = "Sexual Content";
+"Illegal Content" = "Illegal Content";
+"Comment (optional)" = "Comment (optional)";
+"Also hide this person" = "Also hide this person";
+"Send Report" = "Send Report";
+"Done" = "Done";
+"The report goes to those who look after this server, with your nickname and this text." = "The report goes to those who look after this server, with your nickname and this text.";
+"This server does not receive reports. Contact the person who looks after it." = "This server does not receive reports. Contact the person who looks after it.";
+"Too many reports were sent. Try again in ten minutes." = "Too many reports were sent. Try again in ten minutes.";
+"The report was not sent: the connection is lost." = "The report was not sent: the connection is lost.";
+"The report was not sent." = "The report was not sent.";
+"This text is no longer on the server." = "This text is no longer on the server.";
+
 /* Administration: dashboard */
 "Dashboard" = "Dashboard";
 "%lld bans end within 24 hours" = "%lld bans end within 24 hours";

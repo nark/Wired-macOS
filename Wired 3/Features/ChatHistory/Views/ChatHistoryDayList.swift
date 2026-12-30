@@ -46,6 +46,7 @@ struct ChatHistoryDayList: View {
         .onAppear { refreshDays() }
         .onChange(of: connectionKey) { _, _ in refreshDays() }
         .onChange(of: searchText) { _, _ in refreshDays() }
+        .onChange(of: HiddenPeopleStore.shared.servers) { _, _ in refreshDays() }
     }
 
     private func refreshDays() {
@@ -59,6 +60,7 @@ struct ChatHistoryDayList: View {
 
             var grouped: [String: Int] = [:]
             for msg in messages {
+                if !msg.isFromCurrentUser, HiddenPeopleStore.shared.hides(nick: msg.senderNick, onConnection: msg.connectionKey) { continue }
                 if !searchText.isEmpty {
                     let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !query.isEmpty,
