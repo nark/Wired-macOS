@@ -237,6 +237,10 @@ struct PostRowView: View {
                     HStack(spacing: 6) {
                         Text(post.nick)
                             .font(.headline)
+                        if let server = post.authorServer {
+                            Text(verbatim: "· \(server)")
+                                .foregroundStyle(.secondary)
+                        }
                         if post.isUnread {
                             Circle()
                                 .fill(Color.accentColor)

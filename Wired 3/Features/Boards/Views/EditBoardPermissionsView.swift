@@ -33,6 +33,17 @@ struct EditBoardPermissionsView: View {
         self._everyoneLevel = State(initialValue: .from(read: board.everyoneRead, write: board.everyoneWrite))
     }
 
+    /// Only its own server says who may write in a board that comes from another one.
+    private var levels: [PermissionLevel] {
+        board.isFromLinkedServer ? [.none, .readOnly] : PermissionLevel.allCases
+    }
+
+    /// The linked servers it is itself shared with: a board that is no longer for everyone stops being shared.
+    private var serversReadingIt: [String] {
+        guard board.everyoneRead else { return [] }
+        return (runtime.linkedServers ?? []).filter { $0.sharedBoards.contains(board.path) }.map(\.name)
+    }
+
     private var canSave: Bool {
         runtime.hasPrivilege("wired.account.board.set_board_info") && !isSaving && !isLoading
     }
@@ -66,7 +77,7 @@ struct EditBoardPermissionsView: View {
 
             Form {
                 Section("Board") {
-                    LabeledContent("Path", value: board.path)
+                    LabeledContent("Path", value: board.displayName == board.name ? board.path : board.displayName)
                 }
 
                 Section("Permissions") {
@@ -79,7 +90,7 @@ struct EditBoardPermissionsView: View {
                     .disabled(isLoading || isSaving)
 
                     Picker("Owner access", selection: $ownerLevel) {
-                        ForEach(PermissionLevel.allCases) { level in
+                        ForEach(levels) { level in
                             Text(level.label).tag(level)
                         }
                     }
@@ -94,18 +105,25 @@ struct EditBoardPermissionsView: View {
                     .disabled(isLoading || isSaving)
 
                     Picker("Group access", selection: $groupLevel) {
-                        ForEach(PermissionLevel.allCases) { level in
+                        ForEach(levels) { level in
                             Text(level.label).tag(level)
                         }
                     }
                     .disabled(isLoading || isSaving)
 
                     Picker("Everyone", selection: $everyoneLevel) {
-                        ForEach(PermissionLevel.allCases) { level in
+                        ForEach(levels) { level in
                             Text(level.label).tag(level)
                         }
                     }
                     .disabled(isLoading || isSaving)
+
+                    if !everyoneLevel.read, !serversReadingIt.isEmpty {
+                        Text(String(format: String(localized: """
+                            Without access for everyone, this board will no longer be shared with %@.
+                            """), serversReadingIt.formatted(.list(type: .and))))
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .formStyle(.grouped)

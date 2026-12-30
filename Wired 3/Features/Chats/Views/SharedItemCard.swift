@@ -194,7 +194,7 @@ struct SharedItemCard: View {
     }
 
     private func boardTrail(_ board: String, _ subject: String) -> String {
-        let parts = board.split(separator: "/").map(String.init) + [subject]
+        let parts = runtime.displayPath(board).split(separator: "/").map(String.init) + [subject]
         return parts.joined(separator: " › ")
     }
 
@@ -256,6 +256,11 @@ struct SharedItemCard: View {
             do {
                 try await runtime.getPosts(forThread: thread)
             } catch {
+                // It comes from another server, away for the moment: what is known of it is shown.
+                if thread.isUnreachable {
+                    return .thread(board: thread.boardPath, subject: thread.subject, author: thread.author, date: thread.postDate,
+                                   excerpt: nil, replies: thread.replies, isPost: false)
+                }
                 return Self.isDenied(error) ? .notAllowed : .gone
             }
             // The posts come after the answer, as events of the connection.
@@ -270,7 +275,7 @@ struct SharedItemCard: View {
         return .thread(
             board: thread.boardPath,
             subject: thread.subject,
-            author: shown?.nick ?? thread.nick,
+            author: shown?.author ?? thread.author,
             date: shown?.postDate ?? thread.postDate,
             excerpt: shown?.text.sharedExcerpt(),
             replies: thread.replies,

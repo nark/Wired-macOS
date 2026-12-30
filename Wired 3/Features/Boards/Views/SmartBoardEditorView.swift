@@ -35,6 +35,7 @@ struct SmartBoardEditorView: View {
 
     let initialValue: SmartBoardDefinition?
     let discussionOptions: [String]
+    let optionTitle: (String) -> String
     let onSave: (SmartBoardDefinition) -> Void
 
     @State private var name: String
@@ -47,12 +48,14 @@ struct SmartBoardEditorView: View {
     init(
         initialValue: SmartBoardDefinition?,
         discussionOptions: [String],
+        optionTitle: @escaping (String) -> String = { $0 },
         onSave: @escaping (SmartBoardDefinition) -> Void
     ) {
         self.initialValue = initialValue
         self.discussionOptions = discussionOptions.sorted {
             $0.localizedCaseInsensitiveCompare($1) == .orderedAscending
         }
+        self.optionTitle = optionTitle
         self.onSave = onSave
 
         _name = State(initialValue: initialValue?.name ?? "")
@@ -90,7 +93,7 @@ struct SmartBoardEditorView: View {
                         Picker("", selection: $discussionPath) {
                             Text("All Boards").tag("")
                             ForEach(discussionOptions, id: \.self) { option in
-                                Text(option).tag(option)
+                                Text(optionTitle(option)).tag(option)
                             }
                         }
                         .labelsHidden()

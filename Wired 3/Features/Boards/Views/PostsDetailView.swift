@@ -38,20 +38,23 @@ struct PostsDetailView: View {
         runtime.thread(boardPath: boardPath, uuid: threadUUID)
     }
 
+    /// It comes from a linked server: it is read only here.
+    private var isShared: Bool { thread.map(runtime.isFromLinkedServer) ?? false }
+
     private func canEditPost(_ post: BoardPost) -> Bool {
-        guard !post.isThreadBody else { return false }
+        guard !post.isThreadBody, !isShared else { return false }
         return runtime.hasPrivilege("wired.account.board.edit_all_threads_and_posts")
         || (runtime.hasPrivilege("wired.account.board.edit_own_threads_and_posts") && post.isOwn)
     }
 
     private func canDeletePost(_ post: BoardPost) -> Bool {
-        guard !post.isThreadBody else { return false }
+        guard !post.isThreadBody, !isShared else { return false }
         return runtime.hasPrivilege("wired.account.board.delete_all_threads_and_posts")
         || (runtime.hasPrivilege("wired.account.board.delete_own_threads_and_posts") && post.isOwn)
     }
 
     private var canReplyToThread: Bool {
-        runtime.board(path: boardPath)?.writable ?? false
+        !isShared && runtime.board(path: boardPath)?.writable ?? false
     }
 
     private func makeQuotedReplyText(from post: BoardPost, selectedText: String?) -> String {
@@ -187,7 +190,8 @@ struct PostsDetailView: View {
                 do {
                     try await runtime.getPosts(forThread: thread)
                 } catch {
-                    runtime.lastError = error
+                    // Said on the page when it is the other server that does not answer.
+                    if !thread.isUnreachable { runtime.lastError = error }
                 }
             }
         }
@@ -243,7 +247,16 @@ struct PostsDetailView: View {
 
     @ViewBuilder
     private func postsContent(for thread: BoardThread, availableContentWidth: CGFloat) -> some View {
-        if !thread.postsLoaded {
+        if !thread.postsLoaded, thread.isUnreachable {
+            ContentUnavailableView {
+                Text(String(format: String(localized: "%@ cannot be reached at the moment."), runtime.board(path: boardPath)?.origin ?? ""))
+                    .font(.headline)
+            } actions: {
+                Button("links.try_again") { Task { try? await runtime.getPosts(forThread: thread) } }
+            }
+            .padding(40)
+            .frame(maxWidth: .infinity)
+        } else if !thread.postsLoaded {
             ProgressView("Loading posts…")
                 .padding(40)
         } else if thread.posts.isEmpty {
@@ -254,11 +267,17 @@ struct PostsDetailView: View {
             ForEach(sortedPosts(thread.posts)) { post in
                 postRow(post, of: thread, availableContentWidth: availableContentWidth)
             }
+            if isShared {
+                Text("This board is read only here.")
+                    .foregroundStyle(.secondary)
+                    .padding(20)
+                    .frame(maxWidth: .infinity)
+            }
         }
     }
 
     private var canReact: Bool {
-        runtime.hasPrivilege("wired.account.board.add_reactions")
+        !isShared && runtime.hasPrivilege("wired.account.board.add_reactions")
     }
 
     private func postRow(_ post: BoardPost, of thread: BoardThread, availableContentWidth: CGFloat) -> some View {
@@ -267,7 +286,7 @@ struct PostsDetailView: View {
                 post: post,
                 highlightQuery: highlightQuery,
                 availableContentWidth: availableContentWidth,
-                mentionedNick: runtime.currentNick,
+                mentionedNick: isShared ? nil : runtime.currentNick,
                 canReply: canReplyToThread,
                 canEdit: canEditPost(post),
                 canDelete: canDeletePost(post),

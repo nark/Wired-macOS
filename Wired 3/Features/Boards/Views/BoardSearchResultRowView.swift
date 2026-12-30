@@ -44,8 +44,8 @@ struct BoardSearchResultRowView: View {
                     .lineLimit(2)
 
                 HStack(spacing: 8) {
-                    Text(result.boardPath)
-                    Text(thread?.nick ?? result.nick)
+                    Text(runtime.displayPath(result.boardPath))
+                    Text(thread?.author ?? result.nick)
 
                     Spacer()
 

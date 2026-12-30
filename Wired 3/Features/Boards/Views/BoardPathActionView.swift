@@ -15,6 +15,7 @@ public struct BoardPathActionView: View {
     let title: String
     let actionLabel: String
     let initialPath: String
+    let fieldTitle: LocalizedStringKey
     let submit: (String) async throws -> Void
 
     @State private var path: String
@@ -24,11 +25,13 @@ public struct BoardPathActionView: View {
         title: String,
         actionLabel: String,
         initialPath: String,
+        fieldTitle: LocalizedStringKey = "Path",
         submit: @escaping (String) async throws -> Void
     ) {
         self.title = title
         self.actionLabel = actionLabel
         self.initialPath = initialPath
+        self.fieldTitle = fieldTitle
         self.submit = submit
         self._path = State(initialValue: initialPath)
     }
@@ -50,7 +53,7 @@ public struct BoardPathActionView: View {
             Divider()
 
             Form {
-                TextField("Path", text: $path)
+                TextField(fieldTitle, text: $path)
                 LabeledContent("Current", value: initialPath)
                     .font(.caption)
                     .foregroundStyle(.secondary)

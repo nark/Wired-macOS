@@ -50,7 +50,7 @@ struct ThreadRowView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Text(thread.nick)
+                    Text(thread.author)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

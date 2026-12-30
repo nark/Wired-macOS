@@ -51,7 +51,9 @@ struct BoardsView: View {
     @State private var boardToRename: Board?
     @State private var boardToMove: Board?
     @State private var boardToDelete: Board?
+    @State private var boardToHide: Board?
     @State private var boardToEditPermissions: Board?
+    @State private var boardToShare: Board?
     @State private var smartBoards: [SmartBoardDefinition] = []
     @State private var smartBoardToEdit: SmartBoardDefinition?
     @State private var smartBoardToDelete: SmartBoardDefinition?
@@ -189,11 +191,29 @@ struct BoardsView: View {
         }
 
         if let decoded {
-            expandedBoardPaths = Set(decoded).intersection(expandablePaths)
+            expandedBoardPaths = Set(decoded).filter { expandablePaths.contains($0) || isKeptExpanded($0) }
         } else {
             expandedBoardPaths = Set(runtime.boards.filter(boardHasChildren).map(\.path))
         }
         hasLoadedBoardExpansionState = true
+        expandNewLinkedRoots()
+    }
+
+    /// What a linked server shares goes and comes back with it: opened then as it was.
+    private func isKeptExpanded(_ path: String) -> Bool {
+        runtime.linkedRootPaths.contains(path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? path)
+    }
+
+    /// What a linked server shares is shown open the first time: it holds no thread itself.
+    private func expandNewLinkedRoots() {
+        guard hasLoadedBoardExpansionState else { return }
+        let key = "boards.openedLinkedServers.\(runtime.id.uuidString)"
+        var opened = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        for root in runtime.boards where root.isLinkedRoot && boardHasChildren(root) {
+            guard let origin = root.origin, opened.insert(origin).inserted else { continue }
+            expandedBoardPaths.insert(root.path)
+            UserDefaults.standard.set(opened.sorted(), forKey: key)
+        }
     }
 
     private func persistBoardExpansionState() {
@@ -202,6 +222,11 @@ struct BoardsView: View {
     }
 
     private func applyPendingBoardPathRemaps() {
+        for remap in runtime.pendingLinkedRootRemaps {
+            preserveUIStateForMovedBoard(oldPath: remap.from, newPath: remap.to, destinationParentPath: nil)
+        }
+        runtime.pendingLinkedRootRemaps = []
+
         guard !runtime.pendingBoardPathRemaps.isEmpty else { return }
 
         var updated = expandedBoardPaths
@@ -230,7 +255,7 @@ struct BoardsView: View {
         guard runtime.boardsLoaded else { return }
 
         let expandablePaths = Set(allBoardsFlat().filter(boardHasChildren).map(\.path))
-        let sanitized = expandedBoardPaths.intersection(expandablePaths)
+        let sanitized = expandedBoardPaths.filter { expandablePaths.contains($0) || isKeptExpanded($0) }
 
         if hasLoadedBoardExpansionState {
             if sanitized != expandedBoardPaths {
@@ -248,7 +273,8 @@ struct BoardsView: View {
 
     private var visibleBoardRows: [FlattenedBoardRow] {
         func sortedBoards(_ boards: [Board]) -> [Board] {
-            boards.sorted { $0.path < $1.path }
+            // What comes from linked servers is at the end.
+            boards.sorted { ($0.isFromLinkedServer ? 1 : 0, $0.path) < ($1.isFromLinkedServer ? 1 : 0, $1.path) }
         }
 
         func flatten(_ boards: [Board], depth: Int, parentPath: String?) -> [FlattenedBoardRow] {
@@ -273,6 +299,7 @@ struct BoardsView: View {
 
     private func canDropBoardAtRoot(_ sourceBoardPath: String) -> Bool {
         guard runtime.hasPrivilege("wired.account.board.move_boards") else { return false }
+        guard runtime.board(path: sourceBoardPath)?.isFromLinkedServer != true else { return false }
         return sourceBoardPath.contains("/")
     }
 
@@ -344,8 +371,8 @@ struct BoardsView: View {
             }
 
             if !nickFilter.isEmpty {
-                let threadNickMatch = thread.nick.lowercased().contains(nickFilter)
-                let postNickMatch = thread.posts.contains { $0.nick.lowercased().contains(nickFilter) }
+                let threadNickMatch = thread.author.lowercased().contains(nickFilter)
+                let postNickMatch = thread.posts.contains { $0.author.lowercased().contains(nickFilter) }
                 if !threadNickMatch && !postNickMatch {
                     return false
                 }
@@ -393,13 +420,19 @@ struct BoardsView: View {
             .flatMap(\.threads)
     }
 
+    private func canMoveThread(_ thread: BoardThread) -> Bool {
+        !runtime.isFromLinkedServer(thread) && runtime.hasPrivilege("wired.account.board.move_threads")
+    }
+
     private func canEditThread(_ thread: BoardThread) -> Bool {
-        runtime.hasPrivilege("wired.account.board.edit_all_threads_and_posts")
+        guard !runtime.isFromLinkedServer(thread) else { return false }
+        return runtime.hasPrivilege("wired.account.board.edit_all_threads_and_posts")
         || (runtime.hasPrivilege("wired.account.board.edit_own_threads_and_posts") && thread.isOwn)
     }
 
     private func canDeleteThread(_ thread: BoardThread) -> Bool {
-        runtime.hasPrivilege("wired.account.board.delete_all_threads_and_posts")
+        guard !runtime.isFromLinkedServer(thread) else { return false }
+        return runtime.hasPrivilege("wired.account.board.delete_all_threads_and_posts")
         || (runtime.hasPrivilege("wired.account.board.delete_own_threads_and_posts") && thread.isOwn)
     }
 
@@ -438,11 +471,14 @@ struct BoardsView: View {
         if let thread = selectedThread {
             if canReply(to: thread) { available.formUnion(["boards.reply", "boards.quote"]) }
             if canEditThread(thread) { available.insert("boards.edit") }
-            if runtime.hasPrivilege("wired.account.board.move_threads") { available.insert("boards.move") }
+            if canMoveThread(thread) { available.insert("boards.move") }
             if canDeleteThread(thread) { available.insert("boards.delete") }
         }
         if runtime.hasPrivilege("wired.account.board.add_boards") { available.insert("boards.new_board") }
-        if selectedBoard != nil, runtime.hasPrivilege("wired.account.board.set_board_info") { available.insert("boards.permissions") }
+        if let board = selectedBoard {
+            if belongsHere(board), runtime.hasPrivilege("wired.account.board.set_board_info") { available.insert("boards.permissions") }
+            if runtime.canShareWithLinkedServers(board) { available.insert(MacMenuActions.shareBoardID) }
+        }
         return available
     }
 
@@ -457,6 +493,7 @@ struct BoardsView: View {
         case "boards.delete": threadToDelete = selectedThread
         case "boards.new_board": showNewBoard = true
         case "boards.permissions": boardToEditPermissions = selectedBoard
+        case MacMenuActions.shareBoardID: boardToShare = selectedBoard
         default: return false
         }
         return true
@@ -470,7 +507,7 @@ struct BoardsView: View {
 
     private func canDropThread(_ threadUUID: String, into destinationBoard: Board) -> Bool {
         guard runtime.hasPrivilege("wired.account.board.move_threads") else { return false }
-        guard let sourceThread = runtime.thread(uuid: threadUUID) else { return false }
+        guard let sourceThread = runtime.thread(uuid: threadUUID), !runtime.isFromLinkedServer(sourceThread) else { return false }
         guard destinationBoard.writable else { return false }
         guard sourceThread.boardPath != destinationBoard.path else { return false }
         return true
@@ -493,6 +530,7 @@ struct BoardsView: View {
 
     private func canDropBoard(_ sourceBoardPath: String, into destinationBoard: Board) -> Bool {
         guard runtime.hasPrivilege("wired.account.board.move_boards") else { return false }
+        guard !destinationBoard.isFromLinkedServer, runtime.board(path: sourceBoardPath)?.isFromLinkedServer != true else { return false }
         guard sourceBoardPath != destinationBoard.path else { return false }
         guard destinationBoard.path.hasPrefix(sourceBoardPath + "/") == false else { return false }
         return true
@@ -546,7 +584,7 @@ struct BoardsView: View {
                 case .subject:
                     return lhs.subject.localizedCaseInsensitiveCompare(rhs.subject)
                 case .nick:
-                    return lhs.nick.localizedCaseInsensitiveCompare(rhs.nick)
+                    return lhs.author.localizedCaseInsensitiveCompare(rhs.author)
                 case .replies:
                     if lhs.replies < rhs.replies { return .orderedAscending }
                     if lhs.replies > rhs.replies { return .orderedDescending }
@@ -637,7 +675,7 @@ struct BoardsView: View {
         .onChange(of: selectedThread?.uuid, initial: true) { _, _ in
             runtime.boardsChatAboutCandidate = selectedThread.map { SharedItem.thread($0) }
         }
-        .navigationSubtitle(selectedThread?.subject ?? selectedBoard?.name ?? selectedSmartBoard?.name ?? "")
+        .navigationSubtitle(selectedThread?.subject ?? selectedBoard?.displayName ?? selectedSmartBoard?.name ?? "")
 #endif
         .task {
             loadSmartBoards()
@@ -802,7 +840,8 @@ struct BoardsView: View {
         let needsPosts = !smartBoard.replyContains.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard needsPosts else { return }
 
-        for board in boards {
+        // Reading them all would ask as many times the server they come from: only those already read are looked in.
+        for board in boards where !board.isFromLinkedServer {
             for thread in board.threads where !thread.postsLoaded {
                 try? await runtime.getPosts(forThread: thread)
             }
@@ -936,6 +975,15 @@ struct BoardsView: View {
     }
 
     // MARK: - Boards list
+
+    /// A board of this server, or what a linked server shares as a whole: its boards are not ours.
+    private func belongsHere(_ board: Board) -> Bool { !board.isFromLinkedServer || board.isLinkedRoot }
+
+    private func hide(_ board: Board) {
+        Task {
+            do { try await runtime.deleteBoard(path: board.path) } catch { runtime.lastError = error }
+        }
+    }
 
     private var boardsList: some View {
         #if os(macOS)
@@ -1075,7 +1123,8 @@ struct BoardsView: View {
                                         return false
                                     }
                                 } isTargeted: { isTargeted in
-                                    boardDropTargetPath = isTargeted ? board.path : (boardDropTargetPath == board.path ? nil : boardDropTargetPath)
+                                    let left = boardDropTargetPath == board.path ? nil : boardDropTargetPath
+                                    boardDropTargetPath = isTargeted && !board.isFromLinkedServer ? board.path : left
                                 }
                                 .overlay {
                                     if boardDropTargetPath == board.path {
@@ -1111,7 +1160,7 @@ struct BoardsView: View {
                                     }
                                     .disabled(!canMarkBoardUnread)
 
-                                    if runtime.hasPrivilege("wired.account.board.rename_boards") {
+                                    if belongsHere(board), runtime.hasPrivilege("wired.account.board.rename_boards") {
                                         Divider()
 
                                         Button {
@@ -1125,7 +1174,7 @@ struct BoardsView: View {
                                         }
                                     }
 
-                                    if runtime.hasPrivilege("wired.account.board.set_board_info") {
+                                    if belongsHere(board), runtime.hasPrivilege("wired.account.board.set_board_info") {
                                         Button {
                                             boardToEditPermissions = board
                                         } label: {
@@ -1137,7 +1186,7 @@ struct BoardsView: View {
                                        }
                                     }
 
-                                    if runtime.hasPrivilege("wired.account.board.move_boards") {
+                                    if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.move_boards") {
                                         Button { boardToMove = board } label: {
                                             Label {
                                                 Text("Move Board")
@@ -1147,7 +1196,27 @@ struct BoardsView: View {
                                         }
                                     }
 
-                                    if runtime.hasPrivilege("wired.account.board.delete_boards") {
+                                    if runtime.canShareWithLinkedServers(board) {
+                                        Button { boardToShare = board } label: {
+                                            Label {
+                                                Text("Share With Linked Servers…")
+                                            } icon: {
+                                                Image(systemName: "link")
+                                            }
+                                        }
+                                    }
+
+                                    if board.isLinkedRoot, runtime.hasPrivilege("wired.account.board.delete_boards") {
+                                        Divider()
+
+                                        Button { boardToHide = board } label: {
+                                            Label {
+                                                Text("links.hide")
+                                            } icon: {
+                                                Image(systemName: "eye.slash")
+                                            }
+                                        }
+                                    } else if !board.isFromLinkedServer, runtime.hasPrivilege("wired.account.board.delete_boards") {
                                         Divider()
 
                                         Button(role: .destructive) { boardToDelete = board } label: {
@@ -1232,13 +1301,14 @@ struct BoardsView: View {
             }
         }
         .sheet(isPresented: $showNewBoard) {
-            NewBoardView(parentBoard: selectedBoard)
+            NewBoardView(parentBoard: selectedBoard?.isFromLinkedServer == true ? nil : selectedBoard)
                 .environment(runtime)
         }
         .sheet(isPresented: $showNewSmartBoard) {
             SmartBoardEditorView(
                 initialValue: nil,
-                discussionOptions: allBoardsFlat().map(\.path)
+                discussionOptions: allBoardsFlat().map(\.path),
+                optionTitle: runtime.displayPath
             ) { value in
                 upsertSmartBoard(value)
             }
@@ -1246,7 +1316,8 @@ struct BoardsView: View {
         .sheet(item: $smartBoardToEdit) { smartBoard in
             SmartBoardEditorView(
                 initialValue: smartBoard,
-                discussionOptions: allBoardsFlat().map(\.path)
+                discussionOptions: allBoardsFlat().map(\.path),
+                optionTitle: runtime.displayPath
             ) { value in
                 upsertSmartBoard(value)
             }
@@ -1255,11 +1326,26 @@ struct BoardsView: View {
             EditBoardPermissionsView(board: board)
                 .environment(runtime)
         }
+        .sheet(item: $boardToShare) { board in
+            ShareBoardView(board: board)
+                .environment(runtime)
+        }
+        .confirmationDialog(
+            String(format: String(localized: "Hide “%@”?"), boardToHide?.displayName ?? ""),
+            isPresented: Binding(get: { boardToHide != nil }, set: { if !$0 { boardToHide = nil } }),
+            titleVisibility: .visible,
+            presenting: boardToHide
+        ) { board in
+            Button("links.hide") { hide(board) }
+        } message: { _ in
+            Text("Nobody will see it here any more. Nothing is deleted: show it again in Administration › Linked Servers.")
+        }
         .sheet(item: $boardToRename) { board in
             BoardPathActionView(
                 title: "Rename Board",
                 actionLabel: "Rename",
-                initialPath: board.path
+                initialPath: board.isLinkedRoot ? board.displayName : board.path,
+                fieldTitle: board.isLinkedRoot ? "Name" : "Path"
             ) { newPath in
                 try await runtime.moveBoardTree(from: board.path, to: newPath, isRename: true)
             }
@@ -1372,6 +1458,7 @@ struct BoardsView: View {
         }
         .onAppear {
             restoreBoardExpansionState()
+            applyPendingBoardPathRemaps()
         }
         .onChange(of: runtime.id) { _, _ in
             hasLoadedBoardExpansionState = false
@@ -1380,6 +1467,7 @@ struct BoardsView: View {
         .onChange(of: allBoardPathsSignature) { _, _ in
             applyPendingBoardPathRemaps()
             sanitizeExpandedBoardPathsAfterBoardsUpdate()
+            expandNewLinkedRoots()
         }
         .onChange(of: expandedBoardPaths) { _, _ in
             persistBoardExpansionState()
@@ -1527,7 +1615,7 @@ struct BoardsView: View {
                         }
                     }
 
-                    if runtime.hasPrivilege("wired.account.board.move_threads") {
+                    if canMoveThread(thread) {
                         Button { threadToMove = thread } label: {
                             Label {
                                 Text("Move Thread")
@@ -1571,9 +1659,23 @@ struct BoardsView: View {
         }
     }
 
+    /// Where the threads come from, above those of a shared board.
+    @ViewBuilder
+    private var originLine: some View {
+        if !isSearchMode, selectedSmartBoard == nil, let board = selectedBoard, let origin = board.origin {
+            Text(String(format: board.isAvailable ? String(localized: "Shared by %@.") : String(localized: "%@ cannot be reached at the moment."), origin))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+        }
+    }
+
     private var threadsList: some View {
         #if os(macOS)
         VStack(spacing: 0) {
+            originLine
             Group {
                 if isSearchMode {
                     boardSearchResultsContent
@@ -1619,7 +1721,7 @@ struct BoardsView: View {
                                         }
                                     }
                                 }
-                                if runtime.hasPrivilege("wired.account.board.move_threads") {
+                                if canMoveThread(thread) {
                                     Button { threadToMove = thread } label: {
                                         Label {
                                             Text("Move Thread")
@@ -1657,6 +1759,10 @@ struct BoardsView: View {
                 } else if let board = selectedBoard {
                     if !board.threadsLoaded {
                         ProgressView("Loading threads…")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color.boardsTextBackground)
+                    } else if board.isLinkedRoot {
+                        ContentUnavailableView("Select a Board", systemImage: "text.bubble")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .background(Color.boardsTextBackground)
                     } else if board.threads.isEmpty {
@@ -1699,7 +1805,7 @@ struct BoardsView: View {
                                         }
                                     }
                                 }
-                                if runtime.hasPrivilege("wired.account.board.move_threads") {
+                                if canMoveThread(thread) {
                                     Button { threadToMove = thread } label: {
                                         Label {
                                             Text("Move Thread")

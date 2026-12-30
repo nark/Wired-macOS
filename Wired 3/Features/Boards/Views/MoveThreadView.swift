@@ -26,7 +26,7 @@ public struct MoveThreadView: View {
     private var availableBoards: [Board] {
         var result: [Board] = []
         func walk(_ boards: [Board]) {
-            for board in boards {
+            for board in boards where !board.isFromLinkedServer {
                 result.append(board)
                 if let children = board.children {
                     walk(children)
