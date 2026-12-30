@@ -37,6 +37,17 @@ extension FileItem {
     }
 }
 
+/// Before sharing a folder: one closed to some is shared all the same, a drop box never is.
+enum FolderReaders {
+    case everyone, some, dropBox
+
+    init(_ folder: FileItem) {
+        guard folder.type.isManagedAccessType else { self = .everyone; return }
+        let isDropBox = (folder.everyoneWrite && !folder.everyoneRead) || (!folder.group.isEmpty && folder.groupWrite && !folder.groupRead)
+        self = isDropBox ? .dropBox : folder.everyoneRead ? .everyone : .some
+    }
+}
+
 /// Why another server did not give a file or a folder; nil for an error of this one.
 enum LinkedFileError {
     static func isAway(_ message: P7Message) -> Bool { LinkedServerError(message) == .unreachable }

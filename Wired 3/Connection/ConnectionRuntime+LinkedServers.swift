@@ -130,11 +130,11 @@ extension ConnectionRuntime {
         return message.enumeration(forField: "wired.error").flatMap { spec.errorsByID[Int($0)]?.name } == "wired.error.permission_denied"
     }
 
-    /// Whether some users of this server cannot read a folder, when the account may ask.
-    func isRestricted(_ folder: FileItem) async -> Bool {
+    /// Who may read a folder here, when the account may ask.
+    func readers(of folder: FileItem) async -> FolderReaders {
         guard folder.type.isManagedAccessType, let connection = try? requireAsyncConnection(),
-              let info = try? await FileService().getFileInfo(path: folder.path, connection: connection) else { return false }
-        return !info.everyoneRead
+              let info = try? await FileService().getFileInfo(path: folder.path, connection: connection) else { return .everyone }
+        return FolderReaders(info)
     }
 
     /// Whether every user may read each of these boards; those the account may not ask about are left out.

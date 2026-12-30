@@ -221,17 +221,28 @@ struct ShareBoardView: View {
             isWritable = shares.writable
             savedWritable = shares.writable
         } catch {
-            if folder != nil, runtime.isRefused(error) {
-                refusal = String(localized: "A drop box is never shared: what is put in it is only for those who can open it.")
-                return
-            }
+            if refuseIfDenied(error) { return }
             failure = String(localized: "The server did not say with whom this is shared. Close this window and try again.")
         }
-        if let folder { isPrivate = await runtime.isRestricted(folder) }
+        if let folder {
+            let readers = await runtime.readers(of: folder)
+            isPrivate = readers == .some
+            if readers == .dropBox, saved?.isEmpty != false { refusal = Self.dropBoxText }
+        }
         guard let board else { return }
         var readable = await runtime.areReadableByAll([board.path] + boards(below: board).map(\.path))
         isPrivate = readable.removeValue(forKey: board.path) == false
         privateBoards = Self.leftOut(readable)
+    }
+
+    private static var dropBoxText: String {
+        String(localized: "A drop box is never shared: what is put in it is only for those who can open it.")
+    }
+
+    private func refuseIfDenied(_ error: Error) -> Bool {
+        guard folder != nil, runtime.isRefused(error) else { return false }
+        refusal = Self.dropBoxText
+        return true
     }
 
     private func save() {
@@ -243,6 +254,7 @@ struct ShareBoardView: View {
                 try await runtime.setShares(of: place, with: ticked, writable: isWritable)
                 dismiss()
             } catch {
+                if refuseIfDenied(error) { return }
                 failure = LinkedServerError(error) == .linkNotFound ? String(localized: "This server is no longer linked.")
                     : String(localized: "This could not be shared. Try again.")
             }

@@ -107,6 +107,15 @@ struct LinkedFoldersTests {
     }
 
     @Test
+    func aDropBoxIsNeverShared() {
+        func readers(_ type: FileType, _ fields: [String: Any]) -> FolderReaders { FolderReaders(item("/Box", type, fields)) }
+        #expect(readers(.directory, [:]) == .everyone && readers(.dropbox, ["wired.file.everyone.read": true]) == .everyone)
+        #expect(readers(.dropbox, ["wired.file.everyone.write": true]) == .dropBox)
+        #expect(readers(.dropbox, ["wired.file.group": "staff", "wired.file.group.write": true]) == .dropBox)
+        #expect(readers(.dropbox, ["wired.file.owner.read": true]) == .some)
+    }
+
+    @Test
     func theMenuEndsWithWhatConcernsLinkedServers() {
         let menu = NSMenu()
         menu.addItem(withTitle: "Get Info", action: nil, keyEquivalent: "")
