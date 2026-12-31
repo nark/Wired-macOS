@@ -2,6 +2,73 @@
 
 All notable changes to Wired Client are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+## [3.0-beta.32+59] — 2026-12-31
+
+### Bug Fixes
+- Who invited is told again that the invitation was accepted ([`9deac1c`](https://github.com/nark/Wired-macOS/commit/9deac1c1e24c3a5eb4dc24edf19e4a362f329db3))
+
+- A nickname the server refuses is told, instead of looking changed ([`c4b66b6`](https://github.com/nark/Wired-macOS/commit/c4b66b6f4fbfc97ad1b593ed99b5c19aa4daa78d))
+
+- Linked servers share public chats and folders too, and the text says so ([`77b7ea9`](https://github.com/nark/Wired-macOS/commit/77b7ea9e4160694f3859439eace70fe192b2b8d2))
+
+- Who else reads a folder is said in the bar below, and the list stays still ([`1fd1b86`](https://github.com/nark/Wired-macOS/commit/1fd1b86f0e35f743c04534fb674429a275601945))
+
+- Linked folders show their server's name and real permissions ([`7861b9a`](https://github.com/nark/Wired-macOS/commit/7861b9a84a9e107d5518252923bae52cacdc5a4e))
+
+- Say that a drop box is never shared ([`4a1818f`](https://github.com/nark/Wired-macOS/commit/4a1818fe77293d156e4ad87146bd4cd86ccc4a4d))
+
+- Reports without a warning, the only one who receives them, cards of hidden people ([`4560850`](https://github.com/nark/Wired-macOS/commit/45608503832fad4cff774e22968425a68de7587c))
+
+- Buttons of a post in the language of the user, and icons alone in a narrow column ([`1eb2999`](https://github.com/nark/Wired-macOS/commit/1eb299948daa6f2d1a27247cbc5bf94071a7345c))
+
+- The new code stays on screen, and a read invitation takes less room ([`e87bb27`](https://github.com/nark/Wired-macOS/commit/e87bb2736312e0c56b9867c2cd2795e90e6427eb))
+
+- A thread whose server is away says so, and loads when it is back ([`0b5d1fd`](https://github.com/nark/Wired-macOS/commit/0b5d1fdd7d03c229e7d6200cb063a4e77cca66a1))
+
+
+### Documentation
+- Notes of beta 32 ([`3e8ee7e`](https://github.com/nark/Wired-macOS/commit/3e8ee7ef10b3e2811519c676a03beddc0d060be2))
+
+
+### Features
+- Shared boards and public chats have the mark of shared folders ([`bb802a1`](https://github.com/nark/Wired-macOS/commit/bb802a158510bde5293cf64818d7ee0b5c5b44bd))
+
+- A folder shared with linked servers is marked in the list ([`71c03bc`](https://github.com/nark/Wired-macOS/commit/71c03bc175d88e5ee24f12250f0c7bd7c7d2e4dc))
+
+- Folders shared between linked servers, read here and shared from here ([`c59df08`](https://github.com/nark/Wired-macOS/commit/c59df087b1e366bc6bd2467dc127d78c5c5ae67c))
+
+- Public chats shared between linked servers ([`eb8360e`](https://github.com/nark/Wired-macOS/commit/eb8360e71af11c086ff7f03d90305e1a686edae8))
+
+- Write in the boards of a linked server, where it allows it ([`36c6685`](https://github.com/nark/Wired-macOS/commit/36c668578e4f4aaa12b075f974f5c48f16977612))
+
+- Hide somebody and report to those who look after the server, also for people of linked servers ([`567acf5`](https://github.com/nark/Wired-macOS/commit/567acf5c470355348619f8da6f71f29124dd9d11))
+
+- One section for each linked server, and who else reads a board ([`5cbd8dd`](https://github.com/nark/Wired-macOS/commit/5cbd8ddd53eb43bc9056f2f25f270f5d565c0f32))
+
+- Share boards with linked servers, and read theirs ([`9fb5ba6`](https://github.com/nark/Wired-macOS/commit/9fb5ba6ce6477874765614239958223f7d639dc1))
+
+- Link servers from the administration, with an invitation ([`b1395c6`](https://github.com/nark/Wired-macOS/commit/b1395c6744be633d7f3bfc8a66c7457a861182b0))
+
+- Words for the events of linked servers ([`32d7595`](https://github.com/nark/Wired-macOS/commit/32d7595c767f87ee8fb0d09cf3e1ba4de86a874b))
+
+- The private messages kept for favorites that are not connected ([`5e297be`](https://github.com/nark/Wired-macOS/commit/5e297be8da86da9f8c2a943baa8e9facc853bb35))
+
+- A lighter panel on glass, and the field always takes the focus ([`3458d05`](https://github.com/nark/Wired-macOS/commit/3458d05ee645b2205b0c44a555ae99bd260e6459))
+
+- Search Everywhere, a floating panel to search every connected server at once ([`ee4f205`](https://github.com/nark/Wired-macOS/commit/ee4f205895946cd7bf139e1a35c3b1180fe753c4))
+
+
+### Other
+- « Nouveau fil… », the word of the boards everywhere ([`7c0afa8`](https://github.com/nark/Wired-macOS/commit/7c0afa8c0954f0a75df3aea0fca1241fc8e10ed5))
+
+- One word for each thing, discussion, chat public, fil, forum intelligent, exclure ([`ee79aeb`](https://github.com/nark/Wired-macOS/commit/ee79aeb02e509db6c04f9d6e998d39cbd77d6e6f))
+
+
+### Testing
+- Linked servers, invitations and shared boards ([`10b4879`](https://github.com/nark/Wired-macOS/commit/10b48799c6d2f48ee55af0e1655d37d7688d76d3))
+
+- Matching, the words set off, several servers, typing and rights ([`67d4bf1`](https://github.com/nark/Wired-macOS/commit/67d4bf16a3d1bb261550c2c02a1ed76e592bd6fd))
+
 ## [3.0-beta.31+58] — 2026-12-29
 
 ### Bug Fixes
